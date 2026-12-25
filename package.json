@@ -1,0 +1,16 @@
+{
+  "name": "keiba-web",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test server/worker.test.js web/plan.test.js",
+    "dev": "node server/preview.mjs",
+    "deploy": "wrangler deploy --config server/wrangler.jsonc"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}

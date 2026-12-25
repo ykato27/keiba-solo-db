@@ -1,0 +1,99 @@
+{
+ "period": {
+  "load_start": "2017-01-01",
+  "train_start": "2018-01-01",
+  "test_start": "2019-01-01",
+  "test_end": "2022-12-31"
+ },
+ "information": {
+  "races": 13316,
+  "over_reference": {
+   "gain": 0.0034005783436136575,
+   "ci": [
+    0.0025132999987161476,
+    0.004312399076850027
+   ]
+  },
+  "over_market": {
+   "gain": 0.004106657766011897,
+   "ci": [
+    0.0032961471599065664,
+    0.004893264108808977
+   ]
+  },
+  "reference_over_market": {
+   "gain": 0.0007060794223982394,
+   "ci": [
+    0.00018297378586805204,
+    0.0012063680869919635
+   ]
+  },
+  "pass": true
+ },
+ "betting": {
+  "単勝": {
+   "bets": 5,
+   "races": 4,
+   "hit_rate": 0.0,
+   "roi": 0.0,
+   "ci": [
+    NaN,
+    NaN
+   ],
+   "roi_without_top5": 0.0,
+   "profit": -500.0,
+   "max_drawdown": 500.0,
+   "longest_losing": 5,
+   "lower": NaN,
+   "pass": false
+  },
+  "1.5倍未満の馬の複勝": {
+   "bets": 829,
+   "races": 829,
+   "hit_rate": 0.8962605548854041,
+   "roi": 0.9585042219541616,
+   "ci": [
+    0.9348990535818288,
+    0.981204320728711
+   ],
+   "roi_without_top5": 0.9576456310679612,
+   "profit": -3440.0,
+   "max_drawdown": 3630.0,
+   "longest_losing": 2,
+   "lower": 0.9318321703762017,
+   "pass": false
+  },
+  "馬連": {
+   "bets": 994,
+   "races": 644,
+   "hit_rate": 0.01006036217303823,
+   "roi": 1.1959758551307846,
+   "ci": [
+    0.3998820649017826,
+    2.171774312080225
+   ],
+   "roi_without_top5": 0.22992922143579372,
+   "profit": 19480.0,
+   "max_drawdown": 45430.0,
+   "longest_losing": 422,
+   "lower": 0.3050495564754583,
+   "pass": false
+  },
+  "ワイド": {
+   "bets": 5,
+   "races": 5,
+   "hit_rate": 0.0,
+   "roi": 0.0,
+   "ci": [
+    0.0,
+    0.0
+   ],
+   "roi_without_top5": 0.0,
+   "profit": -500.0,
+   "max_drawdown": 500.0,
+   "longest_losing": 5,
+   "lower": 0.0,
+   "pass": false
+  }
+ }
+}

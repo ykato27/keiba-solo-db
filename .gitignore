@@ -52,3 +52,17 @@ data/logs/*.json
 # Coverage
 .coverage
 htmlcov/
+
+# 取得した原本と加工データは公開しない（JRAの著作物・規約上の理由）
+*.parquet
+*.html.gz
+web/data
+
+node_modules/
+.wrangler/
+server/.dev.vars
+.dev.vars
+.env
+.claude/settings.local.json
+.pytest_cache/
+.ruff_cache/

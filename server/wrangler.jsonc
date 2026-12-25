@@ -1,0 +1,11 @@
+{
+  "name": "kaidoki-keiba",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "preview_urls": false,
+  // すべての通信を worker.js に通す。外すと、合言葉なしでデータが見える。
+  "assets": { "directory": "../web", "binding": "ASSETS", "run_worker_first": true },
+  // 合言葉の入力は1分に8回まで
+  "ratelimits": [{ "name": "LOGIN_LIMIT", "namespace_id": "8801", "simple": { "limit": 8, "period": 60 } }]
+  // WORDS と SECRET は scripts/set-words.mjs が秘密の値として登録する。ここには書かない。
+}

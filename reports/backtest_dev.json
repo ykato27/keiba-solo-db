@@ -1,0 +1,944 @@
+{
+ "period": [
+  "2024-04-06",
+  "2025-12-28"
+ ],
+ "races": 5784,
+ "weights": [
+  {
+   "quarter": "2024Q2",
+   "a": -0.04388413894207515,
+   "b": 1.0994953603747206,
+   "b_market_only": 1.070067903735926,
+   "l2": 0.85,
+   "l3": 0.75
+  },
+  {
+   "quarter": "2024Q3",
+   "a": -0.03401642113994306,
+   "b": 1.0731489872097324,
+   "b_market_only": 1.048990524139693,
+   "l2": 0.8000000000000002,
+   "l3": 0.65
+  },
+  {
+   "quarter": "2024Q4",
+   "a": -0.035971984632985655,
+   "b": 1.0637590147368994,
+   "b_market_only": 1.0382457878138065,
+   "l2": 0.8000000000000002,
+   "l3": 0.65
+  },
+  {
+   "quarter": "2025Q1",
+   "a": -0.03769129349649343,
+   "b": 1.072138488414615,
+   "b_market_only": 1.045857482153974,
+   "l2": 0.8000000000000002,
+   "l3": 0.65
+  },
+  {
+   "quarter": "2025Q2",
+   "a": -0.026499815538572155,
+   "b": 1.0661926917148281,
+   "b_market_only": 1.0475096333332754,
+   "l2": 0.8000000000000002,
+   "l3": 0.65
+  },
+  {
+   "quarter": "2025Q3",
+   "a": -0.022077957780884425,
+   "b": 1.057275848558682,
+   "b_market_only": 1.0414770742573052,
+   "l2": 0.8000000000000002,
+   "l3": 0.65
+  },
+  {
+   "quarter": "2025Q4",
+   "a": -0.010556534126984388,
+   "b": 1.0490641611127425,
+   "b_market_only": 1.0414381571819542,
+   "l2": 0.8000000000000002,
+   "l3": 0.65
+  }
+ ],
+ "information": {
+  "races": 5784,
+  "ll_market": -1.9143610109034768,
+  "ll_combined": -1.9144425891190093,
+  "ll_ability_only": -2.1211981676080387,
+  "ll_uniform": -2.5967772189804617,
+  "gain": -8.157821553229894e-05,
+  "ci": [
+   -0.0005488151791045502,
+   0.0004090919994300175
+  ],
+  "pass": false,
+  "top1_hit_combined": 0.33592669432918393,
+  "top1_hit_market": 0.3352351313969571,
+  "top1_hit_ability": 0.27264868603042874
+ },
+ "calibration": [
+  {
+   "n": 22925,
+   "pred": 0.004758940677989175,
+   "real": 0.0043184296619411125
+  },
+  {
+   "n": 10807,
+   "pred": 0.014497154413485383,
+   "real": 0.015730545017118534
+  },
+  {
+   "n": 11575,
+   "pred": 0.028952275203463322,
+   "real": 0.03308855291576674
+  },
+  {
+   "n": 9440,
+   "pred": 0.053185723648724356,
+   "real": 0.05402542372881356
+  },
+  {
+   "n": 5625,
+   "pred": 0.08454412513024734,
+   "real": 0.07982222222222222
+  },
+  {
+   "n": 6767,
+   "pred": 0.12306965441374836,
+   "real": 0.12294960839367519
+  },
+  {
+   "n": 4340,
+   "pred": 0.1733064212550541,
+   "real": 0.17419354838709677
+  },
+  {
+   "n": 4691,
+   "pred": 0.24300225846096252,
+   "real": 0.2462161586015775
+  },
+  {
+   "n": 1904,
+   "pred": 0.3431419501952383,
+   "real": 0.3398109243697479
+  },
+  {
+   "n": 1499,
+   "pred": 0.47370740377914333,
+   "real": 0.44362908605737156
+  },
+  {
+   "n": 174,
+   "pred": 0.6733248913049424,
+   "real": 0.7298850574712644
+  }
+ ],
+ "odds_bands": [
+  {
+   "from": 1.0,
+   "to": 1.5,
+   "n": 289,
+   "roi": 0.8948096885813149
+  },
+  {
+   "from": 1.5,
+   "to": 2.0,
+   "n": 1118,
+   "roi": 0.7561717352415027
+  },
+  {
+   "from": 2.0,
+   "to": 3.0,
+   "n": 2975,
+   "roi": 0.8104873949579832
+  },
+  {
+   "from": 3.0,
+   "to": 5.0,
+   "n": 7078,
+   "roi": 0.8099886973721391
+  },
+  {
+   "from": 5.0,
+   "to": 7.0,
+   "n": 5799,
+   "roi": 0.775168132436627
+  },
+  {
+   "from": 7.0,
+   "to": 10.0,
+   "n": 6173,
+   "roi": 0.7513040660942816
+  },
+  {
+   "from": 10.0,
+   "to": 15.0,
+   "n": 6869,
+   "roi": 0.7899257533847721
+  },
+  {
+   "from": 15.0,
+   "to": 20.0,
+   "n": 5328,
+   "roi": 0.7618055555555556
+  },
+  {
+   "from": 20.0,
+   "to": 30.0,
+   "n": 7148,
+   "roi": 0.8380665920537214
+  },
+  {
+   "from": 30.0,
+   "to": 50.0,
+   "n": 8596,
+   "roi": 0.7758259655653792
+  },
+  {
+   "from": 50.0,
+   "to": 100.0,
+   "n": 10689,
+   "roi": 0.8250350827953971
+  },
+  {
+   "from": 100.0,
+   "to": 1000.0,
+   "n": 17685,
+   "roi": 0.46480067854113655
+  }
+ ],
+ "baselines": {
+  "全馬の単勝": {
+   "bets": 79747,
+   "races": 5784,
+   "hit_rate": 0.0726422310557137,
+   "roi": 0.7202126725770248,
+   "ci": [
+    0.682117543459584,
+    0.7574789619224569
+   ],
+   "roi_without_top5": 0.7018409370218957,
+   "profit": -2231220.0,
+   "max_drawdown": 2235570.0,
+   "longest_losing": 32
+  },
+  "1番人気の単勝": {
+   "bets": 5784,
+   "races": 5784,
+   "hit_rate": 0.3352351313969571,
+   "roi": 0.7894017980636238,
+   "ci": [
+    0.758467373655196,
+    0.8200860990160188
+   ],
+   "roi_without_top5": 0.7856549576051219,
+   "profit": -121810.0,
+   "max_drawdown": 122840.0,
+   "longest_losing": 16
+  },
+  "1番人気の複勝": {
+   "bets": 5784,
+   "races": 5784,
+   "hit_rate": 0.6509336099585062,
+   "roi": 0.8494986168741355,
+   "ci": [
+    0.8331986228308248,
+    0.8655565065050357
+   ],
+   "roi_without_top5": 0.8481398165772625,
+   "profit": -87050.0,
+   "max_drawdown": 87280.0,
+   "longest_losing": 7
+  },
+  "1-2番人気のワイド": {
+   "bets": 5784,
+   "races": 5784,
+   "hit_rate": 0.3238243430152144,
+   "roi": 0.8051348547717843,
+   "ci": [
+    0.7740428343116499,
+    0.8377812176566636
+   ],
+   "roi_without_top5": 0.7987368056757225,
+   "profit": -112710.0,
+   "max_drawdown": 114280.0,
+   "longest_losing": 19
+  },
+  "1-2番人気の馬連": {
+   "bets": 5784,
+   "races": 5784,
+   "hit_rate": 0.16839557399723376,
+   "roi": 0.8406120331950208,
+   "ci": [
+    0.7886701807818107,
+    0.8918276220757212
+   ],
+   "roi_without_top5": 0.8266828170963835,
+   "profit": -92190.0,
+   "max_drawdown": 97510.0,
+   "longest_losing": 33
+  },
+  "オッズを見ない予測1位の単勝": {
+   "bets": 5784,
+   "races": 5784,
+   "hit_rate": 0.27264868603042874,
+   "roi": 0.776313969571231,
+   "ci": [
+    0.7367069999181536,
+    0.8170348092596859
+   ],
+   "roi_without_top5": 0.7600449904827825,
+   "profit": -129380.0,
+   "max_drawdown": 129430.0,
+   "longest_losing": 21
+  },
+  "オッズを見ない予測1位の複勝": {
+   "bets": 5784,
+   "races": 5784,
+   "hit_rate": 0.5701936376210235,
+   "roi": 0.8352524204702628,
+   "ci": [
+    0.8136741649918271,
+    0.8569738791127554
+   ],
+   "roi_without_top5": 0.8267520332237411,
+   "profit": -95290.0,
+   "max_drawdown": 95430.0,
+   "longest_losing": 7
+  },
+  "結合予測1位の単勝": {
+   "bets": 5784,
+   "races": 5784,
+   "hit_rate": 0.33592669432918393,
+   "roi": 0.7912344398340249,
+   "ci": [
+    0.7607369413559546,
+    0.8225589966021719
+   ],
+   "roi_without_top5": 0.7874891849801003,
+   "profit": -120750.0,
+   "max_drawdown": 121780.0,
+   "longest_losing": 16
+  },
+  "結合予測1位の複勝": {
+   "bets": 5784,
+   "races": 5784,
+   "hit_rate": 0.6497233748271093,
+   "roi": 0.847423928077455,
+   "ci": [
+    0.8304156233763246,
+    0.863774784005611
+   ],
+   "roi_without_top5": 0.8460806367883716,
+   "profit": -88250.0,
+   "max_drawdown": 88480.0,
+   "longest_losing": 7
+  }
+ },
+ "strategies": [
+  {
+   "bet": "win",
+   "ev": 1.0,
+   "sigma": 0.0,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "win",
+   "ev": 1.05,
+   "sigma": 0.0,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "win",
+   "ev": 1.1,
+   "sigma": 0.0,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "win",
+   "ev": 1.2,
+   "sigma": 0.0,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "win",
+   "ev": 1.3,
+   "sigma": 0.0,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "place",
+   "ev": 1.0,
+   "sigma": 0.0,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "place",
+   "ev": 1.05,
+   "sigma": 0.0,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "place",
+   "ev": 1.1,
+   "sigma": 0.0,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "place",
+   "ev": 1.2,
+   "sigma": 0.0,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "place",
+   "ev": 1.3,
+   "sigma": 0.0,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "wide",
+   "ev": 1.0,
+   "sigma": 0.0,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "wide",
+   "ev": 1.05,
+   "sigma": 0.0,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "wide",
+   "ev": 1.1,
+   "sigma": 0.0,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "wide",
+   "ev": 1.2,
+   "sigma": 0.0,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "wide",
+   "ev": 1.3,
+   "sigma": 0.0,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "quinella",
+   "ev": 1.0,
+   "sigma": 0.0,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "quinella",
+   "ev": 1.05,
+   "sigma": 0.0,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "quinella",
+   "ev": 1.1,
+   "sigma": 0.0,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "quinella",
+   "ev": 1.2,
+   "sigma": 0.0,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "quinella",
+   "ev": 1.3,
+   "sigma": 0.0,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "trio",
+   "ev": 1.0,
+   "sigma": 0.0,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "trio",
+   "ev": 1.05,
+   "sigma": 0.0,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "trio",
+   "ev": 1.1,
+   "sigma": 0.0,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "trio",
+   "ev": 1.2,
+   "sigma": 0.0,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "trio",
+   "ev": 1.3,
+   "sigma": 0.0,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "win",
+   "ev": 1.0,
+   "sigma": 0.1,
+   "bets": 3,
+   "races": 3,
+   "hit_rate": 0.6666666666666666,
+   "roi": 0.7333333333333333,
+   "ci": [
+    NaN,
+    NaN
+   ],
+   "roi_without_top5": 0.0,
+   "profit": -80.0,
+   "max_drawdown": 100.0,
+   "longest_losing": 1,
+   "primary": false
+  },
+  {
+   "bet": "win",
+   "ev": 1.05,
+   "sigma": 0.1,
+   "bets": 1,
+   "races": 1,
+   "hit_rate": 1.0,
+   "roi": 1.1,
+   "ci": [
+    NaN,
+    NaN
+   ],
+   "roi_without_top5": 0.0,
+   "profit": 10.0,
+   "max_drawdown": 0.0,
+   "longest_losing": 0,
+   "primary": false
+  },
+  {
+   "bet": "win",
+   "ev": 1.1,
+   "sigma": 0.1,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "win",
+   "ev": 1.2,
+   "sigma": 0.1,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "win",
+   "ev": 1.3,
+   "sigma": 0.1,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "place",
+   "ev": 1.0,
+   "sigma": 0.1,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "place",
+   "ev": 1.05,
+   "sigma": 0.1,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "place",
+   "ev": 1.1,
+   "sigma": 0.1,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "place",
+   "ev": 1.2,
+   "sigma": 0.1,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "place",
+   "ev": 1.3,
+   "sigma": 0.1,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "wide",
+   "ev": 1.0,
+   "sigma": 0.1,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "wide",
+   "ev": 1.05,
+   "sigma": 0.1,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "wide",
+   "ev": 1.1,
+   "sigma": 0.1,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "wide",
+   "ev": 1.2,
+   "sigma": 0.1,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "wide",
+   "ev": 1.3,
+   "sigma": 0.1,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "quinella",
+   "ev": 1.0,
+   "sigma": 0.1,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "quinella",
+   "ev": 1.05,
+   "sigma": 0.1,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "quinella",
+   "ev": 1.1,
+   "sigma": 0.1,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "quinella",
+   "ev": 1.2,
+   "sigma": 0.1,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "quinella",
+   "ev": 1.3,
+   "sigma": 0.1,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "trio",
+   "ev": 1.0,
+   "sigma": 0.1,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "trio",
+   "ev": 1.05,
+   "sigma": 0.1,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "trio",
+   "ev": 1.1,
+   "sigma": 0.1,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "trio",
+   "ev": 1.2,
+   "sigma": 0.1,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "trio",
+   "ev": 1.3,
+   "sigma": 0.1,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "win",
+   "ev": 1.0,
+   "sigma": 0.2,
+   "bets": 113,
+   "races": 77,
+   "hit_rate": 0.415929203539823,
+   "roi": 0.9743362831858408,
+   "ci": [
+    0.7018632075471698,
+    1.2883629989212513
+   ],
+   "roi_without_top5": 0.7055555555555556,
+   "profit": -290.0,
+   "max_drawdown": 2640.0,
+   "longest_losing": 5,
+   "primary": false
+  },
+  {
+   "bet": "win",
+   "ev": 1.05,
+   "sigma": 0.2,
+   "bets": 33,
+   "races": 22,
+   "hit_rate": 0.45454545454545453,
+   "roi": 1.190909090909091,
+   "ci": [
+    0.5961111111111111,
+    2.0515430622009574
+   ],
+   "roi_without_top5": 0.5678571428571428,
+   "profit": 630.0,
+   "max_drawdown": 780.0,
+   "longest_losing": 3,
+   "primary": false
+  },
+  {
+   "bet": "win",
+   "ev": 1.1,
+   "sigma": 0.2,
+   "bets": 5,
+   "races": 4,
+   "hit_rate": 0.6,
+   "roi": 2.98,
+   "ci": [
+    NaN,
+    NaN
+   ],
+   "roi_without_top5": 0.0,
+   "profit": 990.0,
+   "max_drawdown": 200.0,
+   "longest_losing": 2,
+   "primary": false
+  },
+  {
+   "bet": "win",
+   "ev": 1.2,
+   "sigma": 0.2,
+   "bets": 2,
+   "races": 1,
+   "hit_rate": 0.5,
+   "roi": 6.35,
+   "ci": [
+    NaN,
+    NaN
+   ],
+   "roi_without_top5": 0.0,
+   "profit": 1070.0,
+   "max_drawdown": 100.0,
+   "longest_losing": 1,
+   "primary": false
+  },
+  {
+   "bet": "win",
+   "ev": 1.3,
+   "sigma": 0.2,
+   "bets": 1,
+   "races": 1,
+   "hit_rate": 1.0,
+   "roi": 12.7,
+   "ci": [
+    NaN,
+    NaN
+   ],
+   "roi_without_top5": 0.0,
+   "profit": 1170.0,
+   "max_drawdown": 0.0,
+   "longest_losing": 0,
+   "primary": false
+  },
+  {
+   "bet": "place",
+   "ev": 1.0,
+   "sigma": 0.2,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "place",
+   "ev": 1.05,
+   "sigma": 0.2,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "place",
+   "ev": 1.1,
+   "sigma": 0.2,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "place",
+   "ev": 1.2,
+   "sigma": 0.2,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "place",
+   "ev": 1.3,
+   "sigma": 0.2,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "wide",
+   "ev": 1.0,
+   "sigma": 0.2,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "wide",
+   "ev": 1.05,
+   "sigma": 0.2,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "wide",
+   "ev": 1.1,
+   "sigma": 0.2,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "wide",
+   "ev": 1.2,
+   "sigma": 0.2,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "wide",
+   "ev": 1.3,
+   "sigma": 0.2,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "quinella",
+   "ev": 1.0,
+   "sigma": 0.2,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "quinella",
+   "ev": 1.05,
+   "sigma": 0.2,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "quinella",
+   "ev": 1.1,
+   "sigma": 0.2,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "quinella",
+   "ev": 1.2,
+   "sigma": 0.2,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "quinella",
+   "ev": 1.3,
+   "sigma": 0.2,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "trio",
+   "ev": 1.0,
+   "sigma": 0.2,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "trio",
+   "ev": 1.05,
+   "sigma": 0.2,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "trio",
+   "ev": 1.1,
+   "sigma": 0.2,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "trio",
+   "ev": 1.2,
+   "sigma": 0.2,
+   "bets": 0,
+   "primary": false
+  },
+  {
+   "bet": "trio",
+   "ev": 1.3,
+   "sigma": 0.2,
+   "bets": 0,
+   "primary": false
+  }
+ ]
+}

@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import worker, { origin, sign } from "./worker.js";
+const SECRET = "s".repeat(64), word = "はるのうまはよくはしる", hash = (w) => sign(SECRET, `word:${w}`);
+const make = async (over = {}) => { let n = 0; return { SECRET, WORDS: JSON.stringify({ me: await hash(word), friend: await hash("another-long-word") }), LOGIN_LIMIT: { limit: async () => ({ success: ++n <= 16 }) }, ASSETS: { fetch: async () => new Response("中身") }, ...over }; };
+const get = (path, cookie) => new Request(`https://x.example${path}`, { headers: cookie ? { Cookie: cookie } : {} });
+const login = (w) => new Request("https://x.example/login", { method: "POST", body: new URLSearchParams({ word: w }) });
+const enter = async (env, w = word) => { const r = await worker.fetch(login(w), env); return [r, (r.headers.get("Set-Cookie") || "").split(";")[0]]; };
+const PATHS = ["/", "/index.html", "/app.js", "/data/classic.json", "/data/classic-horses.json", "/fonts/head-700.woff2", "/login", "//data/classic.json"];
+
+test("設定が1つでも抜けていたら、すべて止める（うっかり公開しないため）", async () => {
+  for (const over of [{ SECRET: undefined }, { SECRET: "短い" }, { WORDS: undefined }, { WORDS: "{}" }, { WORDS: "壊れた" }, { LOGIN_LIMIT: undefined }])
+    for (const p of PATHS) assert.equal((await worker.fetch(get(p), await make(over))).status, 503);
+});
+test("合言葉がなければ、画面もデータも返さない", async () => {
+  const env = await make(); for (const p of PATHS) { const r = await worker.fetch(get(p), env); assert.equal(r.status, 401); assert.doesNotMatch(await r.text(), /中身/); }
+});
+test("合言葉が合えば見られる。全角半角の違いは許す", async () => {
+  const env = await make(), [r, c] = await enter(env); assert.equal(r.status, 303); assert.match(r.headers.get("Set-Cookie"), /HttpOnly; Secure; SameSite=Lax/);
+  assert.equal(await (await worker.fetch(get("/data/classic.json", c), env)).text(), "中身");
+  assert.equal((await enter(env, "ａｎｏｔｈｅｒ-long-word"))[0].status, 303);
+});
+test("違う合言葉、空、名前だけでは入れない", async () => { const env = await make(); for (const w of ["", "me", "はるのうま", JSON.parse(env.WORDS).me]) assert.equal((await enter(env, w))[0].status, 403); });
+test("書き換えたログインの印は通らない", async () => {
+  const env = await make(), [, c] = await enter(env), [name, until, mark] = c.split("=")[1].split(".");
+  for (const v of [`friend.${until}.${mark}`, `${name}.${+until + 1}.${mark}`, `${name}.${until}.${"0".repeat(64)}`, `${name}.${until}.`, `constructor.${until}.${mark}`, `${name}.${Date.now() - 1}.${await sign(SECRET, `session:${name}:${Date.now() - 1}:x`)}`]) assert.equal((await worker.fetch(get("/app.js", `__Host-keiba=${v}`), env)).status, 401);
+});
+test("1人の合言葉を消すと、その人だけがすぐ見られなくなる", async () => {
+  const env = await make(), [, a] = await enter(env), [, b] = await enter(env, "another-long-word"), w = JSON.parse(env.WORDS); delete w.friend; env.WORDS = JSON.stringify(w);
+  assert.equal((await worker.fetch(get("/", b), env)).status, 401); assert.equal((await worker.fetch(get("/", a), env)).status, 200);
+});
+test("回数を超えたら、正しい合言葉でも受け付けない", async () => { const env = await make({ LOGIN_LIMIT: { limit: async () => ({ success: false }) } }); assert.equal((await enter(env))[0].status, 429); });
+test("外部の画面はYouTubeの再生画面だけを許す", async () => { const env = await make(), [, c] = await enter(env); assert.match((await worker.fetch(get("/", c), env)).headers.get("Content-Security-Policy"), /frame-src https:\/\/www\.youtube-nocookie\.com;/); });
+test("誰かが間違え続けても、別の接続元の人は入れる", async () => {
+  const count = {}, env = await make({ LOGIN_LIMIT: { limit: async ({ key }) => ({ success: (count[key] = (count[key] || 0) + 1) <= 8 }) } });
+  const from = (ip, w) => { const r = login(w); r.headers.set("CF-Connecting-IP", ip); return worker.fetch(r, env); };
+  for (let i = 0; i < 20; i++) await from("192.0.2.1", "wrong"); assert.equal((await from("192.0.2.1", word)).status, 429); assert.equal((await from("192.0.2.2", word)).status, 303);
+});
+test("IPv6の番号を変えても、同じ回線として数える", () => {
+  assert.equal(origin("2001:db8:1:2::1"), origin("2001:0db8:0001:0002:ffff:1:2:3")); assert.notEqual(origin("2001:db8:1:2::1"), origin("2001:db8:1:3::1"));
+  assert.equal(origin("2001:db8::1"), "2001:db8:0:0"); assert.equal(origin("192.0.2.1"), "192.0.2.1");
+});

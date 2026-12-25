@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from scraper.jraen import parse_ordinal, parse_running_html
+from keiba.jraen import parse_ordinal, parse_running_html
 
 FIXTURE = (
     Path(__file__).parent / "fixtures" / "jraen_running_sample.html"

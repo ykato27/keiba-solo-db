@@ -32,14 +32,16 @@ def surface(s: str) -> str:
 
 
 def forecasts() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """開催日ごとに、最後に出した予想と、そのときの出馬表。"""
+    """レースごとに、発走より前に出した最後の予想と、そのときの出馬表。発走後に出した予想は使わない。"""
     races, runners, pred = [], [], []
-    for folder in sorted(FORECASTS.glob("2*")):
-        last = max(folder.glob("*.json"))
-        card = json.loads(last.read_text())
-        races.append(pd.DataFrame(card["races"]))
-        runners.append(pd.DataFrame(card["runners"]))
-        pred.append(pd.read_parquet(last.with_suffix(".parquet")))
+    for path in sorted(FORECASTS.glob("2*/*.json"), reverse=True):
+        card = json.loads(path.read_text())
+        r = pd.DataFrame(card["races"])
+        done = {i for x in races for i in x["race_id"]}
+        r = r[(pd.to_datetime(r["date"] + " " + r["post_time"]) > pd.to_datetime(path.stem, format="%Y%m%d%H%M")) & ~r["race_id"].isin(done)]
+        races.append(r)
+        for out, frame in ((runners, pd.DataFrame(card["runners"])), (pred, pd.read_parquet(path.with_suffix(".parquet")))):
+            out.append(frame[frame["race_id"].isin(set(r["race_id"]))])
     if not races:
         return pd.DataFrame(columns=["race_id", "date"]), pd.DataFrame(columns=["race_id"]), pd.DataFrame(columns=["race_id", "horse_no", "edge"])
     return tuple(pd.concat(x, ignore_index=True) for x in (races, runners, pred))
@@ -129,9 +131,9 @@ def main() -> None:
         return found, info
 
     WEB_DATA.mkdir(parents=True, exist_ok=True)
-    kept = {p.name for p in FORECASTS.glob("2*")}
+    kept = set(runners.loc[runners["edge"].notna() & (runners["date"] > END), "race_id"]) | set(ahead.index)  # 発走前の予想があるレース
     known = pd.concat([races["date"], ahead["date"]])
-    shown = known[(known.between(SHOW_FROM, END) | known.str.replace("-", "").isin(kept)) & known.index.isin(set(entries))]
+    shown = known[(known.between(SHOW_FROM, END) | known.index.isin(kept)) & known.index.isin(set(entries))]
     days = sorted(shown.unique(), reverse=True)
     for date in days:
         found, info = cards(sorted(shown.index[shown == date]))

@@ -97,3 +97,18 @@ def test_全レースが中止の日だけ_失敗と数えずに次から飛ば�
     assert download.fetch_day(client, "20260209") == (0, 0 if cancelled else 1)
     assert update.incomplete("20260209") is not cancelled
     assert upcoming.missing_days("2026-02-08", "2026-02-10") == []
+
+
+def test_発走したあとに出した予想は_画面に載せない(tmp_path, monkeypatch):
+    """画面には「予想は発走前に出したもの」と書いている。昼に予想し直したとき、終わったレースの予想まで入れ替わると、うそになる。"""
+    monkeypatch.setattr(export, "FORECASTS", tmp_path)
+    (tmp_path / "20261227").mkdir()
+    for stamp, edge in (("202612262015", 0.1), ("202612271000", 0.2)):
+        ids = ["morning", "main"] if edge == 0.1 else ["morning", "main", "late"]
+        races = [{"race_id": i, "date": "2026-12-27", "post_time": {"morning": "9:50", "main": "15:40", "late": "09:55"}[i]} for i in ids]
+        (tmp_path / "20261227" / f"{stamp}.json").write_text(json.dumps({"races": races, "runners": [{"race_id": i, "odds": edge} for i in ids]}))
+        pd.DataFrame({"race_id": ids, "horse_no": 1, "edge": edge}).to_parquet(tmp_path / "20261227" / f"{stamp}.parquet")
+    races, runners, pred = export.forecasts()
+    assert sorted(races["race_id"]) == ["main", "morning"], "発走前の予想がないレースは載せない"
+    assert pred.set_index("race_id")["edge"].to_dict() == {"main": 0.2, "morning": 0.1}
+    assert runners.set_index("race_id")["odds"].to_dict() == {"main": 0.2, "morning": 0.1}, "予想と違う時点のオッズを並べない"

@@ -33,6 +33,7 @@ sed "s|REPO|$PWD|; s|HOME/data|$HOME/data|g" scripts/raceday.plist > ~/Library/L
 ```
 
 毎晩19時に動き、明日が開催日なら、結果の取得、発走前オッズの記録、予想、画面の公開までを、翌日の最終レースまで行います。予想は前夜20時15分と当日の朝8時55分に出します。
+四半期が変わる前に、次の四半期のモデルを学習しておきます（`colab/README.md`）。モデルがないと予想は出ません。
 Macのふたを閉じている間と電源が切れている間は動きません。止めるときは `launchctl bootout gui/$(id -u)/local.keiba.raceday` を使います。
 
 ## 合言葉を決める・変える

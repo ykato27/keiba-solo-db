@@ -33,20 +33,30 @@ def incomplete(day: str) -> bool:
     return not index.exists() or len(json.loads(index.read_text())) > len(list((RAW_DIR / day).glob("*.html.gz")))
 
 
-def connect(year: int) -> tuple[JraenClient, list[str]]:
+def connect(years: set[int]) -> tuple[JraenClient, list[str]]:
     client = JraenClient(min_interval=download.MIN_INTERVAL)
     client.session.headers["User-Agent"] = download.USER_AGENT
-    days = download.retry(client.fetch_meeting_dates, year)
-    if not days:
-        raise SystemExit("開催日の一覧を取れない")
+    days: list[str] = []
+    for year in sorted(years):
+        found = download.retry(client.fetch_meeting_dates, year)
+        if not found and year == max(years) and len(years) > 1:
+            continue  # 年明けの日程がまだ載っていない
+        if not found:
+            raise SystemExit(f"{year}年の開催日の一覧を取れない")
+        days += found
     return client, days
 
 
-def results() -> None:
-    now = datetime.now()
-    client, days = connect(now.year)
-    failed = 0
-    for day in filter(incomplete, finished(days, now)):
+def years(now: datetime) -> set[int]:
+    """年明けに、前の年の最後の開催日を取りこぼさない。明日が翌年のこともある。"""
+    return {(now - timedelta(days=31)).year, now.year, (now + timedelta(days=1)).year}
+
+
+def results(client: JraenClient, days: list[str], now: datetime) -> None:
+    wanted, failed = [d for d in finished(days, now) if incomplete(d)], 0
+    if not wanted:
+        return print("新しい結果はない")
+    for day in wanted:
         saved, bad = download.fetch_day(client, day)
         failed += bad
         print(f"{day} 保存{saved} 失敗{bad}", flush=True)
@@ -61,11 +71,12 @@ def times(day: str) -> list[datetime]:
 
 
 def auto(deploy: bool) -> None:
-    tomorrow = datetime.now() + timedelta(days=1)
-    day = f"{tomorrow:%Y%m%d}"
-    if day not in connect(tomorrow.year)[1]:
+    now = datetime.now()
+    client, days = connect(years(now))
+    results(client, days, now)  # 明日が開催日でなくても、今日までの結果は取っておく
+    day = f"{now + timedelta(days=1):%Y%m%d}"
+    if day not in days:
         return print(f"{day} は開催がない")
-    results()
     recorder = subprocess.Popen([sys.executable, "-u", "-m", "keiba.snapshot", "--days", day], cwd=ROOT)
     for at in times(day):
         while (left := (at - datetime.now()).total_seconds()) > 0:
@@ -87,7 +98,11 @@ def main() -> int:
     args = parser.parse_args()
     if args.step != "predict":
         try:
-            auto(args.deploy) if args.step == "auto" else results()
+            if args.step == "auto":
+                auto(args.deploy)
+            else:
+                now = datetime.now()
+                results(*connect(years(now)), now)
         except FetchBlocked as e:
             print(f"拒否されたため中止: {e}", flush=True)
             return 2

@@ -54,3 +54,25 @@ def test_予想は_前夜と朝の記録が終わったあとに出す():
     longest = timedelta(seconds=36 * 5)  # 3場36レースを1件ずつ
     assert eve >= slots["eve"][0] + longest and morning >= slots["morning"][0] + longest
     assert morning + timedelta(minutes=10) < datetime(2026, 12, 27, 9, 40), "第1レースに間に合わない"
+
+
+def test_年明けでも_前の年の最後の開催日の結果を取る(monkeypatch, tmp_path):
+    """取りこぼすと、結果のない開催日が残っているとして、1月の予想がずっと出なくなる。"""
+    calendar = {2026: ["20261226", "20261227"], 2027: []}
+    monkeypatch.setattr(update, "RAW_DIR", tmp_path)
+    monkeypatch.setattr(update, "JraenClient", lambda **k: type("C", (), {"session": type("S", (), {"headers": {}})(), "fetch_meeting_dates": lambda self, y: calendar[y]})())
+    monkeypatch.setattr(update.download, "retry", lambda f, *a: f(*a))
+    got = []
+    monkeypatch.setattr(update.download, "fetch_day", lambda c, d: got.append(d) or (24, 0))
+    monkeypatch.setattr(update.parse, "build", lambda: None)
+    now = datetime(2027, 1, 4, 19, 0)
+    update.results(*update.connect(update.years(now)), now)
+    assert got == ["20261226", "20261227"]
+
+
+def test_明日が開催日でなくても_今日の結果は取る(monkeypatch):
+    done = []
+    monkeypatch.setattr(update, "connect", lambda y: (None, []))
+    monkeypatch.setattr(update, "results", lambda *a: done.append(1))
+    update.auto(False)
+    assert done == [1]

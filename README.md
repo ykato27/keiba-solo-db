@@ -8,11 +8,11 @@ JRAの公開結果と単勝オッズから馬ごとの勝率を予想し、買�
 ## できること
 
 - **名レース**: 31のG1を先に予想し、公式映像と実際の払戻で答え合わせをする
-- **買い目**: 2025年12月の全レースで、ねらう倍率と予算から買い目と金額の提案を受ける。印や自分の勝率を入れて、自分で組むこともできる
+- **買い目**: これから走るレースと、2025年12月の全レースで、ねらう倍率と予算から買い目と金額の提案を受ける。印や自分の勝率を入れて、自分で組むこともできる
 - **実績**: 全5,784レースを同じ決まりで買った場合の回収率を見る
 - **収支**: 1か月の上限と、買った記録を端末の中に残す
 
-これから走るレースの予想には、まだ対応していません。残っている課題は [Issues](https://github.com/ykato27/keiba-solo-db/issues) にあります。
+これから走るレースの予想は、下の「開催日の予想を出す」を動かした日の分だけ見られます。残っている課題は [Issues](https://github.com/ykato27/keiba-solo-db/issues) にあります。
 
 ## 検証の結果
 
@@ -31,10 +31,10 @@ JRAの公開結果と単勝オッズから馬ごとの勝率を予想し、買�
 数字を読むときは、次の3点に注意してください。
 
 - この期間は予想の改良に何度も使ったので、実際の力より良く見えている可能性があります。
-- 確定オッズで計算しています。買う時点のオッズでは、まだ確かめていません。
+- 確定オッズと、確定した馬場で計算しています。買う時点のオッズでは、まだ確かめていません。発走前のページには馬場と天気が載らないため、これから走るレースでは、馬場を直近のレースから借り、天気を晴れとして予想します。雨で馬場が悪化した2025年12月21日を「良」と見なして計算し直すと、期待値が100%以上の単勝は27点から32点に変わり、両方に入ったのは24点でした。
 - 2026年のレースは最後の確認用に残してあり、一度も採点していません。
 
-候補と選び方は、結果を見る前に [`keiba/plan.yaml`](keiba/plan.yaml) などへ書いてから採点しました。経過もすべて同じファイルに残しています。
+候補と選び方は、結果を見る前に [`experiments/plan.yaml`](experiments/plan.yaml) などへ書いてから採点しました。経過もすべて同じファイルに残しています。
 
 ## 予想のしくみ
 
@@ -49,28 +49,35 @@ Python は [uv](https://docs.astral.sh/uv/)、画面は Node.js 24 を使いま�
 
 ```bash
 uv sync && npm install
-uv run python -m keiba.download             # 結果の取得。間隔を空けて1件ずつ取るので、1日以上かかる
+uv run python -m keiba.download             # 過去の結果の取得。間隔を空けて1件ずつ取るので、1日以上かかる
 uv run python -m keiba.parse                # 表に変換する
-uv run python -m experiments.improve2 features    # 特徴量を作る
-uv run python -m keiba.extra
+uv run python -m keiba.table                # 特徴量の表を作る（約1分半）
 ```
 
-学習はメモリを多く使うため、Google Colab で行います。手順は [`colab/README.md`](colab/README.md) にあります。
+学習はメモリを多く使うため、Google Colab で行います。四半期に1回、新しい四半期の分を学習します。手順は [`colab/README.md`](colab/README.md) にあります。
+
+### 開催日の予想を出す
 
 ```bash
-uv run python -m experiments.improve4             # 予想を採点する
-uv run python -m keiba.export && node scripts/record.mjs   # 画面用のデータを作る
-npm run dev                                 # http://127.0.0.1:8788
+uv run python -m keiba.update results                 # 前の開催日までの結果を取る。当日の分は17時30分から
+uv run python -m keiba.snapshot --days 20261227       # 発走前のページを、前夜20時・朝・30分前・5分前に保存する
+uv run python -m keiba.update predict 20261227        # 保存済みの最後のページから予想し、画面用に書き出す（約2分半）
+npm run dev                                           # http://127.0.0.1:8788
 ```
 
-試験は `uv run pytest` と `npm test` です。公開の手順は [`docs/DEPLOY.md`](docs/DEPLOY.md)、データの扱いは [`docs/DATA.md`](docs/DATA.md) にあります。
+`snapshot` は最終レースまで動き続けます。`predict` は、前夜の保存が終わったあとならいつでも動かせます。結果のない開催日が残っていると止まります。
+
+実績の画面の数字を作り直すときは、`node scripts/record.mjs` も動かします。
+
+試験は `uv run pytest -n 6` と `npm test` です。公開の手順は [`docs/DEPLOY.md`](docs/DEPLOY.md)、データの扱いは [`docs/DATA.md`](docs/DATA.md) にあります。
 
 ## フォルダ
 
 | 場所 | 中身 |
 |---|---|
-| `keiba/` | 取得、特徴量、学習、検証、画面用データの書き出し |
+| `keiba/` | 取得、特徴量、予想、画面用データの書き出し |
 | `colab/` | Google Colab で動かす学習 |
+| `experiments/` | 予想と買い方を選ぶまでに行った比較。決まりと経過、採点のコード |
 | `web/` | 画面。`plan.js` が買い目の計算 |
 | `server/` | 合言葉のある人にだけ画面を配る Cloudflare Worker |
 | `scripts/` | 実績の集計、合言葉の登録 |

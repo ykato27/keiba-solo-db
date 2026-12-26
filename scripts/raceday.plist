@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- 毎晩19時に、明日が開催日かを調べ、開催日なら予想と記録を行う。登録の手順は docs/DEPLOY.md。REPO と HOME は登録するときに置き換える -->
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.keiba.raceday</string>
+  <key>ProgramArguments</key><array>
+    <string>/usr/bin/caffeinate</string><string>-i</string><string>/bin/zsh</string><string>-lc</string>
+    <string>export PATH="$HOME/.nvm/versions/node/v24.6.0/bin:$HOME/.local/bin:/opt/homebrew/bin:$PATH"; cd REPO &amp;&amp; exec uv run python -u -m keiba.update auto --deploy</string>
+  </array>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>19</integer><key>Minute</key><integer>0</integer></dict>
+  <key>StandardOutPath</key><string>HOME/data/keiba-solo-db/raceday.log</string>
+  <key>StandardErrorPath</key><string>HOME/data/keiba-solo-db/raceday.log</string>
+</dict></plist>

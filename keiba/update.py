@@ -3,19 +3,23 @@
 使い方:
     uv run python -m keiba.update results              # 終わった開催日の結果を取り、表にする
     uv run python -m keiba.update predict 20261227     # 保存済みの発走前のページから予想し、画面用に書き出す
+    uv run python -m keiba.update auto --deploy        # 明日が開催日なら、上の2つと記録、画面の公開までを翌日の最終レースまで続ける
 
 予想の前に、発走前のページを snapshot.py で保存しておく。取得は1件ずつ、3秒以上空ける（jraen.py）。
 """
 
 import argparse
 import json
+import subprocess
 import sys
+import time
 from datetime import datetime, timedelta
 
 from keiba import download, export, parse, upcoming
 from keiba.jraen import FetchBlocked, JraenClient
-from keiba.paths import RAW_DIR
+from keiba.paths import RAW_DIR, ROOT
 
+READY = ((-1, 20, 15), (0, 8, 55))  # 予想を出す時刻（前日か当日, 時, 分）。前夜と朝の記録（snapshot.py）が終わったあと
 CLOSED = timedelta(hours=17, minutes=30)  # 最終レースの払戻が出そろう時刻の目安
 
 
@@ -29,13 +33,18 @@ def incomplete(day: str) -> bool:
     return not index.exists() or len(json.loads(index.read_text())) > len(list((RAW_DIR / day).glob("*.html.gz")))
 
 
-def results() -> None:
-    now = datetime.now()
+def connect(year: int) -> tuple[JraenClient, list[str]]:
     client = JraenClient(min_interval=download.MIN_INTERVAL)
     client.session.headers["User-Agent"] = download.USER_AGENT
-    days = download.retry(client.fetch_meeting_dates, now.year)
+    days = download.retry(client.fetch_meeting_dates, year)
     if not days:
         raise SystemExit("開催日の一覧を取れない")
+    return client, days
+
+
+def results() -> None:
+    now = datetime.now()
+    client, days = connect(now.year)
     failed = 0
     for day in filter(incomplete, finished(days, now)):
         saved, bad = download.fetch_day(client, day)
@@ -46,14 +55,39 @@ def results() -> None:
         raise SystemExit(f"取れなかったレースが{failed}件ある。もう一度動かす")
 
 
+def times(day: str) -> list[datetime]:
+    base = datetime.strptime(day, "%Y%m%d")
+    return [base + timedelta(days=d, hours=h, minutes=m) for d, h, m in READY]
+
+
+def auto(deploy: bool) -> None:
+    tomorrow = datetime.now() + timedelta(days=1)
+    day = f"{tomorrow:%Y%m%d}"
+    if day not in connect(tomorrow.year)[1]:
+        return print(f"{day} は開催がない")
+    results()
+    recorder = subprocess.Popen([sys.executable, "-u", "-m", "keiba.snapshot", "--days", day], cwd=ROOT)
+    for at in times(day):
+        while (left := (at - datetime.now()).total_seconds()) > 0:
+            time.sleep(min(left, 30))
+        if recorder.poll() is not None:
+            raise SystemExit("発走前のページの記録が止まっている")
+        upcoming.save(day)
+        export.main()
+        if deploy:
+            subprocess.run(["npm", "run", "deploy"], cwd=ROOT, check=True)
+    recorder.wait()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("step", choices=["results", "predict"])
+    parser.add_argument("step", choices=["results", "predict", "auto"])
     parser.add_argument("day", nargs="?", help="YYYYMMDD（predict のとき）")
+    parser.add_argument("--deploy", action="store_true", help="画面も公開する（auto のとき）")
     args = parser.parse_args()
-    if args.step == "results":
+    if args.step != "predict":
         try:
-            results()
+            auto(args.deploy) if args.step == "auto" else results()
         except FetchBlocked as e:
             print(f"拒否されたため中止: {e}", flush=True)
             return 2

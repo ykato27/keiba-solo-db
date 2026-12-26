@@ -1,0 +1,56 @@
+"""更新の順番を間違えて、欠けた結果や、最後の確認用に残した期間を使ってしまわないことを確かめる。"""
+
+import json
+from datetime import datetime, timedelta
+
+import pandas as pd
+import pytest
+
+from keiba import export, snapshot, update
+
+
+def test_当日の結果は_払戻が出そろうまで取らない():
+    days = ["20261226", "20261227"]
+    assert update.finished(days, datetime(2026, 12, 26, 15, 0)) == []
+    assert update.finished(days, datetime(2026, 12, 26, 18, 0)) == ["20261226"]
+
+
+def test_一部しか取れていない日は_取り直しの対象になる(tmp_path, monkeypatch):
+    monkeypatch.setattr(update, "RAW_DIR", tmp_path)
+    day = tmp_path / "20261226"
+    day.mkdir()
+    assert update.incomplete("20261226")
+    (day / "index.json").write_text(json.dumps([1, 2]))
+    (day / "0601.html.gz").touch()
+    assert update.incomplete("20261226")
+    (day / "0602.html.gz").touch()
+    assert not update.incomplete("20261226")
+
+
+def test_最後の確認用に残した期間の予想は_画面に載せない(tmp_path, monkeypatch):
+    """2026-01-01〜12-20の予想と結果が並ぶと、1回だけの確認が済んだのと同じになる。"""
+    monkeypatch.setattr(export, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(export, "PRED", tmp_path / "pred.parquet")
+    races = pd.DataFrame({"race_id": ["202512280601"], "date": ["2025-12-28"], "jump": [False]})
+    runners = pd.DataFrame({"race_id": ["202512280601"], "horse_no": [1], "finish_pos": [1.0], "odds": [2.0], "time_s": [70.0]})
+    races.to_parquet(tmp_path / "races.parquet")
+    runners.to_parquet(tmp_path / "runners.parquet")
+    pd.DataFrame({"race_id": ["202512280601"], "bet": ["win"], "combo": ["1"], "payout": [200]}).to_parquet(tmp_path / "payouts.parquet")
+    pd.DataFrame({"race_id": ["202512280601"], "horse_no": [1], "p_market": [.5], "more": [.5]}).to_parquet(tmp_path / "pred.parquet")
+    card = lambda day: tuple(pd.DataFrame({"race_id": [f"{day.replace('-', '')}0601"], "horse_no": [1], **extra}) for extra in ({"date": [day]}, {"odds": [2.0]}, {"edge": [0.1]}))  # noqa: E731
+    monkeypatch.setattr(export, "forecasts", lambda: card("2026-12-20"))
+    with pytest.raises(SystemExit, match="最後の確認"):
+        export.load()
+    monkeypatch.setattr(export, "forecasts", lambda: card("2026-12-27"))
+    ahead = export.load()[3]
+    assert ahead.index.tolist() == ["202612270601"]
+
+
+def test_予想は_前夜と朝の記録が終わったあとに出す():
+    """記録の途中で予想すると、後半のレースが抜けるか、古いオッズのまま残る。"""
+    ymd = "20261227"
+    slots = snapshot.slots(ymd, None)
+    eve, morning = update.times(ymd)
+    longest = timedelta(seconds=36 * 5)  # 3場36レースを1件ずつ
+    assert eve >= slots["eve"][0] + longest and morning >= slots["morning"][0] + longest
+    assert morning + timedelta(minutes=10) < datetime(2026, 12, 27, 9, 40), "第1レースに間に合わない"

@@ -1,15 +1,17 @@
 """保存したモデルで勝つ確率を計算する。学習はしない。"""
 
 import json
-from concurrent.futures import ProcessPoolExecutor
-from multiprocessing import get_context
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
 
 from keiba import model
-from keiba.paths import DATA_DIR
+from keiba.paths import DATA_DIR, ROOT
 
 MODELS = DATA_DIR / "models"
 
@@ -24,11 +26,13 @@ def blend(market: np.ndarray, parts: list[np.ndarray], starts: np.ndarray) -> np
     return model.softmax(lm + sum(np.log(p) - lm for p in parts) / len(parts), starts)
 
 
-def _nets(folder, *args) -> list[np.ndarray]:
-    """LightGBM と torch を同じ処理で動かすと、並列計算の部品がぶつかって落ちる（macOS）。別の処理で動かす。"""
-    from keiba import net
-
-    return net.predict(folder, *args)
+def nets(folder: Path, spec: dict, X, offset, ids) -> np.ndarray:
+    """ニューラルネットの予想。理由は net.py に書いたとおり、別の処理で動かす。"""
+    with TemporaryDirectory() as tmp:
+        given, answer = Path(tmp) / "in.npz", Path(tmp) / "out.npy"
+        np.savez(given, folder=str(folder), spec=json.dumps(spec), X=X, offset=offset, ids=ids.astype(str))
+        subprocess.run([sys.executable, "-m", "keiba.net", given, answer], check=True, cwd=ROOT)
+        return np.load(answer)
 
 
 def predict(frame: pd.DataFrame, folder) -> pd.DataFrame:
@@ -43,8 +47,6 @@ def predict(frame: pd.DataFrame, folder) -> pd.DataFrame:
     starts, offset = model.group_index(ids), meta["market_power"] * frame["log_market"].to_numpy()
     market = model.softmax(offset, starts)
     trees = [model.softmax(lgb.Booster(model_file=folder / f"tree_{s}.txt").predict(X) + offset, starts) for s in spec["tree"]["seeds"]]
-    with ProcessPoolExecutor(1, mp_context=get_context("spawn")) as pool:
-        kinds = pool.submit(_nets, folder, spec["net"], X, offset, ids).result()
-    tree, nets = sum(trees) / len(trees), blend(market, kinds, starts)
-    p = blend(market, [tree, nets], starts)
-    return frame[["race_id", "horse_no", "odds"]].assign(p_market=market, tree=tree, net=nets, p=p, edge=np.log(p / market))
+    tree, net = sum(trees) / len(trees), blend(market, list(nets(folder, spec["net"], X, offset, ids)), starts)
+    p = blend(market, [tree, net], starts)
+    return frame[["race_id", "horse_no", "odds"]].assign(p_market=market, tree=tree, net=net, p=p, edge=np.log(p / market))

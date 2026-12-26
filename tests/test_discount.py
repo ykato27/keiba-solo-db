@@ -6,7 +6,7 @@ import pytest
 
 from experiments import discount
 
-CARD = pd.DataFrame({"race_id": ["a"] * 4, "odds": [2.0, 5.0, 12.0, 20.0], "p_market": [.45, .30, .15, .10], "tree": [.40, .38, .14, .08], "net": [.44, .30, .16, .10], "p": [.42, .34, .15, .09]})
+CARD = pd.DataFrame({"race_id": ["a"] * 4, "odds": [2.0, 5.0, 6.0, 10.0], "p_market": [.45, .30, .15, .10], "tree": [.40, .38, .14, .08], "net": [.44, .30, .16, .10], "p": [.42, .34, .15, .09]})
 
 
 @pytest.mark.parametrize("name", discount.BOUNDS)

@@ -1,6 +1,13 @@
-"""市場確率を出発点に、レース内のずれだけを学ぶニューラルネット。学習はColab、予想は手元で動かす。"""
+"""市場確率を出発点に、レース内のずれだけを学ぶニューラルネット。学習はColab、予想は手元で動かす。
+
+LightGBM と torch を同じ処理で動かすと、並列計算の部品がぶつかって落ちる（macOS）。
+そのため、予想のときは forecast.py から `python -m keiba.net <入力> <出力>` として、別の処理で動かす。
+"""
 
 import copy
+import json
+import sys
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -121,3 +128,8 @@ def predict(folder, spec: dict, X, offset, ids) -> list[np.ndarray]:
             total = total + chance(m.eval(), data, race, slot) / len(spec["seeds"])
         out.append(total.astype(float))
     return out
+
+
+if __name__ == "__main__":
+    given = np.load(sys.argv[1])
+    np.save(sys.argv[2], predict(Path(str(given["folder"])), json.loads(str(given["spec"])), given["X"], given["offset"], given["ids"]))

@@ -7,7 +7,6 @@
 """
 
 import numpy as np
-import lightgbm as lgb
 from scipy.optimize import minimize
 
 PARAMS = {
@@ -38,7 +37,9 @@ def win_target(finish: np.ndarray, starts: np.ndarray) -> np.ndarray:
     return np.divide(y, total, out=np.zeros_like(y), where=total > 0)
 
 
-def fit_ability(X, finish: np.ndarray, race_ids: np.ndarray, rounds: int = ROUNDS) -> lgb.Booster:
+def fit_ability(X, finish: np.ndarray, race_ids: np.ndarray, rounds: int = ROUNDS):
+    import lightgbm as lgb  # net.py と同じ処理で読み込むと落ちるので、使うときだけ読む
+
     starts = group_index(race_ids)
     y = win_target(finish, starts)
 

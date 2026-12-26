@@ -43,10 +43,13 @@ export function cheer({ t, left, total }) {
   return Math.max(.10 + .32 * Math.exp(-t / 3), left < 650 ? .10 + .90 * ((650 - left) / 650) ** 1.6 : 0);
 }
 
+// つまみの位置を音の大きさに直す。耳の感じ方に合わせ、小さい側を細かく変えられるようにする
+export const loudness = (v) => (Math.min(100, Math.max(0, v)) / 100) ** 1.6;
+
 export class Sound {
   constructor(ctx, now = () => ctx.currentTime) {
     this.ctx = ctx; this.now = now; this.busy = []; this.kind = "turf"; this.r = seeded(21); const G = (v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; };
-    const limit = ctx.createDynamicsCompressor(); limit.threshold.value = -14; limit.ratio.value = 6; limit.attack.value = .004; limit.release.value = .16; limit.connect(ctx.destination); this.master = G(.7, limit);
+    const limit = ctx.createDynamicsCompressor(); limit.threshold.value = -14; limit.ratio.value = 6; limit.attack.value = .004; limit.release.value = .16; this.out = G(1, ctx.destination); limit.connect(this.out); this.master = G(.7, limit);
     this.sides = [-.8, -.4, 0, .4, .8].map((v) => { const p = ctx.createStereoPanner(); p.pan.value = v; p.connect(this.master); return p; });
     this.hoofs = Object.fromEntries(Object.keys(HOOF).map((k) => [k, Array.from({ length: 6 }, () => this.buffer(hoofWave(k, 44100, this.r), 44100))])); this.clang = this.buffer(gateWave(44100, this.r), 44100);
     const loop = this.buffer(crowdWave(22050, this.r), 22050); this.tone = ctx.createBiquadFilter(); this.tone.type = "lowpass"; this.tone.frequency.value = 900; this.roar = G(0, this.master); this.tone.connect(this.roar);
@@ -62,5 +65,7 @@ export class Sound {
   gate(far = 12) { this.play(this.clang, .95 / (1 + (far / 22) ** 1.5), 0, this.now()); }
   // heat は盛り上がり、far はスタンドまでの距離（m）
   crowd(heat, far) { const near = Math.min(1, Math.max(.10, 1.12 - far / 400)), v = heat * near, t = this.now(); this.roar.gain.setTargetAtTime(.66 * v ** 1.3, t, .25); this.tone.frequency.setTargetAtTime(700 + 5200 * v, t, .3); }
+  // 音量（0〜100）。割れを抑えたあとで下げるので、100にしても割れない
+  volume(v) { this.out.gain.setTargetAtTime(loudness(v), this.now(), .03); }
   hush() { this.roar.gain.setTargetAtTime(0, this.now(), .08); }
 }

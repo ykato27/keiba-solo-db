@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hoofWave, crowdWave, gateWave, crossed, cheer, groundOf, LANDING } from "./sound.js";
+import { hoofWave, crowdWave, gateWave, crossed, cheer, groundOf, loudness, LANDING } from "./sound.js";
 import { seeded } from "./sim.js";
 
 const peak = (x) => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0), rms = (x) => Math.sqrt(x.reduce((s, v) => s + v * v, 0) / x.length);
@@ -13,5 +13,6 @@ test("蹄の音は割れず、短く消え、砂と濡れた馬場ほど明る�
 test("蹄の音は、低音の出ない小さなスピーカーでも聞こえる", () => { for (const k of ["turf", "turfwet", "dirt", "dirtwet"]) { const x = hoofWave(k, 44100, seeded(5)), a = 1 / (1 + 2 * Math.PI * 300 / 44100); let y = 0, p = 0, s = 0; for (const v of x) { y = a * (y + v - p); p = v; s += y * y; } const share = s / x.reduce((q, v) => q + v * v, 0); assert.ok(share > .35, `${k} ${share}`); } }); // 300Hzより上に残る割合
 test("歓声は、つなぎ目で音が飛ばずに繰り返せる", () => { const x = crowdWave(22050, seeded(3)); let step = 0; for (let i = 1; i < x.length; i++) step = Math.max(step, Math.abs(x[i] - x[i - 1])); assert.ok(peak(x) <= .901 && rms(x) > .08); assert.ok(Math.abs(x[0] - x[x.length - 1]) <= step); const parts = Array.from({ length: 8 }, (_, i) => rms(x.slice(i * 22050, (i + 1) * 22050))); assert.ok(Math.max(...parts) / Math.min(...parts) < 2, parts.map((v) => v.toFixed(2)).join()); });
 test("ゲートの音は割れずに消える", () => { const x = gateWave(44100, seeded(1)); assert.ok(peak(x) <= .901 && Math.abs(x[x.length - 1]) < .001); });
+test("音量は0で無音、100で元の大きさになり、上げるほど大きくなる", () => { assert.equal(loudness(0), 0); assert.equal(loudness(100), 1); assert.equal(loudness(140), 1); for (let v = 5; v <= 100; v += 5) assert.ok(loudness(v) > loudness(v - 5)); });
 test("着地は、こまの刻みを変えても1完歩に4回だけ鳴る", () => { for (const d of [.01, .037, .12, .4]) { let n = 0; for (let p = 0; p < 40 - d / 2; p += d) for (const at of LANDING) { const c = crossed(p, p + d, at); if (c !== null) { n++; assert.ok(c >= 0 && c <= 1); } } assert.ok(Math.abs(n - 160) <= 4, `${d} ${n}`); } assert.equal(crossed(.2, .2, 0), null); });
 test("歓声は直線で高まり、ゴールで最大になり、そのあと静まる", () => { const at = (t, left) => cheer({ t, left, total: 150 }); assert.ok(at(60, 1500) < .15 && at(130, 400) > at(120, 600) && at(149.9, 1) > .95 && at(155, 0) < at(150.5, 0)); assert.equal(groundOf("ダート", "不良"), "dirtwet"); assert.equal(groundOf("芝", "稍重"), "turf"); });

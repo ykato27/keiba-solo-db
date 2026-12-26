@@ -1,8 +1,8 @@
-// 馬の絵。馬の詳細では走る1頭を、名レース一覧では止めた1頭を描く。
+// 馬の絵。馬の詳細と、名レースの一覧で使う。
 const CAPS = ["", "#fff", "#1b1b1b", "#d8292f", "#1f5fc4", "#f6d32d", "#0f8038", "#f08a24", "#f6a5c3"], INK = ["", "#111", "#fff", "#fff", "#fff", "#111", "#fff", "#111", "#111"];
 const COATS = [["#6b3d22", "#1d120c"], ["#8a4b25", "#7a3f1d"], ["#4a2b1b", "#140d09"], ["#2b211d", "#0f0b09"], ["#b9b7b2", "#77746f"], ["#74421f", "#24140b"]];
 const SILKS = [["#e23b3b", "#fff"], ["#2557c7", "#ffd23e"], ["#111", "#ff5fa2"], ["#ffcf24", "#1a1a1a"], ["#0b8a5a", "#fff"], ["#fff", "#d8292f"], ["#7a3fc0", "#fff"], ["#35b4e6", "#13306b"], ["#ff7d2e", "#12264f"]];
-const code = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7), calm = matchMedia("(prefers-reduced-motion:reduce)");
+const code = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 function leg(c, x, y, phase, front, run, tint) {
   const swing = run ? Math.sin(phase) * (front ? .8 : .75) + (front ? .12 : -.08) : 0, bend = run ? Math.max(0, Math.cos(phase)) * 1.25 : 0, up = .3, low = .3;
@@ -35,7 +35,7 @@ export function horse(c, x, y, s, phase, h, run = true) {
 }
 
 function fit(el) { const d = Math.min(2, devicePixelRatio || 1), w = el.clientWidth, h = el.clientHeight; el.width = w * d; el.height = h * d; const c = el.getContext("2d"); c.setTransform(d, 0, 0, d, 0, 0); return [c, w, h]; }
-export function portrait(el, h) { const [c, w, hh] = fit(el); let on = !calm.matches, t0 = performance.now(); const draw = (t) => { if (!el.isConnected) return; c.clearRect(0, 0, w, hh); const s = hh / 1.62; horse(c, w / 2 - s * .06, hh * .93, s, on ? (t - t0) / 88 : 0, h, on); if (on) requestAnimationFrame(draw); }; draw(t0); }
+export function portrait(el, h) { const [c, w, hh] = fit(el), s = hh / 1.62; horse(c, w / 2 - s * .06, hh * .93, s, 1, h, true); }
 
 function scene(c, w, h, cam, unit, goal, dirt) {
   const top = h * .36, sky = c.createLinearGradient(0, 0, 0, top); sky.addColorStop(0, "#5fb4e8"); sky.addColorStop(1, "#d8f0f7"); c.fillStyle = sky; c.fillRect(0, 0, w, top + 2);

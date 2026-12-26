@@ -21,15 +21,13 @@ function setBudget(v) { // 馬券は100円単位なので、端数は切り捨�
 
 // ---- レースの一覧 -----------------------------------------------------------
 const feel = (r) => { const s = r.horses.map((h) => 1 / h.odds), top = Math.max(...s) / s.reduce((a, b) => a + b, 0); return top >= .42 ? "堅め" : top < .24 ? "混戦" : ""; };
-// 勝つ確率を帽子の色で並べた帯。1頭が抜けているか、混戦かがひと目で分かる
-const spread = (r) => { const a = [...r.horses].sort((p, q) => p.odds - q.odds), t = a.reduce((v, h) => v + 1 / h.odds, 0); return `<span class="spread" aria-hidden="true">${a.slice(0, 6).map((h) => `<i class="w${h.frame}" style="flex:${1 / h.odds / t}"></i>`).join("")}<i style="flex:${a.slice(6).reduce((v, h) => v + 1 / h.odds, 0) / t}"></i></span>`; };
 function listView(days, day, cards, now) {
   const at = days.indexOf(day), t = new Date(`${day.date}T00:00`), courses = [...new Set(cards.map((r) => r.course))];
   if (!courses.includes(place)) place = now?.course ?? courses[0];
   const step = (d, label, p) => (d ? `<a href="#race-${d.date}" aria-label="${label}">${icon(p)}</a>` : `<span aria-hidden="true">${icon(p)}</span>`);
   return `<div class="day"><h1>${n(t.getMonth() + 1)}月${n(t.getDate())}日（${"日月火水木金土"[t.getDay()]}）</h1><div class="step">${step(days[at + 1], "前の開催日", "M15 5l-7 7 7 7")}${step(days[at - 1], "次の開催日", "M9 5l7 7-7 7")}</div></div>
   <div class="seg" role="group" aria-label="競馬場">${courses.map((c) => `<button data-place="${esc(c)}" aria-pressed="${c === place}">${esc(c)}</button>`).join("")}</div>
-  <ol class="races">${cards.filter((r) => r.course === place).map((r) => `<li><a href="#race-${day.date}-${r.id}" ${r === now ? 'aria-current="true"' : ""}><span class="n no">${r.no}</span><span class="n t">${esc(r.time)}</span><span class="dist ${r.surface === "芝" ? "" : "dirt"}">${r.surface}${n(r.distance)}m</span><span class="feel">${spread(r)}${all[r.id]?.cart.length ? "買い目あり" : Object.keys(all[r.id]?.marks || {}).length ? "印あり" : feel(r)}</span></a></li>`).join("")}</ol>`;
+  <ol class="races">${cards.filter((r) => r.course === place).map((r) => `<li><a href="#race-${day.date}-${r.id}" ${r === now ? 'aria-current="true"' : ""}><span class="n no">${r.no}</span><span class="n t">${esc(r.time)}</span><span class="dist ${r.surface === "芝" ? "" : "dirt"}">${r.surface}${n(r.distance)}m</span><span class="feel">${all[r.id]?.cart.length ? "買い目あり" : Object.keys(all[r.id]?.marks || {}).length ? "印あり" : feel(r)}</span></a></li>`).join("")}</ol>`;
 }
 
 // ---- レース1つ分の計算 ---------------------------------------------------------
@@ -50,9 +48,9 @@ const combo = (x, t) => { const h = horsesOf(x, t.key); return `<span class="cap
 
 function fate(m) {
   const { 1: one, 3: three, 10: ten } = m.at, v = [1 - m.any, m.any - one, one - three, three - ten, ten], name = ["外れ（0円）", "1倍未満", "1〜3倍", "3〜10倍", "10倍以上"], css = [0, 4, 1, 2, 3], color = ["--line", null, "--r1", "--r2", "--r3"];
-  const show = v.map((_, i) => i).filter((i) => i !== 1 || v[1] >= .005);
+  const show = v.map((_, i) => i).filter((i) => !i || v[i] >= (i === 1 ? .005 : .0005));
   return `<div class="fate"><h2>${yen(m.total)}円はどうなるか</h2><div class="strip" aria-hidden="true">${show.map((i) => (v[i] > 1e-4 ? `<i class="f${css[i]}" style="flex:${v[i]} 0 0"></i>` : "")).join("")}</div>
-    <ul>${show.map((i) => `<li style="--c:${color[i] ? `var(${color[i]})` : "light-dark(#efc3bd,#6e2f2a)"}"><b class="n">${v[i] < .0005 ? "0%" : SMALL(v[i])}</b>${name[i]}</li>`).join("")}</ul></div>`;
+    <ul>${show.map((i) => `<li style="--c:${color[i] ? `var(${color[i]})` : "light-dark(#efc3bd,#6e2f2a)"}"><b class="n">${SMALL(v[i])}</b>${name[i]}</li>`).join("")}</ul></div>`;
 }
 function numbers(x, m) {
   const roi = m.mean / m.total, one = new Set(m.tickets.map((t) => t.t)).size === 1 && !["place", "wide"].includes(m.tickets[0].t), synth = one ? 1 / m.tickets.reduce((s, t) => s + 1 / x.b.pay(t.t, t.key), 0) : null;
@@ -75,40 +73,41 @@ const settle = (r, bets) => bets.map((t) => ({ ...t, back: Math.round((r.pay[t.t
 function duel(x) {
   const { r, m } = x, bet = m.duel, by = new Map(r.horses.map((h) => [h.no, h]));
   const url = `https://www.youtube.com/watch?v=${r.video}`;
-  const face = `${icon("M8 5l11 7-11 7z")}<span><b>レース映像を見る</b><small>YouTube・JRA公式チャンネル</small></span>`;
+  const face = `${icon("M8 5l11 7-11 7z")}<span><b>レース映像を見る</b><small>JRA公式チャンネル（YouTube）</small></span>`;
   const film = inside ? `<button class="filmlink ${bet?.open ? "photo" : ""}" ${bet?.open ? `style="--p:url(https://i.ytimg.com/vi/${r.video}/hqdefault.jpg)"` : ""} data-film="${r.video}" data-name="${esc(r.name)}">${face}</button>` : `<a class="filmlink" href="${url}" target="_blank" rel="noopener">${face}</a>`;
   const spoil = `<p class="sub">再生の直前に、動画の題名で勝ち馬の名前が見えることがあります。</p>`;
-  if (!bet) return `<div class="duel2 first">${film}<div class="duel"><div><h2>予想してから見る</h2><p class="sub">いまの買い目を決めてから映像を見ると、本物の払戻で答え合わせできます。</p></div><button class="btn go" data-fight ${x.tickets?.length ? "" : "disabled"}>この買い目で勝負</button></div>${spoil}</div>`;
+  const now = [...new Set((x.tickets || []).map((t) => t.t))].map((k) => `${NAME[k]}${x.tickets.filter((t) => t.t === k).length}点`).join("、"), sum = (x.tickets || []).reduce((a, t) => a + t.stake, 0);
+  if (!bet) return `<div class="duel2">${film}<div class="duel"><div><h2>予想してから見る</h2><p class="sub">買い目を決めてから映像を見ると、実際の払戻で答え合わせできます。</p></div><p>${now ? `${now}、合計${yen(sum)}円` : "買い目がまだありません。下で作ると、ここで決められます。"}</p><button class="btn" data-fight ${x.tickets?.length ? "" : "disabled"}>この買い目に決める</button>${spoil}</div></div>`;
   const kinds = [...new Set(bet.bets.map((t) => t.t))], stake = bet.bets.reduce((a, t) => a + t.stake, 0);
   const mine = `<div class="mybet">${kinds.map((k) => { const ts = bet.bets.filter((t) => t.t === k); return `<div><b>${NAME[k]}</b><span class="chipsrow">${ts.slice(0, 8).map((t) => `<span class="gap">${t.nos.map((no) => cap(by.get(no))).join(ORDERED[k] ? "<b>→</b>" : "")}</span>`).join("")}${ts.length > 8 ? `<small>ほか${ts.length - 8}点</small>` : ""}</span><span class="n">${yen(ts.reduce((a, t) => a + t.stake, 0))}円</span></div>`; }).join("")}</div>`;
-  if (!bet.open) return `<div class="duel2"><h2>あなたの勝負馬券</h2>${mine}${film}${spoil}<button class="btn line" data-open>結果と払戻を見る</button></div>`;
+  if (!bet.open) return `<div class="duel2">${film}<div class="duel"><h2>決めた買い目</h2>${mine}<button class="btn" data-open>結果と払戻を見る</button>${spoil}</div></div>`;
   const won = settle(r, bet.bets), back = won.reduce((a, t) => a + t.back, 0), top = r.horses.filter((h) => h.finish < 4).sort((a, b) => a.finish - b.finish);
-  return `<div class="duel2"><div class="podium">${top.slice(0, 3).map((h) => `<div><span class="n">${h.finish}<small>着</small></span>${cap(h)}<b>${esc(h.name)}</b><small>${h.odds.toFixed(1)}倍</small></div>`).join("")}</div>
-    <p class="call ${back ? (back >= stake ? "win" : "") : "lose"}">${back ? `<b>的中</b><span>${[...new Set(won.filter((t) => t.back).map((t) => NAME[t.t]))].join("・")}</span>${n(`${yen(back)}円`)}` : `<b>外れ</b><span>${yen(stake)}円の勝負</span>${n(`−${yen(stake)}円`)}`}</p>${mine}${film}
+  return `<div class="duel2"><div class="duel"><div class="podium">${top.slice(0, 3).map((h) => `<div><span class="n">${h.finish}<small>着</small></span>${cap(h)}<b>${esc(h.name)}</b><small>${h.odds.toFixed(1)}倍</small></div>`).join("")}</div>
+    <p class="call ${back ? (back >= stake ? "win" : "") : "lose"}">${back ? `<b>的中</b><span>${[...new Set(won.filter((t) => t.back).map((t) => NAME[t.t]))].join("・")}</span>${n(`${yen(back)}円`)}` : `<b>外れ</b>${n(`−${yen(stake)}円`)}`}</p>${mine}
     <details><summary>このレースの払戻を見る</summary><table class="data"><tbody>${Object.keys(NAME).flatMap((k) => Object.entries(r.pay[k] || {}).map(([c, v]) => `<tr><td>${NAME[k]}</td><td><span class="gap">${c.split("-").map((no) => cap(by.get(+no))).join(ORDERED[k] ? "<b>→</b>" : "")}</span></td><td class="right n">${yen(v)}円</td></tr>`)).join("")}</tbody></table></details>
-    <p class="row"><button class="btn line small" data-refight>もう一度予想する</button><a class="btn small" style="text-decoration:none" href="#classic">次の名レースへ</a></p></div>`;
+    <p class="row"><button class="btn line small" data-refight>もう一度予想する</button><a class="btn small" style="text-decoration:none" href="#classic">次の名レースへ</a></p></div>${film}</div>`;
 }
 function classicList(cards) {
   const done = cards.filter((r) => all[r.id]?.duel?.open).map((r) => { const w = settle(r, all[r.id].duel.bets); return [w.reduce((a, t) => a + t.stake, 0), w.reduce((a, t) => a + t.back, 0)]; }), stake = done.reduce((a, d) => a + d[0], 0), back = done.reduce((a, d) => a + d[1], 0), years = [...new Set(cards.map((r) => r.date.slice(0, 4)))];
-  return `<h1>名レースで腕試し</h1><p class="sub">レースを開くと、JRA公式の映像をその場で見られます。先に予想して勝負すると、本物の払戻で答え合わせできます。</p>
-  ${done.length ? `<dl class="key3"><div><dt>勝負</dt><dd class="n">${done.length}戦</dd></div><div><dt>的中</dt><dd class="n">${done.filter((d) => d[1]).length}回</dd></div><div><dt>収支</dt><dd class="n ${back >= stake ? "good" : ""}">${back >= stake ? "+" : "−"}${yen(Math.abs(back - stake))}円</dd></div></dl>` : ""}
-  ${years.map((y) => `<section><h2>${n(y)}年</h2><div class="posters">${cards.filter((r) => r.date.startsWith(y)).map((r) => { const d = all[r.id]?.duel, w = d?.open ? settle(r, d.bets).reduce((a, t) => a + t.back, 0) : null; return `<a class="poster ${r.surface === "芝" ? "" : "dirt"}" href="#classic-${r.id}">${d?.open && inside ? `<img src="https://i.ytimg.com/vi/${r.video}/hqdefault.jpg" alt="" loading="lazy">` : `<canvas data-poster="${r.id}" aria-hidden="true"></canvas>`}<span class="playmark">${icon("M8 5l11 7-11 7z")}映像</span><span class="state ${w ? "" : "miss"}">${w === null ? (d ? "映像待ち" : "") : w ? `的中 ${yen(w)}円` : "外れ"}</span><b>${esc(r.name)}</b><small>${esc(r.course)} ${r.surface}${r.distance}m　${r.horses.length}頭</small></a>`; }).join("")}</div></section>`).join("")}`;
+  return `<h1>名レース</h1><p class="sub">買い目を決めてからJRA公式の映像を見て、実際の払戻で答え合わせできます。</p>
+  ${done.length ? `<dl class="key3"><div><dt>予想したレース</dt><dd class="n">${done.length}</dd></div><div><dt>的中</dt><dd class="n">${done.filter((d) => d[1]).length}回</dd></div><div><dt>収支</dt><dd class="n ${back >= stake ? "good" : ""}">${back >= stake ? "+" : "−"}${yen(Math.abs(back - stake))}円</dd></div></dl>` : ""}
+  ${years.map((y) => `<section><h2>${n(y)}年</h2><div class="posters">${cards.filter((r) => r.date.startsWith(y)).map((r) => { const d = all[r.id]?.duel, w = d?.open ? settle(r, d.bets).reduce((a, t) => a + t.back, 0) : null; return `<a class="poster ${r.surface === "芝" ? "" : "dirt"}" href="#classic-${r.id}">${d?.open && inside ? `<img src="https://i.ytimg.com/vi/${r.video}/hqdefault.jpg" alt="" loading="lazy">` : `<canvas data-poster="${r.id}" aria-hidden="true"></canvas>`}<span class="state ${w ? "" : "miss"}">${w === null ? (d ? "映像待ち" : "") : w ? `的中 ${yen(w)}円` : "外れ"}</span><b>${esc(r.name)}</b><small>${esc(r.course)} ${r.surface}${r.distance}m　${r.horses.length}頭</small></a>`; }).join("")}</div></section>`).join("")}`;
 }
 
 // ---- おすすめ ---------------------------------------------------------------
 function autoView(x) {
   const { b, hs } = x, cover = want.cover && want.aim > 1 && want.aim < 30, p = propose(b, { aim: want.aim, cover, budget: want.budget, axis: x.axis, prefer: x.prefer, drop: x.drop });
   const m = p.compare.find((c) => c.legs[0].t === type) || p.best;
-  const ask = `<div class="ask2"><p class="lab">ねらう倍率</p><div class="wrap line1" role="radiogroup" aria-label="何倍以上をねらうか">${AIMS.map((a) => `<label><input type="radio" name="aim" value="${a}" ${a === want.aim ? "checked" : ""}>${a === 1 ? "元を取る" : `${a}倍〜`}</label>`).join("")}</div>
+  const ask = `<div class="ask2"><p class="lab">ねらう倍率</p><div class="seg aims" role="radiogroup" aria-label="何倍以上をねらうか">${AIMS.map((a) => `<label><input type="radio" name="aim" value="${a}" ${a === want.aim ? "checked" : ""}>${a === 1 ? "元を取る" : `${a}倍〜`}</label>`).join("")}</div>
     <p class="lab">予算（円）</p><div class="line1 money2"><label class="sr" for="budget">このレースの予算（円）</label><input id="budget" type="number" inputmode="numeric" min="100" max="1000000" step="100" value="${want.budget}"><div class="chips" role="group" aria-label="よく使う予算">${[500, 1000, 3000, 10000].map((v) => `<button data-budget="${v}" aria-pressed="${v === want.budget}">${yen(v)}</button>`).join("")}</div></div>
     ${want.aim > 1 && want.aim < 30 ? `<label class="switch"><input type="checkbox" id="cover" ${want.cover ? "checked" : ""}>元を取る「押さえ」を付ける</label>` : ""}</div>`;
   if (!m) return `${ask}<h2>この条件に合う買い目がありません</h2><p class="sub">当たっても元本割れする買い目を外した結果です。予算を増やすか、ねらう倍率か印を変えてください。</p>`;
   const lead = m.legs[0], own = m !== p.best; x.tickets = m.tickets;
-  const legs = m.legs.map((l, i) => { const row = (t) => `<li>${horsesOf(x, t.key).map(cap).join(ORDERED[t.t] ? "<i>→</i>" : l.keys[0].includes("-") ? "<i>-</i>" : "")}<span class="pay"><b class="n">${yen(t.stake * b.pay(t.t, t.key))}</b><small>${yen(t.stake)}円で</small></span></li>`;
-    return `<div class="bill k-${l.t}"><div class="stub"><b>${NAME[l.t]}</b><small>${m.legs.length > 1 ? (i ? (cover ? "押さえ" : "2つ目") : "本線") : `${l.keys.length}点`}</small><span class="n">${yen(l.money)}<small>円</small></span></div><ul>${l.tickets.slice(0, 5).map(row).join("")}${l.tickets.length > 5 ? `<li class="rest"><details><summary>残り${l.tickets.length - 5}点</summary><ul>${l.tickets.slice(5).map(row).join("")}</ul></details></li>` : ""}</ul></div>`; }).join("");
+  const legs = m.legs.map((l, i) => { const row = (t) => `<li class="tick">${combo(x, t)}<span class="n">${yen(t.stake)}<small>円</small></span><b class="n">${yen(t.stake * b.pay(t.t, t.key))}<small>円</small></b></li>`;
+    return `<div class="leg"><header class="tick"><h3>${NAME[l.t]}${m.legs.length > 1 ? `<small>${i ? (cover ? "押さえ" : "2つ目") : "本線"}</small>` : ""}</h3><span>購入</span><span>当たると</span></header><ul>${l.tickets.slice(0, 5).map(row).join("")}</ul>${l.tickets.length > 5 ? `<details><summary>残り${l.tickets.length - 5}点</summary><ul>${l.tickets.slice(5).map(row).join("")}</ul></details>` : ""}</div>`; }).join("");
   return `${ask}<div class="lead"><h2>${own ? `${NAME[type]}だけで買う場合` : "おすすめの買い目"}</h2>${own ? `<button class="btn line small" data-type="">おすすめに戻す</button>` : ""}</div>
-    <div class="bills">${legs}</div>${fate(m)}
-    <p class="row" style="margin-top:16px"><button class="btn line small" data-copy>自分で直す</button><button class="btn line small" data-save="${esc(`${x.r.course}${x.r.no}R ${m.legs.map((l) => NAME[l.t]).join("＋")}`)}" data-stake="${m.total}">収支に記録</button><span class="sub saved" role="status"></span></p>
+    ${legs}${fate(m)}
+    <p class="row" style="margin-top:16px"><button class="btn ${x.r.video ? "line" : ""} small" data-save="${esc(`${x.r.course}${x.r.no}R ${m.legs.map((l) => NAME[l.t]).join("＋")}`)}" data-stake="${m.total}">収支に記録</button><button class="btn line small" data-copy>自分で直す</button><span class="sub saved" role="status"></span></p>
     <details class="fold"><summary>期待値を見る</summary>${numbers(x, m)}</details>
     ${own ? "" : `<details class="fold"><summary>この買い目にした理由</summary>${why(x, p, cover)}</details>`}
     <details class="fold" ${own ? "open" : ""}><summary>ほかの券種と比べる</summary><section><p class="sub">同じ予算を1つの券種に使った場合です。押すと買い目が変わります。</p><p class="phead"><span>券種</span><span>${times(want.aim)}の確率</span><span>点数と払戻の見込み</span></p>
@@ -171,39 +170,34 @@ const SORT = { no: ["馬番", (x) => (a, b) => a.no - b.no], p: ["勝つ確率",
 function cardView(x) {
   const { b, r } = x, list = [...x.hs].sort(SORT[sortBy][1](x));
   return `<p class="sub">印を付けると「おすすめ」に反映されます。◎が軸、○▲△☆の順に相手、「消」は買い目から外します。成績は1着-2着-3着-4着以下の回数です。</p>
-  <p class="lab">並べ替え</p><div class="wrap" role="group" aria-label="並べ替え">${Object.entries(SORT).map(([k, [name]]) => `<button data-sort="${k}" aria-pressed="${k === sortBy}">${name}</button>`).join("")}</div>
-  <div class="scroll" style="margin-top:16px"><table class="card"><thead><tr><th class="name">馬・騎手</th><th>印</th><th class="right">単勝</th><th class="right">勝つ確率</th><th>脚質</th><th>${r.surface}${r.distance}m前後</th><th>${r.going === "良" ? "良馬場" : "稍重より悪い馬場"}</th><th>${esc(r.course)}</th>${[1, 2, 3, 4, 5].map((i) => `<th>${i === 1 ? "前走" : `${i}走前`}</th>`).join("")}</tr></thead><tbody>
+  <label class="sort">並べ替え<select id="sort">${Object.entries(SORT).map(([k, [name]]) => `<option value="${k}" ${k === sortBy ? "selected" : ""}>${name}</option>`).join("")}</select></label>
+  <div class="scroll" style="margin-top:16px"><table class="card"><thead><tr><th class="name">馬</th><th>印</th><th class="right">単勝</th><th class="right">勝つ確率</th><th>脚質</th><th>${r.surface}${r.distance}m前後</th><th>${r.going === "良" ? "良馬場" : "稍重より悪い馬場"}</th><th>${esc(r.course)}</th>${[1, 2, 3, 4, 5].map((i) => `<th>${i === 1 ? "前走" : `${i}走前`}</th>`).join("")}</tr></thead><tbody>
   ${list.map((h) => { const i = x.at.get(h.no); return `<tr><td class="name"><a href="${x.base}-h${h.no}">${cap(h)}<span>${esc(h.name)}<small>${esc(h.sexAge)} ${h.carried}kg ${esc(h.jockey)}</small></span></a></td><td>${markBox(h)}</td><td class="right n">${h.odds.toFixed(1)}</td><td class="right n">${SMALL(b.p[i])}</td><td>${style(h)}</td><td>${rec(h.rec.dist)}</td><td>${rec(h.rec.going)}</td><td>${rec(h.rec.course)}</td>
     ${[0, 1, 2, 3, 4].map((k) => { const q = h.runs[k]; return `<td class="run1 ${q?.[7] < 4 ? "top" : ""}">${q ? `<b>${q[7]}</b>${q[6]}頭 ${q[8]}人気<br>${esc(q[1])}${q[3][0]}${q[4]} ${q[5]}<br>${q[7] === 1 ? "勝ち" : `${q[11].toFixed(1)}秒差`}` : "―"}</td>`; }).join("")}</tr>`; }).join("")}</tbody></table></div>`;
 }
 // 着順の推移。上ほど良い着順で、3着以内の帯に入ったかを見る
 function form(h) {
   const small = innerWidth < 600, q = h.runs.slice(0, small ? 7 : 10).reverse(); if (q.length < 2) return ""; const W = small ? 360 : 640, H = 170, x = (i) => 26 + i * (W - 52) / (q.length - 1), y = (r) => 24 + (r[7] - 1) / 15 * (H - 56);
-  return `<section><h2>近走の着順</h2><svg class="form" viewBox="0 0 ${W} ${H}" role="img" aria-label="古い順に${q.map((r) => `${r[7]}着`).join("、")}"><rect x="0" y="6" width="${W}" height="${24 + 2 / 15 * (H - 56) + 10}" rx="8" class="zone"/><polyline points="${q.map((r, i) => `${x(i)},${y(r)}`).join(" ")}"/>${q.map((r, i) => `<circle cx="${x(i)}" cy="${y(r)}" r="15" class="${r[7] < 4 ? "in" : ""}"/><text x="${x(i)}" y="${y(r) + 7}" class="${r[7] < 4 ? "in" : ""}">${r[7]}</text><text x="${x(i)}" y="${H - 4}" class="d">${day2(r[0])}</text>`).join("")}</svg><p class="sub">緑の帯が3着以内です。右端が前走です。</p></section>`;
-}
-function skill({ r }, h) {
-  const list = [[r.surface, h.rec.surf], [`${r.distance}m前後`, h.rec.dist], [r.course, h.rec.course], [r.going === "良" ? "良馬場" : "悪い馬場", h.rec.going], ["この騎手", h.rec.jockey]];
-  return `<div class="skill">${list.map(([name, a]) => { const s = a.reduce((p, c) => p + c, 0), v = s ? (a[0] + a[1] + a[2]) / s : 0; return `<span>${esc(name)}</span><i><u style="width:${v * 100}%"></u></i><span class="n">${s ? pct(v) : "―"}</span><small>${s ? `${s}走` : "経験なし"}</small>`; }).join("")}</div><p class="sub">3着以内に入った割合です。</p>`;
+  return `<section><h2>近走の着順</h2><svg class="trend" viewBox="0 0 ${W} ${H}" role="img" aria-label="古い順に${q.map((r) => `${r[7]}着`).join("、")}"><rect x="0" y="6" width="${W}" height="${24 + 2 / 15 * (H - 56) + 10}" rx="8" class="zone"/><polyline points="${q.map((r, i) => `${x(i)},${y(r)}`).join(" ")}"/>${q.map((r, i) => `<circle cx="${x(i)}" cy="${y(r)}" r="15" class="${r[7] < 4 ? "in" : ""}"/><text x="${x(i)}" y="${y(r) + 7}" class="${r[7] < 4 ? "in" : ""}">${r[7]}</text><text x="${x(i)}" y="${H - 4}" class="d">${day2(r[0])}</text>`).join("")}</svg><p class="sub">緑の帯が3着以内です。右端が前走です。</p></section>`;
 }
 function horseView(x, no) {
   const i = x.at.get(no), h = x.hs[i]; if (!h) return `<p class="empty">この馬は出走しません。</p>`;
   const { b, r, m } = x, j = x.hs[(i + 1) % x.hs.length], g = x.hs[(i + x.hs.length - 1) % x.hs.length], fair = 1 / b.p[i], row = (name, a) => { const s = a.reduce((p, c) => p + c, 0); return `<tr><td>${name}</td><td class="right">${rec(a)}</td><td class="right n">${s ? pct(a[0] / s) : "―"}</td><td class="right n">${s ? pct((a[0] + a[1] + a[2]) / s) : "―"}</td></tr>`; };
-  return `<div class="hero ${r.surface === "芝" ? "" : "dirt"}"><canvas data-horse="${h.no}" role="img" aria-label="走る馬の絵"></canvas></div><div class="who2">${cap(h)}<div><h2 style="font-size:1.5rem">${esc(h.name)}</h2><p class="sub">${esc(h.sexAge)}　${h.carried}kg　${esc(h.jockey)}　単勝${h.odds.toFixed(1)}倍（${[...x.hs].filter((k) => k.odds < h.odds).length + 1}番人気）</p></div></div>
+  return `<div class="who2">${cap(h)}<div><h2 style="font-size:1.5rem">${esc(h.name)}</h2><p class="sub">${esc(h.sexAge)}　${h.carried}kg　${esc(h.jockey)}　単勝${h.odds.toFixed(1)}倍（${[...x.hs].filter((k) => k.odds < h.odds).length + 1}番人気）</p></div><canvas data-horse="${h.no}" aria-hidden="true"></canvas></div>
   <div class="mine"><label>印${markBox(h)}</label><label>自分の勝率（%）<input id="mine" data-mine="${h.no}" type="number" inputmode="decimal" min="0.1" max="95" step="0.1" value="${m.mine[h.no] ?? ""}" placeholder="${(b.start[i] * 100).toFixed(1)}"></label><p class="sub" style="flex:1 1 260px">${m.mine[h.no] ? `オッズから見た勝率は${pct(b.market[i], 1)}です。あなたの勝率なら、単勝は${fair.toFixed(1)}倍以上で得になります。` : `空欄なら、${b.model ? `予想の${pct(b.start[i], 1)}（オッズから見ると${pct(b.market[i], 1)}）` : `オッズから見た${pct(b.market[i], 1)}`}を使います。入れると、すべての券種の確率と期待値が変わります。`}</p></div>
   <dl class="key3"><div><dt>勝つ確率</dt><dd class="n">${SMALL(b.p[i])}</dd></div><div><dt>2着以内</dt><dd class="n">${pct(inOne(b, i, "quinella"))}</dd></div><div><dt>3着以内</dt><dd class="n">${pct(inOne(b, i, "trio"))}</dd></div></dl>
-  ${form(h)}<div class="two"><section><h2>得意な条件</h2>${skill(x, h)}<details><summary>数字で見る</summary><table class="data"><thead><tr><th>条件</th><th class="right">1-2-3-着外</th><th class="right">勝率</th><th class="right">3着内率</th></tr></thead><tbody>${row("通算", h.rec.all)}${row(r.surface, h.rec.surf)}${row(`${r.surface}${r.distance}m前後`, h.rec.dist)}${row(esc(r.course), h.rec.course)}${row(r.going === "良" ? "良馬場" : "稍重より悪い馬場", h.rec.going)}${row("今回の騎手", h.rec.jockey)}</tbody></table></details></section>
+  ${form(h)}<div class="two"><section><h2>条件ごとの成績</h2><table class="data"><thead><tr><th>条件</th><th class="right">1-2-3-着外</th><th class="right">勝率</th><th class="right">3着内率</th></tr></thead><tbody>${row("通算", h.rec.all)}${row(r.surface, h.rec.surf)}${row(`${r.surface}${r.distance}m前後`, h.rec.dist)}${row(esc(r.course), h.rec.course)}${row(r.going === "良" ? "良馬場" : "稍重より悪い馬場", h.rec.going)}${row("今回の騎手", h.rec.jockey)}</tbody></table></section>
   <section><h2>血統と関係者</h2><dl class="facts">${[["父", h.sire], ["母", h.dam], ["母の父", h.damsire], ["脚質（近5走）", style(h)], ["調教師", h.trainer], ["馬主", h.owner], ["生産者", h.breeder], ["前走からの間隔", h.runs[0] ? `${Math.round((new Date(x.day.date) - new Date(h.runs[0][0])) / 864e5)}日` : "初出走"]].filter(([, c]) => c).map(([a, c]) => `<div><dt>${a}</dt><dd>${esc(c)}</dd></div>`).join("")}</dl></section></div>
   <section><h2>過去${h.runs.length}走</h2>${h.runs.length ? `<div class="scroll"><table class="data past"><thead><tr><th>日付</th><th>レース</th><th class="right">着順</th><th class="right">人気</th><th class="right">単勝</th><th class="right">タイム</th><th class="right">1着との差</th><th class="right">通過順</th><th class="right">斤量</th><th>騎手</th></tr></thead><tbody>
   ${h.runs.map((q) => `<tr><td class="n">${q[0].slice(2).replaceAll("-", "/")}</td><td>${esc(q[1])}${q[2]}R ${q[3]}${q[4]}m ${q[5]}</td><td class="right n ${q[7] < 4 ? "good" : ""}">${q[7]}/${q[6]}</td><td class="right n">${q[8]}</td><td class="right n">${q[9].toFixed(1)}</td><td class="right n">${q[10] >= 60 ? `${Math.floor(q[10] / 60)}:` : ""}${(q[10] % 60).toFixed(1).padStart(4, "0")}</td><td class="right n">${q[7] === 1 ? "―" : `${q[11].toFixed(1)}秒`}</td><td class="right n">${q[12].join("-")}</td><td class="right n">${q[14].toFixed(1)}</td><td>${esc(q[13])}</td></tr>`).join("")}</tbody></table></div>` : `<p class="sub">過去の成績がありません。</p>`}</section>
   <p class="row" style="margin-top:24px"><a class="btn line small" style="text-decoration:none" href="${x.base}-h${g.no}">前の馬（${g.no}番）</a><a class="btn line small" style="text-decoration:none" href="${x.base}-h${j.no}">次の馬（${j.no}番）</a><a class="btn line small" style="text-decoration:none" href="${x.base}-card">出馬表へ戻る</a></p>`;
 }
 
-const oddsForm = ({ r, m }) => `<details ${m.odds ? "open" : ""}><summary>単勝オッズを直す・取消馬を外す</summary><form id="odds"><p class="sub">入れたオッズで、すべての買い目を計算し直します。取消の馬は空欄にしてください。</p>
+const oddsForm = ({ r, m }) => `<details ${m.odds ? "open" : ""}><summary>単勝オッズを直す</summary><form id="odds"><p class="sub">入れたオッズで、すべての買い目を計算し直します。取消の馬は空欄にしてください。</p>
   <div class="oddsgrid">${[...r.horses].sort((a, b) => a.no - b.no).map((h) => `<label>${cap(h)}<span class="sr">${esc(h.name)}の単勝オッズ</span><input name="${h.no}" type="number" inputmode="decimal" min="1" max="999.9" step="0.1" value="${m.odds ? m.odds[h.no] || "" : h.odds.toFixed(1)}"></label>`).join("")}</div><p class="row"><button class="btn small">計算し直す</button>${m.odds ? `<button type="button" class="btn line small" data-reset>元に戻す</button>` : ""}</p></form></details>`;
 function sideHorses(x) {
-  const max = Math.max(...x.b.p);
-  return `<section><div class="lead"><h2>出走馬</h2><a class="sub" href="${x.base}-card">出馬表で比べる</a></div><p class="hhead"><span>印・馬</span><span>勝つ確率</span><span>単勝</span></p>
-  ${x.b.rank.map((i) => { const h = x.hs[i]; return `<div class="horse2">${markBox(h)}<a href="${x.base}-h${h.no}">${cap(h)}<span class="name">${esc(h.name)}<small>近走 ${h.runs.slice(0, 5).map((q) => q[7]).join("・") || "なし"}</small></span></a><span class="p n" style="--v:${(x.b.p[i] / max * 100).toFixed(1)}">${SMALL(x.b.p[i])}</span><span class="n">${h.odds.toFixed(1)}</span></div>`; }).join("")}${oddsForm(x)}${result(x)}</section>`;
+  return `<section><div class="lead"><h2>出走馬</h2><a class="sub" href="${x.base}-card">出馬表で比べる</a></div><p class="hhead"><span>印と馬</span><span>勝つ確率</span><span>単勝</span></p>
+  ${x.b.rank.map((i) => { const h = x.hs[i]; return `<div class="horse2">${markBox(h)}<a href="${x.base}-h${h.no}">${cap(h)}<span class="name">${esc(h.name)}<small class="runs">近走 ${h.runs.slice(0, 5).map((q) => q[7]).join(" ") || "なし"}</small></span></a><span class="n">${SMALL(x.b.p[i])}</span><span class="n">${h.odds.toFixed(1)}</span></div>`; }).join("")}${oddsForm(x)}${result(x)}</section>`;
 }
 function result(x) { const { r, tickets } = x; if (r.video) return ""; const back = tickets?.length ? settle(r, nosOf(x, tickets)).reduce((a, t) => a + t.back, 0) : null; const top = r.horses.filter((h) => h.finish && h.finish < 4).sort((a, b) => a.finish - b.finish); return top.length < 3 ? "" : `<details><summary>レースの結果を見る</summary><p class="caps" style="margin:8px 0">${top.map((h) => `<i>${h.finish}着</i>${cap(h)}`).join(" ")}</p>${back === null ? "" : `<p>いま出ている買い目では、${back ? `${yen(back)}円の払戻でした。` : "当たりはありませんでした。"}</p>`}</details>`; }
 
@@ -215,7 +209,7 @@ function raceView(x, view) {
   const body = view === "build" ? buildView(x) : view === "card" ? cardView(x) : view ? horseView(x, +view.slice(1)) : `<div class="cols"><div>${autoView(x)}</div><div>${sideHorses(x)}</div></div>`;
   const scene = r.video && (!view || view === "build") ? `<div id="real">${duel(x)}</div>` : "";
   return `${head}<nav class="views" aria-label="レースの表示">${[["auto", "おすすめ", ""], ["build", "自分で組む", "-build"], ["card", "出馬表", "-card"]].map(([k, name, h]) => `<a href="${x.base}${h}" ${k === tab ? 'aria-current="page"' : ""}>${name}</a>`).join("")}</nav>
-  ${r.video ? "" : `<p class="sub ended">${r.asOf ? `${new Date(`${r.date}T${r.time.padStart(5, "0")}`) < new Date() ? `発走時刻を過ぎました。結果はまだ取り込んでいません。予想は${day2(r.asOfDay)} ${esc(r.asOf)}の時点のオッズで出したものです。` : `これから走るレースです。オッズは${day2(r.asOfDay)} ${esc(r.asOf)}の時点の値で、発走までに変わります。買う前に「単勝オッズを直す」で最新の値に直してください。`}馬場は${r.goingFrom ? `${day2(r.goingFrom)}と同じ${esc(r.going)}` : "良"}、天気は晴れとして予想しました。` : day.date > "2026" ? "終わったレースです。予想は発走前に出したもので、結果は使っていません。" : "終わったレースです。予想には、前日までの成績と確定オッズだけを使い、結果は使っていません。"}</p>`}<p class="sub" role="status">${message}</p>${x.over ? `<p class="bad" style="margin-bottom:12px">自分の勝率の合計が100%以上になっているため、入れた勝率を使わずに計算しています。</p>` : mine ? `<p class="sub mineon">自分の勝率を${mine}頭に入れて計算しています。<button class="btn line small" data-unmine>入れた勝率を消す</button></p>` : ""}${scene}${body}`;
+  ${r.video || tab === "card" ? "" : `<p class="sub ended">${r.asOf ? `${new Date(`${r.date}T${r.time.padStart(5, "0")}`) < new Date() ? `発走時刻を過ぎました。結果はまだ取り込んでいません。オッズは${day2(r.asOfDay)} ${esc(r.asOf)}の時点の値です。` : `オッズは${day2(r.asOfDay)} ${esc(r.asOf)}の時点の値です。買う前に「単勝オッズを直す」で最新の値に直してください。`}馬場は${r.goingFrom ? `${day2(r.goingFrom)}と同じ${esc(r.going)}` : "良"}、天気は晴れとして予想しました。` : day.date > "2026" ? "終わったレースです。予想は発走前に出したもので、結果は使っていません。" : "終わったレースです。予想には、前日までの成績と確定オッズだけを使い、結果は使っていません。"}</p>`}<p class="sub" role="status">${message}</p>${x.over ? `<p class="bad" style="margin-bottom:12px">自分の勝率の合計が100%以上になっているため、入れた勝率を使わずに計算しています。</p>` : mine ? `<p class="sub mineon">自分の勝率を${mine}頭に入れて計算しています。<button class="btn line small" data-unmine>入れた勝率を消す</button></p>` : ""}${scene}${body}`;
 }
 
 // ---- 切り替えと操作 -------------------------------------------------------------
@@ -225,7 +219,7 @@ async function render(top) {
   document.querySelectorAll("[data-tab]").forEach((a) => (a.dataset.tab === tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   try {
     if (tab === "record") { const R = await load("record"); main.innerHTML = recordView(R);
-      forest(main.querySelector("[data-chart]"), [...R.rows.map((o) => ({ name: `${times(o.aim)}${o.cover ? "＋押さえ" : ""}`, roi: o.roi, ci: o.ci, own: true })), ...Object.entries(R.base).map(([name, v]) => ({ name: `参考: ${name}`, ...v }))]);
+      forest(main.querySelector("[data-chart]"), [{ head: "おすすめの買い目" }, ...R.rows.map((o) => ({ name: `${times(o.aim)}${o.cover ? "＋押さえ" : ""}`, roi: o.roi, ci: o.ci, own: true })), { head: "比較用の単純な買い方" }, ...Object.entries(R.base).map(([name, v]) => ({ name, ...v }))]);
       forest(main.querySelector("[data-value]"), R.value.map((o) => ({ ...o, name: `${o.name}（${yen(o.bets)}点）`, own: true })));
     } else if (tab === "money") main.innerHTML = moneyView(wallet.read()); else if (tab === "guide") main.innerHTML = guideView();
     else if (tab === "classic") {
@@ -256,6 +250,7 @@ main.addEventListener("change", (e) => {
   if (d.mark) { if (t.value === "◎") for (const k in m.marks) if (m.marks[k] === "◎") m.marks[k] = "○"; if (t.value) m.marks[d.mark] = t.value; else delete m.marks[d.mark]; type = null; return again(`#m${d.mark}`); }
   if (d.mine) { const v = +t.value; if (v > 0 && v < 100) m.mine[d.mine] = v; else delete m.mine[d.mine]; return again("#mine"); }
   if (d.sel) { const s = m.b.sel[d.sel], no = +t.value; if (t.checked) { const most = m.b.way === "nagashi" && +d.sel === 0 && SIZE[m.b.t] > 1 ? (m.b.t === "trio" ? 2 : 1) : 99; while (s.length >= most) s.shift(); s.push(no); if (m.b.way === "nagashi" && SIZE[m.b.t] > 1) { const o = m.b.sel[+d.sel ? 0 : 1], at = o.indexOf(no); if (at >= 0) o.splice(at, 1); } } else s.splice(s.indexOf(no), 1); return again(`#${t.id}`); }
+  if (t.id === "sort") { sortBy = t.value; return again("#sort"); }
   if (t.id === "multi") { m.b.multi = t.checked; return again("#multi"); }
   if (t.id === "how") { m.b.how = t.value; return again("#how"); }
   if (t.id === "bmoney") { m.b.money = Math.min(1000000, Math.max(100, Math.floor(+t.value / 100) * 100 || 100)); if (m.b.money !== +t.value) message = `馬券は100円単位なので、${yen(m.b.money)}円にしました。`; return again("#bmoney"); }
@@ -274,7 +269,6 @@ main.addEventListener("click", async (e) => {
   message = "";
   if ("type" in d) { type = d.type || null; return again().then(() => main.querySelector(".lead")?.scrollIntoView({ block: "start" })); }
   if (d.budget) { setBudget(+d.budget); type = null; return again(`[data-budget="${d.budget}"]`); }
-  if (d.sort) { sortBy = d.sort; return again(`[data-sort="${d.sort}"]`); }
   if ("reset" in d) { m.odds = null; return again(); }
   if ("unmine" in d) { m.mine = {}; return again(); }
   if (d.bt) { if (SIZE[d.bt] !== SIZE[m.b.t] || m.b.way === "nagashi") m.b.sel[0] = m.b.sel[0].slice(0, SIZE[d.bt] > 1 && m.b.way === "nagashi" ? 1 : 99); m.b.t = d.bt; return again(`[data-bt="${d.bt}"]`); }

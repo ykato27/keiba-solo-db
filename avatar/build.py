@@ -1,0 +1,323 @@
+"""馬と騎手の3Dデータを作り、web/avatar に書き出す。
+
+使い方: uv run --no-project --with numpy --with scipy --with scikit-image --with trimesh --with networkx --with rtree --with fast-simplification python avatar/build.py
+体の重み付け（どの骨に付いて動くか）だけ Blender を使う。
+"""
+
+import hashlib
+import json
+import pickle
+import subprocess
+import sys
+from pathlib import Path
+
+import fast_simplification
+import numpy as np
+import trimesh
+from scipy.spatial import cKDTree
+
+sys.path.insert(0, str(Path(__file__).parent))
+import horse
+import rider
+
+HERE = Path(__file__).parent
+OUT, WORK = HERE.parent / "web" / "avatar", HERE / "work"
+BLENDER = "/Applications/Blender.app/Contents/MacOS/Blender"
+PART = {k: i for i, k in enumerate(["body", "hair", "eye", "cloth", "leather", "metal", "silk", "sleeve", "pants", "skin", "cap", "goggle", "glove", "boot", "roll", "cup", "rein", "whip"])}
+BONES = horse.BONES + rider.BONES
+INDEX = {b[0]: i for i, b in enumerate(BONES)}
+A, B = np.array([b[2] for b in BONES], float), np.array([b[3] for b in BONES], float)
+rng = np.random.default_rng(7)
+
+
+def reduce(p, f, n, faces, focus=None):
+    """網目を減らす。focus の部分は一時的に拡大して、細かさを残す。位置と向きは元の細かい網目から取る。"""
+    q = p.copy()
+    if focus is not None:
+        c, r, k = focus
+        d = np.linalg.norm((p - c), axis=1)
+        q = c + (p - c) * (1 + (k - 1) * np.exp(-((d / r) ** 2)))[:, None]
+    if faces >= len(f):
+        return p, f, n
+    a, t = fast_simplification.simplify(q.astype(np.float32), f.astype(np.int32), target_count=faces, agg=5)
+    near = cKDTree(q).query(a)[1]
+    grow = 1 if focus is None else 1 + (k - 1) * np.exp(-((d[near] / r) ** 2))[:, None]
+    return p[near] + (a - q[near]) / grow, t, n[near]
+
+
+def ribbon(line, wide, thick, sides=5, normal=None):
+    """線に沿った細い管。毛束・革ひもに使う。wide と thick は場所ごとの半径。"""
+    line = np.asarray(line, float)
+    m = len(line)
+    t = np.gradient(line, axis=0); t /= np.linalg.norm(t, axis=1)[:, None] + 1e-9
+    ref = np.tile([0, 1.0, 0.0], (m, 1)) if normal is None else np.asarray(normal, float)
+    a = np.cross(t, ref); a /= np.linalg.norm(a, axis=1)[:, None] + 1e-9
+    b = np.cross(a, t)
+    ang = np.linspace(0, 2 * np.pi, sides, endpoint=False)
+    wide, thick = np.broadcast_to(wide, m), np.broadcast_to(thick, m)
+    off = a[:, None] * (np.cos(ang)[None, :, None] * wide[:, None, None]) + b[:, None] * (np.sin(ang)[None, :, None] * thick[:, None, None])
+    n = a[:, None] * (np.cos(ang)[None, :, None] / np.maximum(wide, 1e-4)[:, None, None]) + b[:, None] * (np.sin(ang)[None, :, None] / np.maximum(thick, 1e-4)[:, None, None])
+    n = n / np.linalg.norm(n, axis=2, keepdims=True)
+    i, j = np.meshgrid(np.arange(m - 1), np.arange(sides), indexing="ij")
+    v = lambda x, y: x * sides + y % sides
+    f = np.concatenate([np.stack([v(i, j), v(i + 1, j), v(i + 1, j + 1)], -1).reshape(-1, 3), np.stack([v(i, j), v(i + 1, j + 1), v(i, j + 1)], -1).reshape(-1, 3)])
+    return (line[:, None] + off).reshape(-1, 3), f, n.reshape(-1, 3), np.repeat(np.linspace(0, 1, m), sides)
+
+
+def near_bones(p, names, power=6, keep=3):
+    """近い骨ほど強く付く。"""
+    ids = np.array([INDEX[n] for n in names])
+    a, b = A[ids], B[ids]
+    u = b - a
+    h = np.clip(((p[:, None] - a) * u).sum(-1) / (u * u).sum(-1), 0, 1)
+    d = np.linalg.norm(p[:, None] - (a + u * h[..., None]), axis=2)
+    w = 1 / np.maximum(d, .01) ** power
+    return pack(ids, w)
+
+
+def pack(ids, w):
+    top = np.argsort(-w, axis=1)[:, :4]
+    if top.shape[1] < 4:
+        top = np.pad(top, ((0, 0), (0, 4 - top.shape[1])))
+        val = np.take_along_axis(w, top, 1); val[:, w.shape[1]:] = 0
+    else:
+        val = np.take_along_axis(w, top, 1)
+    return ids[top], val / val.sum(1, keepdims=True)
+
+
+class Kit:
+    """1頭ぶんの部品を集める。"""
+
+    def __init__(self):
+        self.rows = []
+
+    def add(self, part, p, f, n, skin, u=0.0, v=0.0):
+        c = np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]])
+        if (c * n[f[:, 0]]).sum() < 0:
+            f = f[:, ::-1]
+        self.rows.append((PART[part], np.asarray(p, float), np.asarray(f), np.asarray(n, float), *skin, np.broadcast_to(u, len(p)).astype(float), np.broadcast_to(v, len(p)).astype(float)))
+
+    def write(self, name):
+        base, out = 0, {k: [] for k in "pnuwbsf"}
+        for part, p, f, n, ids, w, u, v in self.rows:
+            out["p"].append(p); out["n"].append(n / (np.linalg.norm(n, axis=1, keepdims=True) + 1e-9)); out["f"].append(f + base); base += len(p)
+            out["b"].append(ids); out["w"].append(w); out["u"].append(np.c_[u, v]); out["s"].append(np.full(len(p), part))
+        p, n, b, w, u, s, f = (np.concatenate(out[k]) for k in "pnbwusf")
+        assert base < 65536, base
+        # 描く順に頂点を並べ、転送量を減らす
+        seen, first = np.unique(f.reshape(-1), return_index=True)
+        order = seen[np.argsort(first)]
+        new = np.full(base, 0); new[order] = np.arange(len(order))
+        p, n, b, w, u, s, f = p[order], n[order], b[order], w[order], u[order], s[order], new[f]
+        k = len(p)
+        weight = np.floor(w * 255); weight[:, 0] += 255 - weight.sum(1)
+        blob = b"".join(x.tobytes() for x in (
+            np.round(p / 2.4 * 32767).astype("<i2"), np.round(np.clip(u, -1, 1) * 32767).astype("<i2"), f.astype("<u2"),
+            np.pad(np.round(n * 127).astype("i1"), ((0, 0), (0, 1))), b.astype("u1"), weight.astype("u1"), s.astype("u1")))
+        (OUT / f"{name}.bin").write_bytes(np.array([k, len(f)], "<u4").tobytes() + blob)
+        print(f"{name}: 頂点{k:,} 三角形{len(f):,} {len(blob) / 1e6:.2f}MB")
+        return p, f, s
+
+
+def around(part, p):
+    if part == "silk":
+        a, b = np.array([-.10, 0, 1.835]), np.array([.41, 0, 1.985])
+        d = (b - a) / np.linalg.norm(b - a); q = p - a
+        return (q @ d) / np.linalg.norm(b - a), np.arctan2(p[:, 1], q @ np.array([-d[2], 0, d[0]])) / np.pi
+    if part == "sleeve":
+        side = np.where(p[:, 1] > 0, 1, -1); q = np.c_[p[:, 0], np.abs(p[:, 1]), p[:, 2]]
+        s, e, h = np.array([.335, .13, 1.965]), np.array(rider.ELBOW), np.array(rider.HAND)
+        out = []
+        for a, b in ((s, e), (e, h)):
+            t = np.clip((q - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1); out.append((t, np.linalg.norm(q - a - t[:, None] * (b - a), axis=1), (b - a) / np.linalg.norm(b - a), a))
+        first = out[0][1] < out[1][1]; A, B = np.linalg.norm(e - s), np.linalg.norm(h - e)
+        u = np.where(first, out[0][0] * A, A + out[1][0] * B) / (A + B)
+        w = np.zeros(len(p))
+        for (t, r, d, a), on in zip(out, (first, ~first)):
+            o = np.array([0, 1.0, 0]); o = o - d * (o @ d); o /= np.linalg.norm(o); k = np.cross(d, o)
+            w = np.where(on, np.arctan2((q - a) @ k, (q - a) @ o) / np.pi, w)
+        return u, w * side
+    return 0.0, 0.0
+
+
+def heat(p, f):
+    """体の重みを Blender の熱伝導で求める。"""
+    np.savez(WORK / "body.npz", p=p, f=f, a=A[: len(horse.BONES)], b=B[: len(horse.BONES)], parent=[-1 if b[1] is None else INDEX[b[1]] for b in horse.BONES])
+    run = subprocess.run([BLENDER, "-b", "-P", str(HERE / "weights.py"), "--", str(WORK / "body.npz"), str(WORK / "weights.npy")], capture_output=True, text=True)
+    if not (WORK / "weights.npy").exists():
+        raise SystemExit(run.stdout[-2000:] + run.stderr[-2000:])
+    return np.load(WORK / "weights.npy")
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True); WORK.mkdir(exist_ok=True)
+    fine = "--fast" not in sys.argv
+    key = hashlib.sha1(b"".join((HERE / x).read_bytes() for x in ("shape.py", "horse.py", "rider.py", "weights.py")) + bytes([fine])).hexdigest()[:12]
+    store = WORK / f"shapes-{key}.pkl"  # 形が変わっていなければ、前の計算を使い回す
+    if store.exists():
+        bp, bf, bn, cp, cage, jockey = pickle.loads(store.read_bytes())
+    else:
+        bp, bf, bn = horse.body(.0055 if fine else .009).mesh()
+        cp, cf, _ = reduce(bp, bf, bn, 16000)
+        cage, jockey = heat(cp, cf), rider.parts(.0055 if fine else .008)
+        store.write_bytes(pickle.dumps((bp, bf, bn, cp, cage, jockey)))
+    mesh = trimesh.Trimesh(bp, bf, process=False)
+    tree = cKDTree(bp)
+    ctree = cKDTree(cp)
+
+    def body_skin(p):
+        d, i = ctree.query(p, k=6)
+        w = 1 / (d + .003) ** 2
+        return pack(np.arange(cage.shape[1]), np.einsum("ij,ijk->ik", w / w.sum(1, keepdims=True), cage[i]))
+
+    joints = {"silk": ["hips", "back"], "sleeve": ["back", "upperL", "lowerL", "upperR", "lowerR"], "glove": ["handL", "handR", "lowerL", "lowerR"], "pants": ["hips", "legL", "calfL", "legR", "calfR"],
+              "boot": ["calfL", "footL", "calfR", "footR"], "skin": ["skull", "back"], "cap": ["skull"], "goggle": ["skull"]}
+
+    # たてがみの生え際と、尾の付け根
+    crest = np.array([[x, 0, bp[(np.abs(bp[:, 0] - x) < .012) & (np.abs(bp[:, 1]) < .02)][:, 2].max()] for x in np.linspace(.50, 1.135, 60)])
+    drop = lambda p, k=.004: (lambda i: bp[i] + bn[i] * k)(tree.query(p)[1])  # 体の表面に沿わせる
+
+    def hair(kit, scale, seg, sides):
+        for i in range(int(150 * scale)):  # たてがみ。右へ流す
+            t = (i + rng.uniform(-.3, .3)) / (150 * scale)
+            root = crest[int(np.clip(t, 0, 1) * 59)] + [rng.normal(0, .004), rng.uniform(-.012, .010), -.004]
+            long = (.13 + .075 * np.sin(np.pi * min(1, t * 1.15 + .1))) * rng.uniform(.75, 1.2)
+            s = np.linspace(0, 1, seg)
+            line = root + np.c_[-.10 * s ** 1.6 * long / .2 + rng.normal(0, .012) * s, -(.052 * np.minimum(1, s * 2.4) + .028 * s) * (1 + .3 * rng.uniform(-1, 1)), .020 * np.sin(s * np.pi * .7) - long * s ** 1.5]
+            body = drop(line, .010 + .012 * rng.random())
+            line[:, 1] = np.minimum(line[:, 1], np.where(s > .25, body[:, 1], line[:, 1]))
+            p, f, n, u = ribbon(line, (.013 / scale ** .5) * np.sin(np.pi * np.clip(s * .82 + .18, 0, 1)) ** .7 + .0008, .0035 * (1 - s) + .0008, sides)
+            skin = near_bones(np.repeat(line[:1], len(p), 0), ["neck1", "neck2", "neck3"], 5)
+            kit.add("hair", p, f, n, skin, u, rng.random())
+        for i in range(int(26 * scale)):  # 前髪
+            s = np.linspace(0, 1, seg); y = rng.uniform(-.026, .026)
+            line = np.array([1.172, y * .5, 1.985]) + np.c_[.105 * s + .035 * np.sin(s * 3), y * 1.1 * s, .024 * np.sin(np.pi * s) - .15 * rng.uniform(.75, 1.15) * s ** 1.15]
+            p, f, n, u = ribbon(line, (.011 / scale ** .5) * np.sin(np.pi * np.clip(s * .8 + .2, 0, 1)) ** .7 + .0008, .003 * (1 - s) + .0008, sides)
+            kit.add("hair", p, f, n, pack(np.array([INDEX["head"]]), np.ones((len(p), 1))), u * .5, rng.random())
+        bend = np.array([(-.79, 0, 1.445), (-.885, 0, 1.435), (-.975, 0, 1.34), (-1.035, 0, 1.18), (-1.06, 0, 1.0), (-1.07, 0, .82), (-1.065, 0, .62)])
+        at = np.linspace(0, 1, 7)
+        for i in range(int(170 * scale)):  # 尾
+            a, start, end = rng.uniform(0, 2 * np.pi), rng.uniform(0, .20) ** 1.0, rng.uniform(.72, 1.0)
+            s = np.linspace(start, end, seg + 2); r = (.020 + .070 * np.sin(np.pi * np.clip(s * .9, 0, 1)) ** 1.1) * rng.uniform(.25, 1) ** .5
+            line = np.c_[[np.interp(s, at, bend[:, k]) for k in range(3)]].T + np.c_[np.cos(a) * r * .75, np.sin(a) * r, .0 * s]
+            q = (s - start) / (end - start)
+            p, f, n, u = ribbon(line, (.015 / scale ** .5) * np.sin(np.pi * np.clip(q * .84 + .16, 0, 1)) ** .7 + .0008, .004 * (1 - q) + .001, sides)
+            kit.add("hair", p, f, n, near_bones(p, ["tail1", "tail2", "tail3", "tail4"], 4), u, rng.random())
+        dock, f, n, u = ribbon(bend[:4] - [[-.02, 0, 0], [0] * 3, [0] * 3, [0] * 3], [.040, .034, .026, .012], [.036, .032, .024, .012], 10)
+        kit.add("hair", dock, f, n, near_bones(dock, ["croup", "tail1", "tail2"], 4), u, .5)
+
+    def cloth(kit, nx, nt):
+        """ゼッケン。胴の中心から外へ光線を飛ばし、体の表面に沿わせる。u=前後、v=背すじからの長さ"""
+        xs, ang = np.linspace(-.345, .315, nx), np.linspace(-1.72, 1.72, nt)
+        o = np.stack(np.meshgrid(xs, ang, indexing="ij"), -1).reshape(-1, 2)
+        start = np.c_[o[:, 0], np.zeros(len(o)), np.full(len(o), 1.24)]
+        ray = np.c_[np.zeros(len(o)), np.sin(o[:, 1]), np.cos(o[:, 1])]
+        hit, i, tri = mesh.ray.intersects_location(start, ray, multiple_hits=True)
+        far = np.zeros(len(o)); np.maximum.at(far, i, np.linalg.norm(hit - start[i], axis=1))
+        far = far.reshape(nx, nt)
+        from scipy.ndimage import gaussian_filter
+        far = gaussian_filter(far, (1.2, 1.0), mode="nearest") + .010
+        p = start + ray * far.reshape(-1, 1)
+        g = p.reshape(nx, nt, 3)
+        n = np.cross(np.gradient(g, axis=1), np.gradient(g, axis=0)); n /= np.linalg.norm(n, axis=2, keepdims=True)
+        if (n.reshape(-1, 3) * ray).sum() < 0: n = -n
+        length = np.concatenate([np.zeros((nx, 1)), np.cumsum(np.linalg.norm(np.diff(g, axis=1), axis=2), 1)], 1)
+        length -= length[:, nt // 2][:, None]
+        i, j = np.meshgrid(np.arange(nx - 1), np.arange(nt - 1), indexing="ij"); v = lambda a, b: a * nt + b
+        f = np.concatenate([np.stack([v(i, j), v(i, j + 1), v(i + 1, j + 1)], -1).reshape(-1, 3), np.stack([v(i, j), v(i + 1, j + 1), v(i + 1, j)], -1).reshape(-1, 3)])
+        c = np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]])
+        if (c * n.reshape(-1, 3)[f[:, 0]]).sum() < 0: f = f[:, ::-1]
+        kit.add("cloth", p, f, n.reshape(-1, 3), body_skin(p), (o[:, 0] + .345) / .66, length.reshape(-1))
+
+    def strap(kit, line, wide, thick, part="leather", lift=.005, seg=24, skin=None, sides=6):
+        line = np.array(line, float)
+        t = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
+        line = np.c_[[np.interp(np.linspace(0, t[-1], seg), t, line[:, k]) for k in range(3)]].T
+        i = tree.query(line)[1]
+        q = bp[i] + bn[i] * lift
+        q = np.r_[q[:1], (q[:-2] + q[1:-1] * 2 + q[2:]) / 4, q[-1:]]
+        p, f, n, u = ribbon(q, wide, thick, sides, normal=bn[i])
+        kit.add(part, p, f, n, skin or body_skin(p), u, 0)
+
+    head = lambda p: pack(np.array([INDEX["head"]]), np.ones((len(p), 1)))
+    H = lambda t, d, y: np.array(horse._head(t, d, y)[:3])
+
+    def tack(kit, seg, sides):
+        for k in (1, -1):
+            m = lambda *r: [H(t, d, y * k) for t, d, y in r]
+            strap(kit, m((-.005, .0, .02), (.02, .05, .07), (.10, .085, .085), (.25, .105, .075), (.38, .095, .05), (.49, .082, .05)), .008, .0025, seg=seg, sides=sides)  # 頬革
+            strap(kit, m((.02, .05, .07), (.06, .02, .06), (.075, -.01, .0)), .008, .0025, seg=seg // 2, sides=sides)  # 額革
+            strap(kit, m((.01, .06, .06), (.03, .14, .065), (.10, .24, .045), (.12, .28, 0)), .006, .0025, seg=seg // 2, sides=sides)  # のど革
+            strap(kit, m((.40, -.01, 0), (.40, .03, .045), (.41, .08, .05), (.415, .13, .03), (.42, .16, 0)), .009, .003, seg=seg // 2, sides=sides)  # 鼻革
+            a = np.linspace(0, 2 * np.pi, 14 if seg > 12 else 8)
+            c = H(.495, .083, .064 * k)
+            p, f, n, u = ribbon(c + np.c_[np.cos(a) * .026, np.zeros(len(a)), np.sin(a) * .026], .0035, .0035, sides)
+            kit.add("metal", p, f, n, head(p), u, 0)
+            s = np.linspace(0, 1, 10 if seg > 12 else 4)[:, None]
+            hand = np.array([.690, .052 * k, 1.765])
+            line = c * (1 - s) + hand * s - np.c_[0 * s, 0 * s, .035 * np.sin(np.pi * s)] + np.c_[0 * s, .045 * k * np.sin(np.pi * s), 0 * s]
+            p, f, n, u = ribbon(line, .008, .0025, 4)
+            kit.add("rein", p, f, n, pack(np.array([INDEX["head"], INDEX["hand" + "LR"[k < 0]]]), np.c_[1 - u, u]), u, 0)
+            # 鐙革と鐙
+            top, foot = np.array([.10, .17 * k, 1.545]), np.array([.105, .287 * k, 1.300])
+            line = top * (1 - s) + foot * s + np.c_[0 * s, .04 * k * np.sin(np.pi * s), 0 * s]
+            p, f, n, u = ribbon(line, .010, .003, 4)
+            kit.add("leather", p, f, n, pack(np.array([INDEX["chest"], INDEX["foot" + "LR"[k < 0]]]), np.c_[1 - u, u]), u, 0)
+            a = np.linspace(0, 2 * np.pi, 16 if seg > 12 else 8)
+            p, f, n, u = ribbon(np.array([.105, .285 * k, 1.272]) + np.c_[0 * a, np.cos(a) * .052, np.sin(a) * .045], .012, .004, sides, normal=np.c_[0 * a, np.cos(a), np.sin(a)])
+            kit.add("metal", p, f, n, pack(np.array([INDEX["foot" + "LR"[k < 0]]]), np.ones((len(p), 1))), u, 0)
+            line = np.array([.665, -.075, 1.80]) + np.array([-.40, -.17, -.10]) * s
+            if k < 0:  # 鞭は右手
+                p, f, n, u = ribbon(line, .008 - .004 * s[:, 0], .008 - .004 * s[:, 0], sides)
+                kit.add("whip", p, f, n, pack(np.array([INDEX["handR"]]), np.ones((len(p), 1))), u, 0)
+        ring = [(.225, .27 * np.sin(a), 1.12 - .40 * np.cos(a)) for a in np.linspace(-2.2, 2.2, 24)]
+        strap(kit, ring, .038, .004, lift=.012, seg=seg * 2, sides=sides)  # 腹帯
+
+    def saddle(step):
+        from shape import Field
+        f = Field((-.25, -.3, 1.3), (.4, .3, 1.75), step)
+        f.tube([(-.12, 0, 1.600, .016, .11), (-.05, 0, 1.585, .020, .135), (.05, 0, 1.578, .022, .13), (.15, 0, 1.600, .022, .11), (.215, 0, 1.640, .020, .06)], k=.03, fine=18)
+        f.tube([(.06, .10, 1.58, .075, .02), (.10, .19, 1.50, .085, .016), (.13, .255, 1.38, .06, .014)], k=.03)
+        return f.mesh()
+
+    sp, sf, sn = saddle(.006)
+    levels = {"near": (58000, 19000, .85, 9, 5, 60, 72, 24, 6, (18, 24)), "mid": (13000, 5200, .55, 5, 3, 22, 26, 10, 4, (8, 10)), "far": (3000, 1700, .22, 3, 3, 8, 12, 6, 3, (5, 6))}
+    total = sum(len(v[1]) for v in jockey.values())
+    for name, (faces, man, hairs, seg, side, nx, nt, sseg, ssides, ball) in levels.items():
+        kit = Kit()
+        p, f, n = reduce(bp, bf, bn, faces, (np.array([1.36, 0, 1.74]), .36, 1.6))
+        kit.add("body", p, f, n, body_skin(p))
+        for k, (p, f, n) in jockey.items():
+            more = {"skin": 2.2, "cap": 1.4, "goggle": 3, "glove": 3}.get(k, .85)
+            p, f, n = reduce(p, f, n, int(man * more * len(f) / total))
+            kit.add(k, p, f, n, near_bones(p, joints[k], 5), *around(k, p))
+        for k in (1, -1):
+            e = np.array(horse.EYE) * [1, k, 1]
+            s = trimesh.creation.uv_sphere(.0305, count=list(ball))
+            kit.add("eye", s.vertices + e, s.faces, s.vertices, head(s.vertices), s.vertices[:, 0] / .0305, s.vertices[:, 2] / .0305)
+        hair(kit, hairs, seg, side)
+        cloth(kit, nx, nt)
+        tack(kit, sseg, ssides)
+        p, f, n = reduce(sp, sf, sn, man // 8)
+        kit.add("leather", p, f, n, near_bones(p, ["loin", "chest"], 3))
+        # 付け外しする馬具。シャドーロールとブリンカー
+        a = np.linspace(-2.5, 2.5, ball[1] * 2)
+        roll = np.array([H(.385, .040, 0) + np.array([.818 * np.cos(x) * .088, np.sin(x) * .070, .575 * np.cos(x) * .088]) * [1, 1, 1] for x in a])
+        p, f, n, u = ribbon(roll, .034, .034, max(6, ball[0]))
+        kit.add("roll", p, f, n, head(p), u, 0)
+        for k in (1, -1):
+            u, v = np.meshgrid(np.linspace(-.2, 1.75, ball[0]), np.linspace(-1.3, 1.3, ball[0]), indexing="ij")
+            c, back = H(.180, .062, .066 * k), np.array([-.575, 0, .818])
+            d = (np.cos(v) * np.cos(u))[..., None] * back + (np.cos(v) * np.sin(u))[..., None] * np.array([0, k, 0]) + np.sin(v)[..., None] * np.array([.818, 0, .575])
+            q = (c + d * [.062, .046, .062]).reshape(-1, 3); m = ball[0]
+            i, j = np.meshgrid(np.arange(m - 1), np.arange(m - 1), indexing="ij"); w = lambda a, b: a * m + b
+            f = np.concatenate([np.stack([w(i, j), w(i + 1, j), w(i + 1, j + 1)], -1).reshape(-1, 3), np.stack([w(i, j), w(i + 1, j + 1), w(i, j + 1)], -1).reshape(-1, 3)])
+            kit.add("cup", q, f if k > 0 else f[:, ::-1], d.reshape(-1, 3), head(q))
+        p, f, s = kit.write(name)
+        if name == "near":
+            np.savez(WORK / "near.npz", **{f"{t}_{q}": (p if t == "p" else f[s[f[:, 0]] == i]) for q, i in PART.items() for t in "pf"})
+    (OUT / "rig.json").write_text(json.dumps({"parts": list(PART), "bones": [[n, INDEX.get(q, -1), *np.round(a, 4).tolist()] for n, q, a, _ in BONES], "eye": np.round(horse.EYE, 4).tolist(), "tip": {b[0]: np.round(b[3], 4).tolist() for b in BONES if b[0].startswith(("hoof", "hhoof", "cannon", "hcannon"))}}, separators=(",", ":")))
+
+
+if __name__ == "__main__":
+    main()

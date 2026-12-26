@@ -22,8 +22,11 @@ def test_owner_name_is_not_exposed():
     class Row:
         horse_id, owner = "1", "Taro Yamada"
 
-    made = appearance(Row, {"coat": {"1": "鹿毛"}, "silk": {}})
+    looks = {"coat": {"1": "鹿毛"}, "silk": {}}
+    made = appearance(Row, looks, b"a")
     assert made["coat"] == "鹿毛" and "silk" not in made and "Yamada" not in str(made)
+    assert made == appearance(Row, looks, b"a") and made["stable"] != appearance(Row, looks, b"b")["stable"]  # 鍵がなければ計算できない
+    assert "stable" not in appearance(Row, {"coat": {}, "silk": {"Taro Yamada": "黒、赤襷"}}, b"a")
 
 
 def test_pace_helpers():

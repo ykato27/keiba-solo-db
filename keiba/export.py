@@ -8,8 +8,10 @@
 使い方: uv run python -m keiba.export && node scripts/record.mjs
 """
 
+import hashlib
+import hmac
 import json
-import zlib
+import secrets
 
 import numpy as np
 import pandas as pd
@@ -24,6 +26,7 @@ SHOW_FROM, END = "2025-12-01", "2025-12-31"
 SEALED = ("2026-01-01", "2026-12-20")  # 採点していない期間
 RUNS = 10
 LOOKS = DATA_DIR / "looks.json"  # 毛色と勝負服（keiba/looks.py）
+KEY = DATA_DIR / "stable.key"  # 馬主の番号を作る鍵。なくすと、仮の勝負服の色が変わるだけ
 GOING = {"Firm": "良", "Good to Firm": "良", "Good": "稍重", "Yielding": "重", "Soft": "不良",
          "Standard": "良", "Muddy": "重", "Sloppy": "不良"}
 SEX = {"C": "牡", "H": "牡", "F": "牝", "M": "牝", "G": "セ"}
@@ -86,10 +89,20 @@ def past_runs(history: pd.DataFrame, races: pd.DataFrame, date: str) -> list:
     return out
 
 
-def appearance(row, looks: dict) -> dict:
-    """3Dの馬の見た目。馬主の名前は出さず、同じ馬主の馬に同じ勝負服を着せるための番号だけを渡す。"""
+def stable_key() -> bytes:
+    if not KEY.exists():
+        KEY.touch(mode=0o600)
+        KEY.write_bytes(secrets.token_bytes(32))
+    return KEY.read_bytes()
+
+
+def appearance(row, looks: dict, key: bytes) -> dict:
+    """3Dの馬の見た目。馬主の名前は出さず、同じ馬主の馬に同じ仮の勝負服を着せるための番号だけを渡す。
+
+    番号は手元の鍵がないと計算できないので、馬主の名簿と突き合わせても名前には戻せない。勝負服が分かる馬には付けない。
+    """
     coat, silk = looks["coat"].get(str(row.horse_id)), looks["silk"].get(row.owner)
-    return {**({"coat": coat} if coat else {}), **({"silk": silk} if silk else {}), "stable": zlib.crc32(str(row.owner).encode()) % 100000}
+    return {**({"coat": coat} if coat else {}), **({"silk": silk} if silk else {"stable": hmac.new(key, str(row.owner).encode(), hashlib.sha256).hexdigest()[:8]})}
 
 
 def horse_info(row, race: pd.Series, runs: list) -> dict:
@@ -125,6 +138,7 @@ def main() -> None:
     entries, history = dict(tuple(runners.groupby("race_id"))), dict(tuple(runners.groupby("horse_id")))
     entries |= dict(tuple(horses.groupby("race_id")))
     looks = json.loads(LOOKS.read_text()) if LOOKS.exists() else {"coat": {}, "silk": {}}
+    key = stable_key()
     none = runners.iloc[:0]
     pays: dict = {}
     for race_id, bet, combo, paid in payouts[["race_id", "bet", "combo", "payout"]].itertuples(index=False):
@@ -136,7 +150,7 @@ def main() -> None:
             race = (ahead if race_id in ahead.index else races).loc[race_id]
             found.append(card(race_id, race, entries[race_id], pays.get(race_id, {})))
             for r in entries[race_id].itertuples():
-                info[f"{race_id}/{r.horse_no}"] = horse_info(r, race, past_runs(history.get(r.horse_id, none), races, race["date"])) | appearance(r, looks)
+                info[f"{race_id}/{r.horse_no}"] = horse_info(r, race, past_runs(history.get(r.horse_id, none), races, race["date"])) | appearance(r, looks, key)
         return found, info
 
     WEB_DATA.mkdir(parents=True, exist_ok=True)

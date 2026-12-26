@@ -6,7 +6,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test server/worker.test.js web/plan.test.js web/sim.test.js web/looks.test.js web/course.test.js",
+    "test": "node --test server/worker.test.js web/plan.test.js web/sim.test.js web/looks.test.js web/course.test.js web/sound.test.js",
     "dev": "node server/preview.mjs",
     "deploy": "wrangler deploy --config server/wrangler.jsonc"
   },

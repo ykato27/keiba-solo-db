@@ -4,6 +4,7 @@ import { loadAvatar, Herd, studio, texture, fitCanvas } from "./avatar.js";
 import { CAPS } from "./looks.js";
 import { path } from "./course.js";
 import { STEP, seeded } from "./sim.js";
+import { LANDING, crossed, cheer } from "./sound.js";
 
 const V = (x, y, z) => new T.Vector3(x, y, z), mix = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), soft = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const mesh = (g, m, cast) => { const o = new T.Mesh(g, m); o.castShadow = !!cast; o.receiveShadow = true; return o; };
@@ -105,20 +106,24 @@ function scenery(scene, P, race, maps, low) {
   const gate = [], n = race.horses.length, pad = new T.MeshStandardMaterial({ color: "#1f6b43", roughness: .7 }), start = -race.distance; const put = (geo, m, dq, y, h) => { const a = P.at(start + dq, y), o = mesh(geo, m, true); o.position.set(a.x, h, a.z); o.rotation.y = a.yaw; scene.add(o); gate.push(o); };
   for (let i = 0; i <= n; i++) { const y = .9 + (i - .5) * 1.35; put(new T.BoxGeometry(3.1, 1.5, .10), pad, -2.0, y, 1.15); put(new T.BoxGeometry(.12, 2.9, .12), white, -.45, y, 1.45); if (i < n) for (const e of [-1, 1]) { put(new T.BoxGeometry(.62, 1.35, .05), pad, -.12, y + .675 + e * .62, 1.25); } }
   put(new T.BoxGeometry(.5, .55, 1.35 * n + .4), white, -.5, .9 + (n - 1) * .675, 3.05);
-  return { board, live, gate, turf, wet };
+  return { board, live, gate, turf, wet, stand: { x: cx, z: z0 + 14, half: long / 2 } };
 }
 
 export const CAMERAS = { tv: "中継", rider: "騎手の目線", front: "正面", sky: "空から" };
-export async function stage(canvas, race, looks, { onTick } = {}) {
+export async function stage(canvas, race, looks, { onTick, sound = () => null } = {}) { // sound は、音を出すときだけ Sound を返す
   const phone = matchMedia("(max-width:700px)").matches, wet = ["重", "不良"].includes(race.going), damp = race.going === "稍重", kit = await loadAvatar(), [turfMap, dirtMap] = await Promise.all([texture("turf", true), texture("dirt", true)]);
   const { gl, scene, dome, light } = studio(canvas, { shadow: phone ? 1536 : 3072, cloud: wet ? .9 : damp ? .62 : .34, dim: wet ? .86 : 1, sun: wet ? 1.0 : damp ? 2.3 : 3.2 }), camera = new T.PerspectiveCamera(30, 16 / 9, .15, 2000), P = path(race), herd = new Herd(kit, race.horses.length).addTo(scene), n = race.horses.length;
   scene.add(dome); scene.fog = new T.Fog(wet ? "#aab3ba" : "#bcd3df", 140, wet ? 620 : 980); const set = scenery(scene, P, race, { turf: turfMap, dirt: dirtMap }, phone), grass = set.turf ? blades(P, phone ? 12000 : 52000, wet) : null; if (grass) scene.add(grass);
   const dust = new Dust(set.turf ? (wet ? "wetturf" : "turf") : set.wet > .5 ? "mud" : "dirt"), rnd = seeded(8); scene.add(dust.mesh); race.horses.forEach((h, i) => herd.dress(i, looks[i], h));
-  const now = race.horses.map(() => ({ x: 0, y: 0, v: 0, ph: 0 })), eye = { q: -race.distance + 9, y: 9, h: 2.4, tq: -race.distance, ty: 5, th: 1.4, fov: 34 }; let game = null, t = 0, live = true, last = 0, playing = false, speed = 1, view = "tv", follow = null, order = [], shown = 0, slow = 1, level = 0, heavy = 0, count = 0, cut = true, done = false;
+  const now = race.horses.map(() => ({ x: 0, y: 0, v: 0, ph: 0 })), eye = { q: -race.distance + 9, y: 9, h: 2.4, tq: -race.distance, ty: 5, th: 1.4, fov: 34 }; let game = null, t = 0, live = true, last = 0, playing = false, speed = 1, view = "tv", follow = null, order = [], shown = 0, slow = 1, level = 0, heavy = 0, count = 0, cut = true, done = false, closed = true, heard = 0;
   const read = (arr, i) => { const f = clamp(t / STEP, 0, game.steps - 1.001), a = Math.floor(f); return mix(arr[i][a], arr[i][a + 1], f - a); };
-  function place(dt) {
+  const ear = V(0, 0, 0);
+  // 着地した脚の音を鳴らす。早送りのときは、近くの馬だけにする
+  function listen(i, before, after, v, real, out) { const H = herd.at[i]; ear.set(H.x, .6, H.z).applyMatrix4(camera.matrixWorldInverse); const far = ear.length(); if (speed > 1 && far > 16) return; for (const at of LANDING) { const c = crossed(before, after, at); if (c !== null) out.step(far, ear.x / far * 1.3, soft(v / 15), (1 - c) * real); } }
+  function place(dt, real = 0) {
     const f = clamp(t / STEP, 1, game.steps - 1.001), a = Math.floor(f);
     for (let i = 0; i < n; i++) { const o = now[i], before = o.ph; o.x = read(game.x, i); o.y = read(game.y, i); o.v = (game.x[i][Math.min(game.steps - 1, a + 1)] - game.x[i][a - 1]) / (2 * STEP); o.ph = read(game.phase, i); const w = P.at(o.x - race.distance - 1.85, o.y), H = herd.at[i], slide = (game.y[i][Math.min(game.steps - 1, a + 1)] - game.y[i][a - 1]) / (2 * STEP) / Math.max(4, o.v); H.x = w.x; H.z = w.z; H.yaw = w.yaw - P.side * -slide * .8 * (t > 1 ? 1 : 0); H.phase = o.ph; H.amp = soft((o.v - .2) / 7); H.roll = -P.side * .075 * w.bend * soft(o.v / 14);
+      if (dt > 0 && sound()) listen(i, before, o.ph, o.v, real, sound());
       if (dt > 0 && o.v > 6) for (const at of [.19, .315, .545, .69]) { const p0 = (before - at) % 1, p1 = (o.ph - at) % 1; if (p1 < p0 && o.ph > before) { const c = Math.cos(w.yaw), s = -Math.sin(w.yaw), back = at < .4 ? -1.15 : -.2; dust.kick(w.x + c * back, w.z + s * back, c, s, rnd, soft(o.v / 15)); } } }
     order = now.map((_, i) => i).sort((p, q) => (t >= game.finish[p] || t >= game.finish[q] ? game.finish[p] - game.finish[q] : now[q].x - now[p].x));
   }
@@ -140,15 +145,16 @@ export async function stage(canvas, race, looks, { onTick } = {}) {
   function frame(ms) {
     if (!live) return; if (!canvas.isConnected) return stop(); requestAnimationFrame(frame); const gap = ms - last, real = Math.min(.1, gap / 1000 || 0); last = ms; if (!game) return;
     if (gap < 150) { heavy += gap; if (++count === 45) { if (heavy / count > 25 && level < 3) level++; heavy = count = 0; } } // 描画が追いつかない端末では、細かさを1段ずつ落とす
-    const d = game.total - t; slow = view !== "rider" && d < .55 && d > -.45 && speed === 1 ? .35 : 1; const dt = playing ? real * speed * slow : 0; t = Math.min(game.end, t + dt); place(dt); fitCanvas(gl, camera, canvas, [phone ? 1.75 : 2, 1.4, 1, .75][level]); shoot(real); dust.step(dt); set.gate.forEach((g) => (g.visible = now[order[0]].x < 170));
+    const d = game.total - t; slow = view !== "rider" && d < .55 && d > -.45 && speed === 1 ? .35 : 1; const dt = playing ? real * speed * slow : 0; t = Math.min(game.end, t + dt); place(dt, real); if (dt > 0 && closed) { closed = false; sound()?.gate(); } fitCanvas(gl, camera, canvas, [phone ? 1.75 : 2, 1.4, 1, .75][level]); shoot(real); dust.step(dt); set.gate.forEach((g) => (g.visible = now[order[0]].x < 170));
     const c = P.at(eye.tq, eye.ty), sun = P.side; light.target.position.set(c.x, 0, c.z); light.position.set(c.x + 26 * sun, 46, c.z + 30); const R = view === "sky" ? 30 : 21; Object.assign(light.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 5, far: 120 }); light.shadow.camera.updateProjectionMatrix(); dome.position.copy(camera.position);
     if (grass) { grass.userData.uTime.value = ms / 1000; const g = view === "rider" ? P.at(now[follow ?? race.star ?? order[0]].x - race.distance + 9, 6) : view === "front" ? P.at(eye.tq + 7, eye.ty) : c; grass.userData.uAt.value.set(g.x, 0, g.z); }
     herd.update(ms / 1000, camera.position, { near: phone ? 9 : 15, mid: phone ? 34 : 70, most: Math.max(0, (phone ? 2 : 6) - level * 2) }); if (grass) grass.geometry.instanceCount = grass.userData.count >> level; if (ms - shown > 200) { shown = ms; screenUp(); }
+    if (ms - heard > 100) { heard = ms; const s = set.stand, p = camera.position; playing ? sound()?.crowd(cheer({ t, left: Math.max(0, race.distance - now[order[0]].x), total: game.total }), Math.hypot(Math.max(0, Math.abs(p.x - s.x) - s.half), p.z - s.z)) : sound()?.hush(); }
     gl.render(scene, camera); if (!done && t >= game.end) { done = true; playing = false; } onTick?.({ t, order, left: Math.max(0, race.distance - now[order[0]].x), playing, done, finished: t >= game.total + game.last, tag });
   }
-  const stop = () => { live = false; gl.dispose(); gl.forceContextLoss(); };
+  const stop = () => { live = false; sound()?.hush(); gl.dispose(); gl.forceContextLoss(); };
   requestAnimationFrame(frame);
-  return { start(g) { game = g; t = 0; done = false; playing = true; cut = true; eye.lead = undefined; now.forEach((o) => (o.ph = 0)); }, play(on) { playing = on; if (on && done) this.start(game); }, speed(v) { speed = v; }, view(v) { view = v; cut = true; }, follow(i) { follow = i; }, seek(v) { t = clamp(v, 0, game.end); done = false; cut = true; }, dress(i, look) { herd.dress(i, look, race.horses[i]); }, stop, debug: { gl, camera, scene } };
+  return { start(g) { game = g; t = 0; closed = true; done = false; playing = true; cut = true; eye.lead = undefined; now.forEach((o) => (o.ph = 0)); }, play(on) { playing = on; if (on && done) this.start(game); }, speed(v) { speed = v; }, view(v) { view = v; cut = true; }, follow(i) { follow = i; }, seek(v) { t = clamp(v, 0, game.end); done = false; cut = true; }, dress(i, look) { herd.dress(i, look, race.horses[i]); }, stop, debug: { gl, camera, scene } };
 }
 
 // 1頭ずつの絵をまとめて撮り、画面の canvas に写す。shots: [{ canvas, look, info, race, phase }]

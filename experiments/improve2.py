@@ -1,7 +1,7 @@
 """予想の改良の2回目。候補・選び方・買い方の比べ方は plan.yaml に、結果を見る前に固定してある。
 
 判定に使うのは開発期間（2024-04〜2025-12）だけ。2026年は読まない。
-使い方: uv run python -m keiba.improve2 features / fit / compare
+使い方: uv run python -m experiments.improve2 features / fit / compare
 学習はメモリを使い切るので、手元の fit ではなく colab/ の手順で行う。
 """
 
@@ -14,7 +14,8 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from keiba import backtest, confirm, features, improve, model, ratings, ridge, surprise
+from experiments import backtest, confirm, improve
+from keiba import features, model, ratings, ridge, surprise
 
 CACHE = features.DATA_DIR / "improve2_features.parquet"
 PRED = features.DATA_DIR / "improve2_dev.parquet"

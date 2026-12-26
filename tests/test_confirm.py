@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 import yaml
 
-from keiba import backtest, confirm
+from experiments import backtest, confirm
 from tests.test_keiba_pipeline import synthetic
 
 SPEC = yaml.safe_load(confirm.SPEC_PATH.read_text())

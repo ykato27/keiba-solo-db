@@ -1,8 +1,8 @@
 """市場確率を出発点にした予測と、4つの買い方の確認実験。条件は confirm.yaml に固定してある。
 
 使い方:
-    uv run python -m keiba.confirm dev       # 開発期間での動作確認
-    uv run python -m keiba.confirm confirm   # 2017〜2022年で1回だけ
+    uv run python -m experiments.confirm dev       # 開発期間での動作確認
+    uv run python -m experiments.confirm confirm   # 2017〜2022年で1回だけ
 """
 
 import argparse
@@ -16,29 +16,11 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from keiba import backtest, combos, features, model
+from experiments import backtest
+from keiba import combos, features, model
+from keiba.table import market_power, prepare
 
 SPEC_PATH = Path(__file__).with_name("confirm.yaml")
-
-
-def prepare(races: pd.DataFrame, runners: pd.DataFrame) -> pd.DataFrame:
-    frame, _ = features.build(races, runners)
-    frame = frame.sort_values(["race_id", "horse_no"]).reset_index(drop=True)
-    frame = frame[frame.groupby("race_id")["finish_pos"].transform("min") == 1].reset_index(drop=True)
-    race = frame["race_id"]
-    frame["log_market"] = np.log(frame["market_p"])
-    frame["odds_rank"] = frame.groupby(race)["odds"].rank()
-    frame["favorite"] = frame.groupby(race)["log_market"].transform("max")
-    frame["entropy"] = (-frame["market_p"] * frame["log_market"]).groupby(race).transform("sum")
-    frame["quarter"] = pd.PeriodIndex(frame["date"], freq="Q")
-    return frame
-
-
-def market_power(frame: pd.DataFrame, past: np.ndarray) -> float:
-    d = frame[past]
-    lm = d["log_market"].to_numpy()
-    w = model.fit_blend(np.zeros(len(d)), lm, d["finish_pos"].to_numpy(float), d["race_id"].to_numpy(), use_ability=False)
-    return float(w[1])
 
 
 def fit_residual(X, finish, ids, offset, spec: dict, seed: int) -> lgb.Booster:
@@ -192,7 +174,7 @@ def main() -> int:
         if target.exists():
             sys.exit(f"確認実験は実施済みです: {target}")
         if not backtest.committed(SPEC_PATH):
-            sys.exit("keiba/ に未コミットの変更があります。条件を固めてコミットしてから実行してください。")
+            sys.exit("experiments/ に未コミットの変更があります。条件を固めてコミットしてから実行してください。")
     races, runners, payouts = features.load(period["test_end"], period["load_start"])
     per_year = races.groupby(races["date"].str[:4]).size().reindex(
         [str(y) for y in range(int(period["load_start"][:4]), int(period["test_end"][:4]) + 1)], fill_value=0)

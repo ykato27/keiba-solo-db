@@ -1,7 +1,7 @@
 """予想の改良の比較。候補と選び方は plan.yaml の「予想の改良」に、結果を見る前に固定してある。
 
 判定に使うのは開発期間（2024-04〜2025-12）だけ。2026年は読まない。
-使い方: uv run python -m keiba.improve
+使い方: uv run python -m experiments.improve
 """
 
 import json
@@ -11,7 +11,8 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from keiba import backtest, confirm, features, model, ratings
+from experiments import backtest, confirm
+from keiba import features, model, ratings
 
 LOAD_START, TRAIN_START, TEST_START, TEST_END = "2017-01-01", "2018-01-01", "2024-04-01", "2025-12-31"
 ROUNDS = [50, 100, 200, 400, 800]

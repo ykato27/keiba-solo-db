@@ -7,8 +7,9 @@ import pandas as pd
 import yaml
 
 import gpu
-from keiba import confirm, features, model
-from keiba import improve2 as I
+from experiments import confirm
+from keiba import features, model
+from experiments import improve2 as I
 
 LEAVES, ROUNDS = [8, 16], [400, 800, 1600]
 

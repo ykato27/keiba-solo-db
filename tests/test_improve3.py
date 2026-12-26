@@ -3,7 +3,8 @@
 import numpy as np
 import pandas as pd
 
-from keiba import improve3, model
+from experiments import improve3
+from keiba import model
 
 
 def data(seed=0, races=2400):

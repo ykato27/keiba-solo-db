@@ -1,8 +1,8 @@
-"""手元にあって未使用だった情報を特徴量にする。条件は extra.yaml に固定してある。
+"""ラップの形、上がりの推定、きょうだい、取消歴などを特徴量にする（4回目の改良で足した）。
 
 その日の全レースを計算してから、その日の結果を反映する。例外は today_ で始まる列で、
 同じ日・同じ競馬場の、発走が30分以上前のレースの結果だけを使う。
-使い方: uv run python -m keiba.extra（特徴量を保存するだけ。学習は colab/、比較は improve4.py）
+today_ の列は、試した結果が誤差の範囲だったので、いまの予想には使っていない（experiments/extra.yaml）。
 """
 
 import gzip
@@ -14,12 +14,11 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import pandas as pd
 
-from keiba import features, improve
+from keiba import features
 from keiba.features import Rate, _mean
 from keiba.paths import DATA_DIR, RAW_DIR
 
 LAP_RE = re.compile(r"Lap\s*tm\(1/10s\.\)\s*([\d.\-\s]+)")
-CACHE = DATA_DIR / "extra_features.parquet"
 GAP_MINUTES = 30
 SECONDS_PER_PLACE = 0.12  # 4コーナーの順位1つ分のおおよその差。上がりの推定に使う
 
@@ -214,23 +213,3 @@ def build(races: pd.DataFrame, runners: pd.DataFrame, payouts: pd.DataFrame, lap
         frame[f"{c}_rel"] = frame[c] - frame.groupby("race_id")[c].transform("mean")
     frame["kick_match"], frame["fade_match"] = frame["kick_fit"] * frame["course_kick"], frame["fade_fit"] * frame["course_fade"]
     return frame.drop(columns="horse_id").rename(columns=lambda c: c if c in ("race_id", "horse_no") or c.startswith("today_") else f"x_{c}")
-
-
-def main() -> None:
-    races, runners, payouts = features.load(improve.TEST_END, improve.LOAD_START)
-    raw = pd.read_parquet(DATA_DIR / "runners.parquet", columns=["race_id", "horse_id", "odds"])
-    scratches = raw[raw["odds"].isna()].merge(races[["race_id", "date"]], on="race_id")
-    extra = build(races, runners, payouts, load_laps(races["race_id"].tolist()), scratches)
-    keys = pd.read_parquet(DATA_DIR / "improve2_features.parquet", columns=["race_id", "horse_no", "early_pos"])
-    out = keys.merge(extra, on=["race_id", "horse_no"], how="left", validate="1:1", indicator=True)
-    assert (out.pop("_merge") == "both").all(), "未使用の情報が付かない行がある"
-    out["today_front_fit"] = out["today_front"] * (out.pop("early_pos") - 0.5)
-    values = out.columns.drop(["race_id", "horse_no"])
-    out[values] = out[values].astype("float32")
-    out.to_parquet(CACHE, index=False)
-    print("保存", out.shape, "最後の開催", out["race_id"].max())
-    print(out[values].describe().T[["count", "mean", "std", "min", "max"]].round(3).to_string())
-
-
-if __name__ == "__main__":
-    main()

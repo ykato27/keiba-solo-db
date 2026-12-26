@@ -5,7 +5,8 @@ import pandas as pd
 import pytest
 import yaml
 
-from keiba import backtest, combos, features, model
+from experiments import backtest
+from keiba import combos, features, model
 
 
 def synthetic(market_noise: float, seed: int = 0, days: int = 230):

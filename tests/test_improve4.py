@@ -1,6 +1,6 @@
 """当日の更新が要る予想を選ぶのは、手間に見合う差があるときだけにする。"""
 
-from keiba.improve4 import choose
+from experiments.improve4 import choose
 
 
 def test_差が誤差の範囲なら_前日に予想できる方を選ぶ():

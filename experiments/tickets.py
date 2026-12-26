@@ -13,7 +13,8 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from keiba import backtest, combos, confirm, features
+from experiments import backtest, confirm
+from keiba import combos, features
 
 KINDS = ["win", "place", "wide", "quinella", "trio"]
 LIMIT = {"win": 2, "place": 2, "wide": 3, "quinella": 3, "trio": 5}

@@ -6,7 +6,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from keiba import combos, tickets
+from experiments import tickets
+from keiba import combos
 
 
 def world(edge: float, races=900, seed=0):

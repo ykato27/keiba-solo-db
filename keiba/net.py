@@ -1,20 +1,15 @@
-"""改良の3回目・ニューラルネット。市場確率を出発点に、レース内のずれだけを学ぶ。
+"""市場確率を出発点に、レース内のずれだけを学ぶニューラルネット。学習はColab、予想は手元で動かす。"""
 
-学習をやめる時点は、判定する四半期の直前2四半期で決める。判定する四半期の結果は一切使わない。
-"""
 import copy
-import sys
-import time
 
 import numpy as np
 import torch
 from torch import nn
 
-from keiba import confirm, features, model
-from trees3 import load
+from keiba import model
 
-D = "cuda"
-SEEDS, EPOCHS, BATCH, PATIENCE = [1, 2, 3, 4, 5], 40, 256, 6
+D = "cuda" if torch.cuda.is_available() else "cpu"
+EPOCHS, BATCH, PATIENCE = 40, 256, 6
 MAX = 18
 
 
@@ -62,12 +57,22 @@ def pack(X, offset, finish, ids):
     return [torch.as_tensor(a, device=D) for a in (x, off, mask, won)], (race, slot), torch.as_tensor(won.sum(1) == 1, device=D)
 
 
-def scale(X, past):
-    """学習期間だけで平均と幅を求める。欠けた値は0にし、欠けた印を列に足す。"""
-    mean, std = np.nanmean(X[past], 0), np.nanstd(X[past], 0) + 1e-6
-    missing = np.isnan(X)
-    flag = missing[:, missing[past].mean(0) > 0.01].astype(np.float32)
-    return np.concatenate([np.nan_to_num(np.clip((X - mean) / std, -5, 5)), flag], 1).astype(np.float32)
+def scaler(X):
+    """学習期間だけで求めた平均と幅、欠けが1%を超える列。"""
+    return np.nanmean(X, 0), np.nanstd(X, 0) + 1e-6, np.isnan(X).mean(0) > 0.01
+
+
+def apply_scale(X, mean, std, flags):
+    """欠けた値は0にし、欠けた印を列に足す。"""
+    return np.concatenate([np.nan_to_num(np.clip((X - mean) / std, -5, 5)), np.isnan(X)[:, flags].astype(np.float32)], 1).astype(np.float32)
+
+
+def chance(net, data, race, slot):
+    """馬ごとの勝つ確率。"""
+    with torch.no_grad():
+        x, off, mask, _ = data
+        p = torch.softmax((net(x, mask) + off).masked_fill(mask == 0, -1e9), 1).cpu().numpy()
+    return p[race, slot]
 
 
 def nll(net, data, index):
@@ -103,35 +108,16 @@ def train(kind, data, fit_index, stop_index, seed):
     return net.eval()
 
 
-def main(only=None):
-    out = features.DATA_DIR / "nets3"
-    out.mkdir(exist_ok=True)
-    _, X, _, base = load()
-    q_, fin, ids, lm = (base[c].to_numpy() for c in ("quarter", "finish_pos", "race_id", "log_market"))
-    quarters = sorted(set(q_))
-    for q in [x for x in quarters if x >= "2024Q2" and (only is None or x == only)]:
-        if (out / f"{q}.parquet").exists():
-            continue
-        b, use, now, res = confirm.market_power(base, q_ < q), (q_ >= "2018Q1") & (q_ <= q), q_ == q, {}
-        stop = quarters[quarters.index(q) - 2]
-        data, (race, slot), one = pack(scale(X, (q_ >= "2018Q1") & (q_ < q))[use], b * lm[use], fin[use].astype(float), ids[use])
-        when = q_[use][np.unique(race, return_index=True)[1]]
-        fit_index, stop_index = (torch.nonzero(torch.as_tensor(w, device=D) & one).squeeze(1) for w in (when < stop, (when >= stop) & (when < q)))
-        target = np.flatnonzero(when == q)
-        inside = np.isin(race, target)
-        for kind in NETS:
-            total = 0
-            for seed in SEEDS:
-                net = train(kind, data, fit_index, stop_index, seed)
-                with torch.no_grad():
-                    x, off, mask, _ = (a[torch.as_tensor(target, device=D)] for a in data)
-                    p = torch.softmax((net(x, mask) + off).masked_fill(mask == 0, -1e9), 1).cpu().numpy()
-                total = total + p / len(SEEDS)
-            res[f"net_{kind}"] = total[race[inside] - target[0], slot[inside]]
-            print(time.strftime("%H:%M:%S"), q, kind, flush=True)
-        base.loc[now, ["race_id", "horse_no"]].assign(**res).to_parquet(out / f"{q}.parquet")
-    print("終了", flush=True)
-
-
-if __name__ == "__main__":
-    main(*sys.argv[1:])
+def predict(folder, spec: dict, X, offset, ids) -> list[np.ndarray]:
+    """保存した重みで、種類ごとに、種の平均の確率を返す。"""
+    scale, weights = np.load(folder / "scale.npz"), torch.load(folder / "nets.pt", weights_only=True)
+    data, (race, slot), _ = pack(apply_scale(X, scale["mean"], scale["std"], scale["flags"]), offset, np.zeros(len(ids)), ids)
+    out = []
+    for kind in spec["kinds"]:
+        total = 0
+        for seed in spec["seeds"]:
+            m = NETS[kind](data[0].shape[-1]).to(D)
+            m.load_state_dict(weights[f"{kind}_{seed}"])
+            total = total + chance(m.eval(), data, race, slot) / len(spec["seeds"])
+        out.append(total.astype(float))
+    return out

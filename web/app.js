@@ -209,19 +209,19 @@ function result(x) { const { r, tickets } = x; if (r.video) return ""; const bac
 
 function raceView(x, view) {
   const { r, day, hs, b } = x, tab = view?.startsWith("h") ? "card" : view || "auto";
-  const head = `<a class="back" href="${r.video ? "#classic" : `#race-${day.date}`}">${icon("M15 5l-7 7 7 7")}${r.video ? "名レース一覧" : "レース一覧"}</a><h1>${r.video ? `${n(r.date.slice(0, 4))} ${esc(r.name)}` : `${esc(r.course)}${n(r.no)}R`}</h1><p class="sub">${r.video ? `${+r.date.slice(5, 7)}月${+r.date.slice(8)}日 ${esc(r.course)}　` : ""}${esc(r.time)}発走　${r.surface}${r.distance}m　${esc(r.going)}　${hs.length}頭</p>`;
+  const head = `<a class="back" href="${r.video ? "#classic" : `#race-${day.date}`}">${icon("M15 5l-7 7 7 7")}${r.video ? "名レース一覧" : "レース一覧"}</a><h1>${r.video ? `${n(r.date.slice(0, 4))} ${esc(r.name)}` : `${esc(r.course)}${n(r.no)}R`}</h1><p class="sub">${r.video ? `${+r.date.slice(5, 7)}月${+r.date.slice(8)}日 ${esc(r.course)}　` : ""}${esc(r.time)}発走　${r.surface}${r.distance}m　${r.asOf ? `${esc(r.going)}（見込み）` : esc(r.going)}　${hs.length}頭</p>`;
   if (!b) return `${head}<p class="empty">出走馬が5頭より少ないため、買い目を計算できません。</p>${oddsForm(x)}`;
   const mine = Object.keys(x.m.mine).length;
   const body = view === "build" ? buildView(x) : view === "card" ? cardView(x) : view ? horseView(x, +view.slice(1)) : `<div class="cols"><div>${autoView(x)}</div><div>${sideHorses(x)}</div></div>`;
   const scene = r.video && (!view || view === "build") ? `<div id="real">${duel(x)}</div>` : "";
   return `${head}<nav class="views" aria-label="レースの表示">${[["auto", "おすすめ", ""], ["build", "自分で組む", "-build"], ["card", "出馬表", "-card"]].map(([k, name, h]) => `<a href="${x.base}${h}" ${k === tab ? 'aria-current="page"' : ""}>${name}</a>`).join("")}</nav>
-  ${r.video ? "" : `<p class="sub ended">終わったレースです。予想には、前日までの成績と確定オッズだけを使い、結果は使っていません。</p>`}<p class="sub" role="status">${message}</p>${x.over ? `<p class="bad" style="margin-bottom:12px">自分の勝率の合計が100%以上になっているため、入れた勝率を使わずに計算しています。</p>` : mine ? `<p class="sub mineon">自分の勝率を${mine}頭に入れて計算しています。<button class="btn line small" data-unmine>入れた勝率を消す</button></p>` : ""}${scene}${body}`;
+  ${r.video ? "" : `<p class="sub ended">${r.asOf ? `これから走るレースです。オッズは${day2(r.asOfDay)} ${esc(r.asOf)}の時点の値で、発走までに変わります。買う前に、下の「単勝オッズを直す」で最新の値に直してください。馬場は${r.goingFrom ? `${day2(r.goingFrom)}と同じ${esc(r.going)}` : "良"}、天気は晴れとして予想しました。` : day.date > "2026" ? "終わったレースです。予想は発走前に出したもので、結果は使っていません。" : "終わったレースです。予想には、前日までの成績と確定オッズだけを使い、結果は使っていません。"}</p>`}<p class="sub" role="status">${message}</p>${x.over ? `<p class="bad" style="margin-bottom:12px">自分の勝率の合計が100%以上になっているため、入れた勝率を使わずに計算しています。</p>` : mine ? `<p class="sub mineon">自分の勝率を${mine}頭に入れて計算しています。<button class="btn line small" data-unmine>入れた勝率を消す</button></p>` : ""}${scene}${body}`;
 }
 
 // ---- 切り替えと操作 -------------------------------------------------------------
 let X = null;
 async function render(top) {
-  const hash = location.hash.slice(1) || (inside ? "classic" : "race"), tab = hash.split("-")[0], [, date, id, view] = hash.match(/^race(?:-(\d{4}-\d\d-\d\d)(?:-(\d+)(?:-(build|card|h\d+))?)?)?$/) || [];
+  const next = location.hash.length > 1 ? null : (await load("index").catch(() => null))?.days[0], hash = location.hash.slice(1) || (inside && !(next?.ahead && next.date >= today()) ? "classic" : "race"), tab = hash.split("-")[0], [, date, id, view] = hash.match(/^race(?:-(\d{4}-\d\d-\d\d)(?:-(\d+)(?:-(build|card|h\d+))?)?)?$/) || [];
   document.querySelectorAll("[data-tab]").forEach((a) => (a.dataset.tab === tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   try {
     if (tab === "record") { const R = await load("record"); main.innerHTML = recordView(R);

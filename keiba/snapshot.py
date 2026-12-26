@@ -38,6 +38,8 @@ def parse_card(page: str, ymd: str, jo: str, race_no: int) -> dict:
     if not header or not shown or "PAY-OFF" in body:
         raise ValueError("発走前のページではない")
     purse = re.search(r"Value of race:\s*([\d,]+)", body)
+    title = body[: header.start()].rsplit(f" {race_no}R ", 1)[-1].strip()
+    condition = body[header.end(): header.end() + 260].split("1st 2nd 3rd")[0].strip().split(", Value of race")[0]
     runners = []
     for link in doc.xpath("//a[@horseno]"):
         cells = [[re.sub(r"\s+", " ", t).strip() for t in c.itertext() if t.strip()] for c in next(link.iterancestors("tr")).xpath("./td|./th")]
@@ -51,12 +53,12 @@ def parse_card(page: str, ymd: str, jo: str, race_no: int) -> dict:
             "horse_name": re.sub(r"\([A-Z]{2,3}\)$", "", link.get("bamei") or one[2]).strip(),
             "sex": sex_age.group(1) if sex_age else None, "age": int(sex_age.group(2)) if sex_age else None,
             "carried": number(one[4]), "sire": pair(5)[0], "dam": pair(5)[1], "damsire": pair(6)[0], "damdam": pair(6)[1],
-            "jockey": pair(7)[0], "trainer": pair(7)[1], "popularity": number(one[9], int), "odds": number(one[10]),
+            "jockey": pair(7)[0], "trainer": pair(7)[1], "owner": pair(8)[0], "breeder": pair(8)[1], "popularity": number(one[9], int), "odds": number(one[10]),
         })
     if not runners:
         raise ValueError("出走馬を読めない")
     return {
-        "race": {"race_id": f"{ymd}{jo}{race_no:02d}", "date": f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:]}", "course": COURSES[jo], "race_no": race_no,
+        "race": {"race_id": f"{ymd}{jo}{race_no:02d}", "date": f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:]}", "course": COURSES[jo], "race_no": race_no, "title": title[-80:], "condition": condition, "jump": header.group(3) == "Jump",
                  "distance": int(header.group(2)), "surface": header.group(3).lower(), "going": header.group(4).strip(" ,"),
                  "post_time": header.group(5), "purse": number(purse.group(1), int) if purse else None, "as_of": shown.group(1)},
         "runners": runners,

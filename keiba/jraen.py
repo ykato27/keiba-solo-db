@@ -17,13 +17,18 @@
   タイムアウト等は呼び出し側で最大1回だけ再試行する。
 """
 
+import fcntl
 import logging
 import re
 import time
+from contextlib import contextmanager
+from pathlib import Path
 from typing import Dict, List, Optional
 
 import requests
 from bs4 import BeautifulSoup
+
+from keiba.paths import DATA_DIR
 
 logger = logging.getLogger(__name__)
 
@@ -68,8 +73,25 @@ class FetchError(Exception):
     """一時的な取得失敗"""
 
 
+@contextmanager
+def turn(interval: float, path: Path):
+    """取得の順番を待つ。別々に動く処理（記録と更新など）を合わせても、1件ずつ、間隔を空けて取るため。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a+") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        f.seek(0)
+        last = float(f.read() or 0)
+        time.sleep(min(max(0.0, last + interval - time.time()), interval))
+        try:
+            yield
+        finally:
+            f.seek(0)
+            f.truncate()
+            f.write(str(time.time()))
+
+
 class JraenClient:
-    def __init__(self, min_interval: float = 6.0, timeout=(10, 45)):
+    def __init__(self, min_interval: float = 6.0, timeout=(10, 45), lock: Path = DATA_DIR / "fetch.lock"):
         # timeout は (接続, 読み取り) のタプル。読み取りは「無通信の間隔」
         # に対する制限で、低速なサーバーでも無期限に固まらないようにする。
         self.min_interval = min_interval
@@ -78,21 +100,17 @@ class JraenClient:
         self.session.headers.update(
             {"User-Agent": USER_AGENT, "Accept-Language": "en-US,en;q=0.9"}
         )
-        self._last_request_at = 0.0
+        self.lock = lock
 
     def _request(self, method: str, path: str, data: Optional[dict] = None) -> str:
-        wait = self.min_interval - (time.time() - self._last_request_at)
-        if wait > 0:
-            time.sleep(wait)
         url = f"{BASE_URL}{path}"
-        try:
-            response = self.session.request(
-                method, url, data=data, timeout=self.timeout
-            )
-        except requests.RequestException as e:
-            raise FetchError(f"リクエスト失敗: {url}: {e}") from e
-        finally:
-            self._last_request_at = time.time()
+        with turn(self.min_interval, self.lock):
+            try:
+                response = self.session.request(
+                    method, url, data=data, timeout=self.timeout
+                )
+            except requests.RequestException as e:
+                raise FetchError(f"リクエスト失敗: {url}: {e}") from e
         if response.status_code in (403, 429):
             raise FetchBlocked(
                 f"取得元に拒否されました (HTTP {response.status_code}): {url}"

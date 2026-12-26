@@ -51,14 +51,14 @@ Python は [uv](https://docs.astral.sh/uv/)、画面は Node.js 24 を使いま�
 uv sync && npm install
 uv run python -m keiba.download             # 結果の取得。間隔を空けて1件ずつ取るので、1日以上かかる
 uv run python -m keiba.parse                # 表に変換する
-uv run python -m keiba.improve2 features    # 特徴量を作る
+uv run python -m experiments.improve2 features    # 特徴量を作る
 uv run python -m keiba.extra
 ```
 
 学習はメモリを多く使うため、Google Colab で行います。手順は [`colab/README.md`](colab/README.md) にあります。
 
 ```bash
-uv run python -m keiba.improve4             # 予想を採点する
+uv run python -m experiments.improve4             # 予想を採点する
 uv run python -m keiba.export && node scripts/record.mjs   # 画面用のデータを作る
 npm run dev                                 # http://127.0.0.1:8788
 ```

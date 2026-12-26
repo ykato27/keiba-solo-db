@@ -1,8 +1,8 @@
 """四半期ごとの前進検証（ウォークフォワード）と、買い方の比較。
 
 使い方:
-    uv run python -m keiba.backtest dev      # 開発期間だけを読む
-    uv run python -m keiba.backtest sealed   # 封印期間を1回だけ開く（plan.yaml に primary が必要）
+    uv run python -m experiments.backtest dev      # 開発期間だけを読む
+    uv run python -m experiments.backtest sealed   # 封印期間を1回だけ開く（plan.yaml に primary が必要）
 """
 
 import argparse
@@ -260,7 +260,7 @@ def report(pred: pd.DataFrame, payouts: pd.DataFrame, plan: dict, only: dict | N
 
 
 def committed(path: Path) -> bool:
-    status = subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain", "keiba"], capture_output=True, text=True)
+    status = subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain", "experiments", "keiba"], capture_output=True, text=True)
     return path.exists() and status.returncode == 0 and not status.stdout.strip()
 
 
@@ -278,7 +278,7 @@ def main() -> int:
         if target.exists():
             sys.exit(f"封印期間は開封済みです: {target}")
         if not committed(PLAN_PATH):
-            sys.exit("keiba/ に未コミットの変更があります。条件を固めてコミットしてから開いてください。")
+            sys.exit("experiments/ か keiba/ に未コミットの変更があります。条件を固めてコミットしてから開いてください。")
     races, runners, payouts = features.load(
         plan["development_end"] if args.phase == "dev" else plan["sealed_end"], plan["development_start"])
     frame, _ = features.build(races, runners)

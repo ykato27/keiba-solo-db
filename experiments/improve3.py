@@ -1,6 +1,6 @@
 """改良の3回目の比較。候補と選び方は plan.yaml に、結果を見る前に固定してある。学習は colab/ で行う。
 
-使い方: uv run python -m keiba.improve3
+使い方: uv run python -m experiments.improve3
 """
 
 import json
@@ -10,8 +10,9 @@ import pandas as pd
 import yaml
 from scipy.optimize import minimize
 
-from keiba import backtest, features, improve, model
-from keiba.improve2 import PRED as ROUND2
+from experiments import backtest, improve
+from keiba import features, model
+from experiments.improve2 import PRED as ROUND2
 
 PRED = features.DATA_DIR / "improve3_dev.parquet"
 TREES = [f"tree{leaves}_{n}" for leaves in (8, 16) for n in (400, 800, 1600)]

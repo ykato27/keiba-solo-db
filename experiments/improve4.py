@@ -1,6 +1,6 @@
 """改良の4回目の比較。条件は extra.yaml に、結果を見る前に固定してある。学習は colab/round4.py で行う。
 
-使い方: uv run python -m keiba.improve4
+使い方: uv run python -m experiments.improve4
 """
 
 import json
@@ -8,9 +8,10 @@ import json
 import pandas as pd
 import yaml
 
-from keiba import backtest, features, improve
-from keiba.improve3 import PRED as ROUND3
-from keiba.improve3 import blend
+from experiments import backtest, improve
+from keiba import features
+from experiments.improve3 import PRED as ROUND3
+from experiments.improve3 import blend
 
 PRED = features.DATA_DIR / "improve4_dev.parquet"
 

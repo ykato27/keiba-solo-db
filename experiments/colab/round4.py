@@ -12,8 +12,9 @@ import torch
 
 import gpu
 import nets3
-from keiba import confirm, features, model
-from keiba import improve2 as I
+from experiments import confirm
+from keiba import features, model
+from experiments import improve2 as I
 from trees3 import load
 
 LEAVES, ROUNDS = 8, 800  # 3回目で選んだ木

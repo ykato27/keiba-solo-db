@@ -1,0 +1,12 @@
+# いま使っている予想の設定（4回目の改良で選んだもの。経緯は experiments/plan.yaml と extra.yaml）
+# 単勝オッズの評価を出発点に、そこからのずれだけを、木とニューラルネットで学ぶ。
+learn_from: 2018Q1          # 2017年は成績の蓄積だけに使う
+tree:
+  rounds: 800
+  seeds: [1, 2]
+  params: {learning_rate: 0.02, num_leaves: 8, min_data_in_leaf: 400, lambda_l2: 50.0,
+           feature_fraction: 0.5, bagging_fraction: 0.8, bagging_freq: 1}
+net:
+  kinds: [mean, attention]
+  seeds: [1, 2, 3, 4, 5]
+  stop_quarters: 2          # 学習をやめる時点を決めるのに使う、直前の四半期の数

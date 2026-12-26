@@ -1,7 +1,8 @@
 
 """improve2.run_fit と同じ条件の学習を、ColabのGPUで1四半期ずつ行う。途中から再開できる。"""
 import time, numpy as np, pandas as pd, yaml, lightgbm as lgb, gpu
-from keiba import improve2 as I, confirm, model, features
+from experiments import improve2 as I, confirm
+from keiba import model, features
 spec=yaml.safe_load(confirm.SPEC_PATH.read_text())["residual"]; OUT=features.DATA_DIR/"parts"; OUT.mkdir(exist_ok=True)
 f=pd.read_parquet(I.CACHE); sets=I.feature_sets(f,spec["market_columns"]); cols=sets["ridge"]
 X=f[cols].astype(np.float32).to_numpy(); q_=f["quarter"].to_numpy(); fin=f["finish_pos"].to_numpy(float); ids=f["race_id"].to_numpy(); lm=f["log_market"].to_numpy()

@@ -44,8 +44,8 @@ def fetch_day(client: JraenClient, ymd: str) -> tuple[int, int]:
         refs = json.loads(index.read_text())
     else:
         refs = retry(client.fetch_race_refs, ymd)
-        if not refs:
-            return 0, 1
+        if not refs and not (refs == [] and retry(client.all_cancelled, ymd)):
+            return 0, 1  # 全レースが中止の日は、空の一覧を残して次から取りに行かない
         folder.mkdir(parents=True, exist_ok=True)
         index.write_text(json.dumps(refs))
     saved = failed = 0

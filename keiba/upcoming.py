@@ -43,7 +43,8 @@ def latest_cards(ymd: str, until: str | None = None) -> list[dict]:
 
 def missing_days(last_result: str, day: str) -> list[str]:
     """最後に結果がある日と予想する日の間に、開催があったのに結果がない日。"""
-    known = {p.name for folder in (RAW_DIR, ODDS_DIR) for p in folder.glob("2*")}
+    cancelled = {p.parent.name for p in RAW_DIR.glob("2*/index.json") if p.read_text() == "[]"}  # 全レース中止の日
+    known = {p.name for folder in (RAW_DIR, ODDS_DIR) for p in folder.glob("2*")} - cancelled
     return sorted(d for d in map(dashed, known) if last_result < d < day)
 
 

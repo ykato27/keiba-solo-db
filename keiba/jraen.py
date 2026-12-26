@@ -131,6 +131,13 @@ class JraenClient:
         )
         return sorted(set(re.findall(r"displayRace\('SelectRace', '(\d{8})'\)", html)))
 
+    def all_cancelled(self, race_ymd: str) -> bool:
+        """日程には載っているが、全レースが中止・延期になった日か（一覧が空のときに確かめる）"""
+        html = self._request("POST", "/AP/kaisai/raceSelect", data={"raceYmd": race_ymd})
+        page = re.sub(r"\s+", " ", re.sub(r"(?s)<script.*?</script>|<[^>]+>", " ", html))
+        marks = re.findall(r"\b\d{1,2}R [^*]*?\b[A-Z]\d{3,4}(\*?)", page)  # 中止・延期のレースは距離の後ろに * が付く
+        return bool(marks) and all(marks)
+
     def fetch_race_refs(self, race_ymd: str) -> List[Dict[str, str]]:
         """開催日のレース一覧（displayRunning の引数）を返す"""
         html = self._request(

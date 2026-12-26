@@ -6,7 +6,8 @@ from datetime import datetime, timedelta
 import pandas as pd
 import pytest
 
-from keiba import export, snapshot, update
+from keiba import download, export, snapshot, upcoming, update
+from keiba.jraen import JraenClient
 
 
 def test_当日の結果は_払戻が出そろうまで取らない():
@@ -76,3 +77,23 @@ def test_明日が開催日でなくても_今日の結果は取る(monkeypatch)
     monkeypatch.setattr(update, "results", lambda *a: done.append(1))
     update.auto(False)
     assert done == [1]
+
+
+@pytest.mark.parametrize("page, cancelled", [
+    ("2/9 KYOTO <a>1R</a> MDN D1200* <a>11R</a> OPN (G3) T1800* *cancelled/postponed race(s)", True),
+    ("2/9 KYOTO <a>1R</a> MDN D1200* <a>11R</a> OPN (G3) T1800 *cancelled/postponed race(s)", False),
+    ("", False),
+])
+def test_全レースが中止の日だけ_失敗と数えずに次から飛ばす(tmp_path, monkeypatch, page, cancelled):
+    """2026-02-09は全レースが延期。失敗と数えると、毎晩の更新がこの日で止まり、予想も画面の公開も行われない。
+
+    一覧を読めなかっただけの日まで中止とみなすと、結果が欠けたまま気付けない。
+    """
+    for module in (download, upcoming, update):
+        monkeypatch.setattr(module, "RAW_DIR", tmp_path)
+    monkeypatch.setattr(upcoming, "ODDS_DIR", tmp_path / "odds")
+    client = JraenClient(min_interval=0, lock=tmp_path / "lock")
+    monkeypatch.setattr(client, "_request", lambda *a, **k: page)
+    assert download.fetch_day(client, "20260209") == (0, 0 if cancelled else 1)
+    assert update.incomplete("20260209") is not cancelled
+    assert upcoming.missing_days("2026-02-08", "2026-02-10") == []

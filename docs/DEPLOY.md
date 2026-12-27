@@ -6,7 +6,7 @@
 
 公開先は https://kaidoki-keiba.pages.dev です。`server/entry/`（Cloudflare Pages）が通信を受け、合言葉の確認と配信は本体の Worker（`server/worker.js`）が行います。
 
-- 前のURL（`workers.dev`）を開くと、新しいURLへ転送されます。収支・印・着せ替えの記録は端末に残っているので、`web/move.js` が転送のときに引き継ぎます。新しいURLにすでにある記録は上書きしません。
+- 前のURL（`workers.dev`）を開くと、新しいURLへ転送されます。収支・印・着せ替えの記録は端末に残っているので、`web/move.js` が転送のときに引き継ぎます。新しいURLにすでにある記録は上書きしません。細工したリンクから偽の記録を入れられないように、受け取るのは `web/move.js` の `OLD` から来たときだけです。
 - 前のURLを使っている人がいる間は、`workers.dev` を止めないでください。止めると、転送も引き継ぎもできなくなります。
 - 画面やデータを更新するときは、本体だけを載せます。入口を変えたときだけ `npm run deploy:url` を使います。
 - URLを変えるときは、`web/move.js` の `HOME` も直します。`HOME` と違うURLに届いた通信は、すべて `HOME` へ転送されます。

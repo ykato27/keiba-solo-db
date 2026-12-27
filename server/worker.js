@@ -37,7 +37,7 @@ const page = (note = "") => `<!doctype html><html lang="ja"><meta charset="utf-8
 <form method="post" action="/login"><h1>合言葉を入れてください</h1><label>合言葉<input name="word" type="password" autocomplete="current-password" required autofocus></label>${note ? `<p role="alert">${note}</p>` : ""}<button>入る</button></form></html>`;
 
 // 前のURLから移る途中の画面。端末の記録を move.js が引き継ぐ
-const moving = () => reply(200, `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>買いどき競馬</title><noscript><meta http-equiv="refresh" content="0;url=${HOME}/"></noscript><p>新しいURLへ移動しています。</p><p><a href="${HOME}/">${HOME}/</a></p><script type="module" src="/move.js"></script></html>`, "text/html");
+const moving = (old) => reply(200, `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>買いどき競馬</title><noscript><meta http-equiv="refresh" content="0;url=${HOME}/"></noscript><p>新しいURLへ移動しています。</p><p><a href="${HOME}/">${HOME}/</a></p><script type="module" src="/move.js"></script></html>`, "text/html", old ? { "Referrer-Policy": "origin" } : {}); // 新しいURLが、前のURLから来たことを確かめられるようにする
 async function asset(request, env, cache) {
   const response = await env.ASSETS.fetch(request), headers = new Headers(response.headers);
   for (const [k, v] of Object.entries(HEADERS)) headers.set(k, v);
@@ -61,7 +61,7 @@ export default {
     if (!words) return reply(503, "合言葉が未設定のため、表示を止めています。");
     const read = request.method === "GET" || request.method === "HEAD", old = url.origin !== HOME;
     if (read && url.pathname === "/move.js") return asset(request, env, "no-store"); // 記録を移すだけの部品なので、合言葉の前でも配る
-    if (read && url.pathname === (old ? "/" : "/move")) return moving();
+    if (read && url.pathname === (old ? "/" : "/move")) return moving(old);
     if (old) return reply(read ? 301 : 303, "", "text/plain", { Location: read ? HOME + url.pathname + url.search : `${HOME}/` });
     if (url.pathname === "/login" && request.method === "POST") {
       const who = request.headers.get("CF-Connecting-IP") || "unknown";

@@ -46,7 +46,7 @@ test("前のURLは、合言葉があっても中身を返さず、同じ場所�
   const env = await make(), [, c] = await enter(env);
   for (const host of [OLD, "https://1a2b3c4d.kaidoki-keiba.pages.dev", "http://kaidoki-keiba.pages.dev"]) {
     for (const p of ["/app.js", "/data/classic.json?v=1", "/login", "/move", "//data/classic.json"]) { const r = await worker.fetch(new Request(host + p, { headers: { Cookie: c } }), env); assert.equal(r.status, 301); assert.equal(r.headers.get("Location"), NEW + p); assert.equal(await r.text(), ""); }
-    const top = await worker.fetch(new Request(`${host}/`, { headers: { Cookie: c } }), env); assert.equal(top.status, 200); assert.match(await top.text(), /src="\/move\.js"/);
+    const top = await worker.fetch(new Request(`${host}/`, { headers: { Cookie: c } }), env); assert.equal(top.status, 200); assert.match(await top.text(), /src="\/move\.js"/); assert.equal(top.headers.get("Referrer-Policy"), "origin");
     const post = await worker.fetch(new Request(`${host}/login`, { method: "POST", body: new URLSearchParams({ word }) }), env); assert.equal(post.status, 303); assert.equal(post.headers.get("Location"), `${NEW}/`); assert.equal(post.headers.get("Set-Cookie"), null);
   }
 });

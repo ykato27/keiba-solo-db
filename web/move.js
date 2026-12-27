@@ -27,6 +27,7 @@ export function next(place, storage, from = "") { // 次に開くURL。記録を
 }
 
 if (typeof document !== "undefined") {
-  let to; try { to = next(location, localStorage, document.referrer); } catch { to = `${HOME}/`; }
+  // 開いた側のサイトから操作できる状態では、途中で中身を差し替えられるので、記録を受け取らない
+  let to; try { to = next(location, localStorage, window.opener ? "" : document.referrer); } catch { to = `${HOME}/`; }
   if (to) location.replace(to); else document.querySelector("p").textContent = "この端末の記録を引き継げませんでした。記録は前のURLに残っています。";
 }

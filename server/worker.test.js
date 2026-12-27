@@ -54,3 +54,6 @@ test("合言葉の前に配るのは、記録を移す部品だけ", async () =>
   const env = await make(); assert.equal((await worker.fetch(get("/move.js"), env)).status, 200); assert.equal((await worker.fetch(get("/move"), env)).status, 200);
   for (const p of ["/move.js/", "/MOVE.js", "/move.js%2f..%2fdata/index.json", "/x/move.js", "/move/data"]) assert.equal((await worker.fetch(get(p), env)).status, 401);
 });
+test("どの画面も、開いた側のサイトから操作できないようにする", async () => {
+  const env = await make(), [, c] = await enter(env); for (const [u, k] of [[`${OLD}/`, ""], [`${OLD}/app.js`, ""], [`${NEW}/`, ""], [`${NEW}/move`, ""], [`${NEW}/`, c]]) assert.equal((await worker.fetch(new Request(u, { headers: k ? { Cookie: k } : {} }), env)).headers.get("Cross-Origin-Opener-Policy"), "same-origin");
+});

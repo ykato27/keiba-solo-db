@@ -3,8 +3,8 @@ import { test } from "node:test";
 import worker, { origin, sign } from "./worker.js";
 const SECRET = "s".repeat(64), word = "はるのうまはよくはしる", hash = (w) => sign(SECRET, `word:${w}`);
 const make = async (over = {}) => { let n = 0; return { SECRET, WORDS: JSON.stringify({ me: await hash(word), friend: await hash("another-long-word") }), LOGIN_LIMIT: { limit: async () => ({ success: ++n <= 16 }) }, ASSETS: { fetch: async () => new Response("中身") }, ...over }; };
-const get = (path, cookie) => new Request(`https://x.example${path}`, { headers: cookie ? { Cookie: cookie } : {} });
-const login = (w) => new Request("https://x.example/login", { method: "POST", body: new URLSearchParams({ word: w }) });
+const get = (path, cookie) => new Request(`https://kaidoki-keiba.pages.dev${path}`, { headers: cookie ? { Cookie: cookie } : {} });
+const login = (w) => new Request("https://kaidoki-keiba.pages.dev/login", { method: "POST", body: new URLSearchParams({ word: w }) });
 const enter = async (env, w = word) => { const r = await worker.fetch(login(w), env); return [r, (r.headers.get("Set-Cookie") || "").split(";")[0]]; };
 const PATHS = ["/", "/index.html", "/app.js", "/data/classic.json", "/data/classic-horses.json", "/fonts/head-700.woff2", "/login", "//data/classic.json"];
 
@@ -39,4 +39,18 @@ test("誰かが間違え続けても、別の接続元の人は入れる", async
 test("IPv6の番号を変えても、同じ回線として数える", () => {
   assert.equal(origin("2001:db8:1:2::1"), origin("2001:0db8:0001:0002:ffff:1:2:3")); assert.notEqual(origin("2001:db8:1:2::1"), origin("2001:db8:1:3::1"));
   assert.equal(origin("2001:db8::1"), "2001:db8:0:0"); assert.equal(origin("192.0.2.1"), "192.0.2.1");
+});
+
+const OLD = "https://kaidoki-keiba.old.workers.dev", NEW = "https://kaidoki-keiba.pages.dev";
+test("前のURLは、合言葉があっても中身を返さず、同じ場所へ転送する", async () => {
+  const env = await make(), [, c] = await enter(env);
+  for (const host of [OLD, "https://1a2b3c4d.kaidoki-keiba.pages.dev", "http://kaidoki-keiba.pages.dev"]) {
+    for (const p of ["/app.js", "/data/classic.json?v=1", "/login", "/move", "//data/classic.json"]) { const r = await worker.fetch(new Request(host + p, { headers: { Cookie: c } }), env); assert.equal(r.status, 301); assert.equal(r.headers.get("Location"), NEW + p); assert.equal(await r.text(), ""); }
+    const top = await worker.fetch(new Request(`${host}/`, { headers: { Cookie: c } }), env); assert.equal(top.status, 200); assert.match(await top.text(), /src="\/move\.js"/);
+    const post = await worker.fetch(new Request(`${host}/login`, { method: "POST", body: new URLSearchParams({ word }) }), env); assert.equal(post.status, 303); assert.equal(post.headers.get("Location"), `${NEW}/`); assert.equal(post.headers.get("Set-Cookie"), null);
+  }
+});
+test("合言葉の前に配るのは、記録を移す部品だけ", async () => {
+  const env = await make(); assert.equal((await worker.fetch(get("/move.js"), env)).status, 200); assert.equal((await worker.fetch(get("/move"), env)).status, 200);
+  for (const p of ["/move.js/", "/MOVE.js", "/move.js%2f..%2fdata/index.json", "/x/move.js", "/move/data"]) assert.equal((await worker.fetch(get(p), env)).status, 401);
 });

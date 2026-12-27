@@ -1,5 +1,7 @@
 // 競馬アプリの見本を、合言葉を知っている人にだけ配る。
 // 設定が1つでも抜けていれば、何も見せずに 503 を返す。
+import { HOME } from "../web/move.js";
+
 const HEADERS = {
   "Content-Security-Policy":
     "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://i.ytimg.com; frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
@@ -34,6 +36,15 @@ const page = (note = "") => `<!doctype html><html lang="ja"><meta charset="utf-8
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:linear-gradient(#5fb4e8,#d8f0f7 55%,#419750 55.2%);font:16px/1.6 "Hiragino Sans","Noto Sans JP",sans-serif;color:#15201a}form{width:min(340px,calc(100vw - 32px));background:#fff;border-radius:12px;padding:28px 24px;display:grid;gap:14px;box-shadow:0 10px 30px #0003}h1{font-size:1.375rem;line-height:1.4;margin:0}label{font-size:.875rem;display:grid;gap:6px}input{font:inherit;min-height:48px;padding:8px 12px;border:1px solid #b9c4bd;border-radius:8px}button{font:inherit;font-weight:700;min-height:50px;border:0;border-radius:8px;background:#d8292f;color:#fff}p{margin:0;color:#b3261e;font-size:.9375rem}:focus-visible{outline:3px solid #0f6b3e;outline-offset:2px}</style>
 <form method="post" action="/login"><h1>合言葉を入れてください</h1><label>合言葉<input name="word" type="password" autocomplete="current-password" required autofocus></label>${note ? `<p role="alert">${note}</p>` : ""}<button>入る</button></form></html>`;
 
+// 前のURLから移る途中の画面。端末の記録を move.js が引き継ぐ
+const moving = () => reply(200, `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>買いどき競馬</title><noscript><meta http-equiv="refresh" content="0;url=${HOME}/"></noscript><p>新しいURLへ移動しています。</p><p><a href="${HOME}/">${HOME}/</a></p><script type="module" src="/move.js"></script></html>`, "text/html");
+async function asset(request, env, cache) {
+  const response = await env.ASSETS.fetch(request), headers = new Headers(response.headers);
+  for (const [k, v] of Object.entries(HEADERS)) headers.set(k, v);
+  headers.set("Cache-Control", cache);
+  return new Response(response.body, { status: response.status, headers });
+}
+
 function config(env) { // WORDS は { 名前: 合言葉のハッシュ }
   try { const words = JSON.parse(env.WORDS); return env.SECRET?.length >= 32 && env.LOGIN_LIMIT && Object.keys(words).length ? words : null; } catch { return null; }
 }
@@ -48,6 +59,10 @@ export default {
   async fetch(request, env) {
     const words = config(env), url = new URL(request.url), now = Date.now();
     if (!words) return reply(503, "合言葉が未設定のため、表示を止めています。");
+    const read = request.method === "GET" || request.method === "HEAD", old = url.origin !== HOME;
+    if (read && url.pathname === "/move.js") return asset(request, env, "no-store"); // 記録を移すだけの部品なので、合言葉の前でも配る
+    if (read && url.pathname === (old ? "/" : "/move")) return moving();
+    if (old) return reply(read ? 301 : 303, "", "text/plain", { Location: read ? HOME + url.pathname + url.search : `${HOME}/` });
     if (url.pathname === "/login" && request.method === "POST") {
       const who = request.headers.get("CF-Connecting-IP") || "unknown";
       // 接続元ごとに数える。全体で数えると、誰かの間違いでほかの人まで入れなくなる
@@ -60,10 +75,7 @@ export default {
       return reply(303, "", "text/plain", { Location: "/#classic", "Set-Cookie": `${COOKIE}=${found}.${until}.${await sign(env.SECRET, `session:${found}:${until}:${words[found]}`)}; Path=/; Max-Age=${DAYS * 86400}; HttpOnly; Secure; SameSite=Lax` });
     }
     if (!(await member(request, env, words, now))) return url.pathname === "/" || url.pathname === "/login" ? reply(401, page(), "text/html") : reply(401, "合言葉が必要です。");
-    if (request.method !== "GET" && request.method !== "HEAD") return reply(405, "この操作はできません。");
-    const response = await env.ASSETS.fetch(request), headers = new Headers(response.headers);
-    for (const [k, v] of Object.entries(HEADERS)) headers.set(k, v);
-    headers.set("Cache-Control", url.pathname.startsWith("/fonts/") ? "private, max-age=604800" : "private, no-cache");
-    return new Response(response.body, { status: response.status, headers });
+    if (!read) return reply(405, "この操作はできません。");
+    return asset(request, env, url.pathname.startsWith("/fonts/") ? "private, max-age=604800" : "private, no-cache");
   },
 };

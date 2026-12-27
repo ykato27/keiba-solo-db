@@ -3,6 +3,8 @@
 JRAの公開結果と単勝オッズから馬ごとの勝率を予想し、買い目と金額を提案する、個人用の競馬アプリです。
 「どう買うと勝てるのか」を過去のレースで検証し、その結果も画面にそのまま載せています。
 
+公開先は https://kaidoki-keiba.pages.dev です。JRAのデータを含むため、合言葉を知っている人だけが見られます。
+
 **この版の予想では、利益は出ません。** 期待値100%以上と出た馬券だけを買っても、回収率はいちばん良い単勝で97.5%でした。
 
 ## できること
@@ -94,9 +96,9 @@ uv run python -m keiba.looks                # 毛色と勝負服（Wikipediaか�
 | `keiba/` | 取得、特徴量、予想、画面用データの書き出し |
 | `colab/` | Google Colab で動かす学習 |
 | `experiments/` | 予想と買い方を選ぶまでに行った比較。決まりと経過、採点のコード |
-| `web/` | 画面。`plan.js` が買い目、`sim.js` がレースの展開の計算。`race3d.js` と `avatar.js` が3Dの描画、`sound.js` が音の合成 |
+| `web/` | 画面。`plan.js` が買い目、`sim.js` がレースの展開の計算。`race3d.js` と `avatar.js` が3Dの描画、`sound.js` が音の合成、`move.js` が前のURLからの記録の引き継ぎ |
 | `avatar/` | 3Dの馬と騎手、走る動き、質感の画像を作るコード |
-| `server/` | 合言葉のある人にだけ画面を配る Cloudflare Worker |
+| `server/` | 合言葉のある人にだけ画面を配る Cloudflare Worker。`entry/` は公開用のURLの入口 |
 | `scripts/` | 実績の集計、合言葉の登録、3D描画の部品（three.js）のまとめ |
 | `reports/` | 検証の結果 |
 | `tests/` | 結果が予想に混ざらないことなどの試験 |

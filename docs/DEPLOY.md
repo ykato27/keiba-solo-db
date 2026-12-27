@@ -2,6 +2,15 @@
 
 画面とデータを Cloudflare Workers の無料プランで配ります。学習は行わず、書き出したファイルだけを載せます。
 
+## URL
+
+公開先は https://kaidoki-keiba.pages.dev です。`server/entry/`（Cloudflare Pages）が通信を受け、合言葉の確認と配信は本体の Worker（`server/worker.js`）が行います。
+
+- 前のURL（`workers.dev`）を開くと、新しいURLへ転送されます。収支・印・着せ替えの記録は端末に残っているので、`web/move.js` が転送のときに引き継ぎます。新しいURLにすでにある記録は上書きしません。
+- 前のURLを使っている人がいる間は、`workers.dev` を止めないでください。止めると、転送も引き継ぎもできなくなります。
+- 画面やデータを更新するときは、本体だけを載せます。入口を変えたときだけ `npm run deploy:url` を使います。
+- URLを変えるときは、`web/move.js` の `HOME` も直します。`HOME` と違うURLに届いた通信は、すべて `HOME` へ転送されます。
+
 ## 守ること
 
 - JRAのデータを含むので、合言葉のある人にだけ見せます。`server/wrangler.jsonc` の `run_worker_first` を外すと、合言葉なしでデータが見えます。
@@ -23,7 +32,7 @@ uv run python -m keiba.update predict 20261227
 npm run deploy
 ```
 
-載せたあと、ログインしていない状態で `/` と `/data/index.json` を開き、どちらも401になることを確かめます。
+載せたあと、ログインしていない状態で、公開先の `/` と `/data/index.json` を開き、どちらも401になることを確かめます。
 前の版に戻すときは `npx wrangler rollback --config server/wrangler.jsonc` を使います。
 
 ## 開催日に自動で動かす

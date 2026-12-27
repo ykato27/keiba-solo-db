@@ -1,6 +1,6 @@
 // 3Dのコースと、レースの撮影。馬の位置は sim.js、形は avatar.js が持つ。
 import * as T from "./vendor/three.js";
-import { loadAvatar, Herd, studio, texture, fitCanvas } from "./avatar.js";
+import { loadAvatar, Herd, studio, texture, skyPhoto, fitCanvas } from "./avatar.js";
 import { CAPS } from "./looks.js";
 import { path } from "./course.js";
 import { STEP, seeded } from "./sim.js";
@@ -24,15 +24,17 @@ function bar(P, y, h, w = .05) {
   return geometry(pos, nor, uv, idx);
 }
 const GROUND = `float hs(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); } float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hs(i), hs(i + vec2(1, 0)), f.x), mix(hs(i + vec2(0, 1)), hs(i + 1.), f.x), f.y); }`;
-function ground(map, { turf, wet, stripe }) {
-  const m = new T.MeshStandardMaterial({ map, roughness: 1, side: T.DoubleSide });
+function ground(map, { turf, wet, stripe, bump }) {
+  const m = new T.MeshStandardMaterial({ map, roughness: 1, side: T.DoubleSide, normalMap: bump ?? null });
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 gP;").replace("#include <begin_vertex>", "#include <begin_vertex>\ngP = uv;");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec2 gP; float gWet;\n${GROUND}`).replace("#include <map_fragment>", `
-      vec3 k1 = texture2D(map, gP / ${turf ? "2.6" : "3.4"}).rgb, k2 = texture2D(map, gP.yx / 11.3 + .3).rgb; vec3 c = mix(k1, k2, .35); float big = vn(gP / vec2(17., 7.)) * .6 + vn(gP / vec2(5., 2.6)) * .4;
-      c *= .82 + .34 * big; ${stripe ? "c *= mix(.90, 1.10, smoothstep(-.06, .06, sin(gP.x / 20. * 3.14159)));" : ""} ${turf ? "c = mix(c, c * vec3(1.35, 1.05, .8), smoothstep(3.4, 0., gP.y) * step(0., gP.y) * .35);" : "c *= .93 + .10 * sin(gP.y * 21.) * vn(gP / vec2(9., 1.));"}
-      gWet = ${wet.toFixed(2)} * (.55 + .45 * smoothstep(.42, .62, vn(gP / vec2(6., 2.2) + 9.))); c *= mix(1., ${turf ? ".72" : ".50"}, ${wet.toFixed(2)}); diffuseColor.rgb = c;`)
-      .replace("#include <roughnessmap_fragment>", `float roughnessFactor = mix(.96, ${turf ? ".45" : ".20"}, gWet * gWet);`);
+      vec3 k1 = texture2D(map, gP / 2.6).rgb, k2 = texture2D(map, gP.yx / 11.3 + .3).rgb; vec3 c = mix(k1, k2, .35); float big = vn(gP / vec2(17., 7.)) * .6 + vn(gP / vec2(5., 2.6)) * .4;
+      c *= .82 + .34 * big; ${stripe ? "c *= mix(.90, 1.10, smoothstep(-.06, .06, sin(gP.x / 20. * 3.14159)));" : ""} ${turf ? "c = mix(c, c * vec3(1.35, 1.05, .8), smoothstep(3.4, 0., gP.y) * step(0., gP.y) * .35);" : "c *= .96 + .06 * sin(gP.y * 21. + vn(gP / 3.) * 3.) * vn(gP / vec2(9., 1.));"}
+      gWet = ${wet.toFixed(2)} * (.55 + .45 * smoothstep(.42, .62, vn(gP / vec2(6., 2.2) + 9.)${bump ? " + (vn(gP * 1.9) - .5) * .16 + (vn(gP * 6.) - .5) * .10 - (c.g - .32) * .5" : ""})); c *= mix(1., ${turf ? ".72" : ".50"}, ${wet.toFixed(2)}); diffuseColor.rgb = c;`)
+      .replace("#include <roughnessmap_fragment>", `float roughnessFactor = mix(.96, ${turf ? ".45" : ".20"}, gWet * gWet);`)
+      .replace("#include <normal_fragment_maps>", bump ? `vec3 b1 = texture2D(normalMap, gP / 2.6).xyz * 2. - 1., b2 = texture2D(normalMap, gP.yx / 7.3 + .37).xyz * 2. - 1.;
+      normal = normalize(tbn * vec3((b1.xy * .85 + b2.yx * .45) * (1. - .85 * gWet * gWet), 1.));` : ""); // 大小2つの凹凸を重ね、水のたまった所は平らにする
   };
   return m;
 }
@@ -54,6 +56,21 @@ function blades(P, count, wet) {
   const o = new T.Mesh(g, m); o.frustumCulled = false; o.receiveShadow = true; o.userData = { ...u, count }; return o;
 }
 
+// 木。横から見た画像を板に貼り、いつもカメラの方へ向ける。list: [{ x, z, tall }]
+const SPOTS = 4;
+function grove(list, { trees, treesBump, cells }, r, { sun, dark }) {
+  const g = new T.PlaneGeometry(1, 1), n = list.length, kind = new Float32Array(n * 2), M = new T.Matrix4(), col = new T.Color(), q = new T.Quaternion(); for (let i = 0; i < 4; i++) g.attributes.position.setY(i, g.attributes.position.getY(i) + .5);
+  const m = new T.MeshStandardMaterial({ map: trees, normalMap: treesBump, roughness: 1, alphaTest: .42, alphaToCoverage: true });
+  m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 kind; vec2 face;")
+    .replace("#include <uv_vertex>", `#include <uv_vertex>\nvMapUv = vNormalMapUv = vec2((mod(kind.x, ${SPOTS}.) + mix(uv.x, 1. - uv.x, kind.y)) / ${SPOTS}., (kind.x < ${SPOTS}. ? .5 : 0.) + uv.y * .5); face = normalize(cameraPosition.xz - (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xz);`)
+    .replace("#include <beginnormal_vertex>", "vec3 objectNormal = vec3(face.x, 0., face.y);").replace("#include <begin_vertex>", "vec3 transformed = vec3(face.y * position.x, position.y, -face.x * position.x);");
+    // 葉は上からの光をよく受け、逆光でも少し透ける
+    s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(normal + (viewMatrix * vec4(0., 1., 0., 0.)).xyz * .45);").replace("#include <lights_fragment_end>", `#include <lights_fragment_end>\nreflectedLight.indirectDiffuse += diffuseColor.rgb * .38;`); };
+  const wood = new T.InstancedMesh(g, m, n), shade = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: dark, map: label(64, 64, (c) => { const k = c.createRadialGradient(32, 32, 4, 32, 32, 32); k.addColorStop(0, "rgba(8,16,8,1)"); k.addColorStop(1, "rgba(8,16,8,0)"); c.fillStyle = k; c.fillRect(0, 0, 64, 64); }) }), n);
+  list.forEach(({ x, z, tall }, i) => { const k = Math.floor(r() * cells.length), s = tall * cells[k], b = .78 + r() * .4; kind[i * 2] = k; kind[i * 2 + 1] = r() < .5 ? 1 : 0; wood.setMatrixAt(i, M.makeScale(s, s, s).setPosition(x, -.12, z)); wood.setColorAt(i, col.setRGB(b * (.94 + r() * .14), b, b * (.86 + r() * .14))); shade.setMatrixAt(i, M.compose(V(x - sun[0] * tall * .45, .04, z - sun[2] * tall * .45), q, V(tall * 1.25, 1, tall * 1.25))); });
+  g.setAttribute("kind", new T.InstancedBufferAttribute(kind, 2)); wood.frustumCulled = shade.frustumCulled = false; wood.receiveShadow = false; return [shade, wood];
+}
+
 // 蹴り上げる芝のかけら・砂・水しぶき
 class Dust {
   constructor(kind) {
@@ -70,8 +87,8 @@ class Dust {
   step(dt) { for (let i = 0; i < this.n; i++) { const a = i * 4; if (this.v[a + 3] <= 0) { this.p[a + 3] = 0; continue; } const cloud = this.c[a + 3] < .9; this.v[a + 3] -= dt; this.v[a + 1] -= (cloud ? .3 : 9.8) * dt; for (let k = 0; k < 3; k++) this.p[a + k] += this.v[a + k] * dt; if (cloud) { this.p[a + 3] += dt * .5; this.c[a + 3] *= 1 - dt * 2; } else if (this.p[a + 1] < 0) this.v[a + 3] = 0; } this.mesh.geometry.attributes.ip.needsUpdate = this.mesh.geometry.attributes.ic.needsUpdate = true; }
 }
 
-function scenery(scene, P, race, maps, low) {
-  const turf = race.surface === "芝", wet = { 良: 0, 稍重: .35, 重: .8, 不良: 1 }[race.going] ?? 0, W = P.width, green = ground(maps.turf, { turf: true, wet: wet * .8 }), mown = ground(maps.turf, { turf: true, wet: wet * .8, stripe: true }), sand = ground(maps.dirt, { turf: false, wet }), r = seeded(+String(race.id).slice(-6) || 5);
+function scenery(scene, P, race, maps, low, sun) {
+  const turf = race.surface === "芝", wet = { 良: 0, 稍重: .35, 重: .8, 不良: 1 }[race.going] ?? 0, W = P.width, green = ground(maps.turf, { turf: true, wet: wet * .8 }), mown = ground(maps.turf, { turf: true, wet: wet * .8, stripe: true }), sand = ground(maps.sand, { turf: false, wet, bump: maps.sandBump }), r = seeded(+String(race.id).slice(-6) || 5);
   const world = mesh(new T.PlaneGeometry(2600, 2600, 1, 1), green); world.rotation.x = -Math.PI / 2; world.position.y = -.12; const uv = world.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2600, uv.getY(i) * 2600 + 500); scene.add(world);
   const lay = (...a) => scene.add(mesh(strip(P, ...a.slice(0, 4)), a[4]));
   if (turf) { lay(0, W, 0, 3, mown); lay(W, W + 8, -.01, 1, green); lay(-7, 0, -.01, 1, green); lay(-27, -7, -.02, 2, sand); } else { lay(0, W, 0, 3, sand); lay(-9, 0, -.01, 1, green); lay(W, W + 5, -.01, 1, green); lay(W + 5, W + 29, -.02, 3, mown); }
@@ -96,12 +113,9 @@ function scenery(scene, P, race, maps, low) {
   const board = document.createElement("canvas"); board.width = 1024; board.height = 448; const live = new T.CanvasTexture(board); live.colorSpace = T.SRGBColorSpace; const screen = new T.Mesh(new T.PlaneGeometry(38, 16.6), new T.MeshBasicMaterial({ map: live, toneMapped: false })), sx = P.side * -(P.straight * .5), sz = -Math.min(P.R * .9, 78); screen.position.set(sx, 15, sz); scene.add(screen);
   const frame = mesh(new T.BoxGeometry(40, 18.6, 2), new T.MeshStandardMaterial({ color: "#20262a", roughness: .6 }), true); frame.position.set(sx, 15, sz - 1.1); scene.add(frame); for (const d of [-13, 13]) { const leg = mesh(new T.BoxGeometry(1.6, 7, 1.6), concrete, true); leg.position.set(sx + d, 3, sz - 1.2); scene.add(leg); }
   // 木と遠くの山
-  const leaf = new T.IcosahedronGeometry(1, 2), lp = leaf.attributes.position; for (let i = 0; i < lp.count; i++) { const v = V(lp.getX(i), lp.getY(i), lp.getZ(i)), b = Math.sin(v.x * 7 + v.y * 4) * Math.cos(v.z * 6 + v.y * 5), s2 = Math.sin(v.x * 17 + v.z * 9) * Math.sin(v.y * 19 + v.x * 6), d = 1 + .15 * b + .09 * s2; lp.setXYZ(i, v.x * d, v.y * d, v.z * d); leaf.attributes.normal.setXYZ(i, v.x + s2 * .5, v.y + b * .4, v.z + s2 * .3 - b * .3); }
-  const total = low ? 260 : 520, tree = new T.InstancedMesh(leaf, new T.MeshStandardMaterial({ roughness: 1 }), total * 5), trunk = new T.InstancedMesh(new T.CylinderGeometry(.16, .24, 3, 7), new T.MeshStandardMaterial({ color: "#5a4634", roughness: 1 }), total), q4 = new T.Quaternion(), col = new T.Color(); let t = 0;
-  for (let i = 0; i < total; i++) { const inner = i % 3 === 0, a = inner ? P.at(r() * P.lap, -34 - r() * Math.max(4, P.R - 50)) : P.at(P.after + r() * (P.lap - P.straight - P.after), (turf ? W : W + 29) + 14 + r() * 60), s = (inner ? 1.3 : 2.2) + r() * 1.9, h = s * 1.5 + 1; if (inner && Math.abs(a.x - sx) < 60 && a.z > sz - 4) { trunk.setMatrixAt(i, M.makeScale(0, 0, 0)); for (let j = 0; j < 5; j++) tree.setMatrixAt(t++, M.makeScale(0, 0, 0)); continue; }
-    trunk.setMatrixAt(i, M.makeTranslation(a.x, 1.4, a.z)); for (let j = 0; j < 5; j++) { const g = j * 1.6 + r(), o = j ? s * .62 : 0; q4.setFromEuler(new T.Euler(r() * 3, r() * 3, 0)); M.compose(V(a.x + Math.cos(g) * o, h + (j ? (j % 2 ? -.12 : .34) * s : s * .15), a.z + Math.sin(g) * o), q4, V(s, s * (.85 + r() * .3), s).multiplyScalar(j ? .62 : .95)); tree.setMatrixAt(t, M); tree.setColorAt(t++, col.setHSL(.24 + r() * .09, .34 + r() * .14, .13 + r() * .11)); } }
-  tree.frustumCulled = trunk.frustumCulled = false; scene.add(tree, trunk);
-  for (const [far, high, c] of [[700, 60, "#6d8a93"], [560, 34, "#56796b"]]) { const pos = [], nor = [], uv2 = [], idx = []; for (let i = 0; i <= 160; i++) { const a = i / 160 * Math.PI * 2, h = high * (.5 + .28 * Math.sin(a * 5 + far) + .16 * Math.sin(a * 13 + 2) + .06 * Math.sin(a * 37)); for (const y of [-5, h]) { pos.push(Math.cos(a) * far, y, Math.sin(a) * far - P.R); nor.push(-Math.cos(a), .3, -Math.sin(a)); uv2.push(0, 0); } if (i) { const b = i * 2; idx.push(b - 2, b - 1, b, b, b - 1, b + 1); } } scene.add(new T.Mesh(geometry(pos, nor, uv2, idx), new T.MeshBasicMaterial({ color: c, side: T.DoubleSide, fog: false }))); }
+  const total = low ? 500 : 1000, wood = [], len = Math.hypot(...sun); for (let i = 0; i < total; i++) { const inner = i % 3 === 0, a = inner ? P.at(r() * P.lap, -34 - r() * Math.max(4, P.R - 50)) : P.at(P.after + r() * (P.lap - P.straight - P.after), (turf ? W : W + 29) + 14 + r() * 60), tall = (inner ? 4 : 6.5) + r() * 5; if (!inner || Math.abs(a.x - sx) >= 60 || a.z <= sz - 4) wood.push({ x: a.x, z: a.z, tall }); }
+  scene.add(...grove(wood, maps, r, { sun: sun.map((v) => v / len), dark: .5 - wet * .3 }));
+  for (const [far, high, c] of [[700, 60, wet > .5 ? "#5d696b" : "#6d8a93"], [560, 34, wet > .5 ? "#435249" : "#56796b"]]) { const pos = [], nor = [], uv2 = [], idx = []; for (let i = 0; i <= 160; i++) { const a = i / 160 * Math.PI * 2, h = high * (.5 + .28 * Math.sin(a * 5 + far) + .16 * Math.sin(a * 13 + 2) + .06 * Math.sin(a * 37)); for (const y of [-5, h]) { pos.push(Math.cos(a) * far, y, Math.sin(a) * far - P.R); nor.push(-Math.cos(a), .3, -Math.sin(a)); uv2.push(0, 0); } if (i) { const b = i * 2; idx.push(b - 2, b - 1, b, b, b - 1, b + 1); } } scene.add(new T.Mesh(geometry(pos, nor, uv2, idx), new T.MeshBasicMaterial({ color: c, side: T.DoubleSide, fog: false }))); }
   // 発馬機
   const gate = [], n = race.horses.length, pad = new T.MeshStandardMaterial({ color: "#1f6b43", roughness: .7 }), start = -race.distance; const put = (geo, m, dq, y, h) => { const a = P.at(start + dq, y), o = mesh(geo, m, true); o.position.set(a.x, h, a.z); o.rotation.y = a.yaw; scene.add(o); gate.push(o); };
   for (let i = 0; i <= n; i++) { const y = .9 + (i - .5) * 1.35; put(new T.BoxGeometry(3.1, 1.5, .10), pad, -2.0, y, 1.15); put(new T.BoxGeometry(.12, 2.9, .12), white, -.45, y, 1.45); if (i < n) for (const e of [-1, 1]) { put(new T.BoxGeometry(.62, 1.35, .05), pad, -.12, y + .675 + e * .62, 1.25); } }
@@ -109,11 +123,13 @@ function scenery(scene, P, race, maps, low) {
   return { board, live, gate, turf, wet, stand: { x: cx, z: z0 + 14, half: long / 2 } };
 }
 
+const loadGround = async () => { const [turf, sand, sandBump] = await Promise.all([texture("turf", true), texture("sand", true), texture("sand-normal")]); return { turf, sand, sandBump }; };
+const loadTrees = async () => { const [trees, treesBump, cells] = await Promise.all([texture("trees", true), texture("trees-normal"), fetch("avatar/trees.json").then((r) => { if (!r.ok) throw new Error(`trees.json（${r.status}）`); return r.json(); })]); return { trees, treesBump, cells }; };
 export const CAMERAS = { tv: "中継", rider: "騎手の目線", front: "正面", sky: "空から" };
 export async function stage(canvas, race, looks, { onTick, sound = () => null } = {}) { // sound は、音を出すときだけ Sound を返す
-  const phone = matchMedia("(max-width:700px)").matches, wet = ["重", "不良"].includes(race.going), damp = race.going === "稍重", kit = await loadAvatar(), [turfMap, dirtMap] = await Promise.all([texture("turf", true), texture("dirt", true)]);
-  const { gl, scene, dome, light } = studio(canvas, { shadow: phone ? 1536 : 3072, cloud: wet ? .9 : damp ? .62 : .34, dim: wet ? .86 : 1, sun: wet ? 1.0 : damp ? 2.3 : 3.2 }), camera = new T.PerspectiveCamera(30, 16 / 9, .15, 2000), P = path(race), herd = new Herd(kit, race.horses.length).addTo(scene), n = race.horses.length;
-  scene.add(dome); scene.fog = new T.Fog(wet ? "#aab3ba" : "#bcd3df", 140, wet ? 620 : 980); const set = scenery(scene, P, race, { turf: turfMap, dirt: dirtMap }, phone), grass = set.turf ? blades(P, phone ? 12000 : 52000, wet) : null; if (grass) scene.add(grass);
+  const phone = matchMedia("(max-width:700px)").matches, P = path(race), from = [26 * P.side, 46, 30], wet = ["重", "不良"].includes(race.going), damp = race.going === "稍重", [kit, land, wood, photo] = await Promise.all([loadAvatar(), loadGround(), loadTrees(), skyPhoto(wet ? "rain" : damp ? "cloudy" : "fine")]);
+  const { gl, scene, dome, light } = studio(canvas, { shadow: phone ? 1536 : 3072, photo, from, sun: wet ? 1.0 : damp ? 2.3 : 3.2 }), camera = new T.PerspectiveCamera(30, 16 / 9, .15, 2000), herd = new Herd(kit, race.horses.length).addTo(scene), n = race.horses.length;
+  scene.add(dome); scene.fog = new T.Fog(wet ? "#8b9191" : damp ? "#aab3b6" : "#bcd3df", 140, wet ? 620 : 980); const set = scenery(scene, P, race, { ...land, ...wood }, phone, from), grass = set.turf ? blades(P, phone ? 12000 : 52000, wet) : null; if (grass) scene.add(grass);
   const dust = new Dust(set.turf ? (wet ? "wetturf" : "turf") : set.wet > .5 ? "mud" : "dirt"), rnd = seeded(8); scene.add(dust.mesh); race.horses.forEach((h, i) => herd.dress(i, looks[i], h));
   const now = race.horses.map(() => ({ x: 0, y: 0, v: 0, ph: 0 })), eye = { q: -race.distance + 9, y: 9, h: 2.4, tq: -race.distance, ty: 5, th: 1.4, fov: 34 }; let game = null, t = 0, live = true, last = 0, playing = false, speed = 1, view = "tv", follow = null, order = [], shown = 0, slow = 1, level = 0, heavy = 0, count = 0, cut = true, done = false, closed = true, heard = 0;
   const read = (arr, i) => { const f = clamp(t / STEP, 0, game.steps - 1.001), a = Math.floor(f); return mix(arr[i][a], arr[i][a + 1], f - a); };
@@ -146,7 +162,7 @@ export async function stage(canvas, race, looks, { onTick, sound = () => null } 
     if (!live) return; if (!canvas.isConnected) return stop(); requestAnimationFrame(frame); const gap = ms - last, real = Math.min(.1, gap / 1000 || 0); last = ms; if (!game) return;
     if (gap < 150) { heavy += gap; if (++count === 45) { if (heavy / count > 25 && level < 3) level++; heavy = count = 0; } } // 描画が追いつかない端末では、細かさを1段ずつ落とす
     const d = game.total - t; slow = view !== "rider" && d < .55 && d > -.45 && speed === 1 ? .35 : 1; const dt = playing ? real * speed * slow : 0; t = Math.min(game.end, t + dt); place(dt, real); if (dt > 0 && closed) { closed = false; sound()?.gate(); } fitCanvas(gl, camera, canvas, [phone ? 1.75 : 2, 1.4, 1, .75][level]); shoot(real); dust.step(dt); set.gate.forEach((g) => (g.visible = now[order[0]].x < 170));
-    const c = P.at(eye.tq, eye.ty), sun = P.side; light.target.position.set(c.x, 0, c.z); light.position.set(c.x + 26 * sun, 46, c.z + 30); const R = view === "sky" ? 30 : 21; Object.assign(light.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 5, far: 120 }); light.shadow.camera.updateProjectionMatrix(); dome.position.copy(camera.position);
+    const c = P.at(eye.tq, eye.ty); light.target.position.set(c.x, 0, c.z); light.position.set(c.x + from[0], from[1], c.z + from[2]); const R = view === "sky" ? 30 : 21; Object.assign(light.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 5, far: 120 }); light.shadow.camera.updateProjectionMatrix(); dome.position.copy(camera.position);
     if (grass) { grass.userData.uTime.value = ms / 1000; const g = view === "rider" ? P.at(now[follow ?? race.star ?? order[0]].x - race.distance + 9, 6) : view === "front" ? P.at(eye.tq + 7, eye.ty) : c; grass.userData.uAt.value.set(g.x, 0, g.z); }
     herd.update(ms / 1000, camera.position, { near: phone ? 9 : 15, mid: phone ? 34 : 70, most: Math.max(0, (phone ? 2 : 6) - level * 2) }); if (grass) grass.geometry.instanceCount = grass.userData.count >> level; if (ms - shown > 200) { shown = ms; screenUp(); }
     if (ms - heard > 100) { heard = ms; const s = set.stand, p = camera.position; playing ? sound()?.crowd(cheer({ t, left: Math.max(0, race.distance - now[order[0]].x), total: game.total }), Math.hypot(Math.max(0, Math.abs(p.x - s.x) - s.half), p.z - s.z)) : sound()?.hush(); }
@@ -159,9 +175,10 @@ export async function stage(canvas, race, looks, { onTick, sound = () => null } 
 
 // 1頭ずつの絵をまとめて撮り、画面の canvas に写す。shots: [{ canvas, look, info, race, phase }]
 export async function photograph(shots) {
-  if (!shots.length) return; const kit = await loadAvatar(), turfMap = await texture("turf", true), dirtMap = await texture("dirt", true), src = document.createElement("canvas"); Object.defineProperties(src, { clientWidth: { value: 640 }, clientHeight: { value: 360 } }); const { gl, scene, dome, light } = studio(src, { shadow: 1024, cloud: .38 }), camera = new T.PerspectiveCamera(27, 16 / 9, .1, 2000), herd = new Herd(kit, 1).addTo(scene);
-  gl.setPixelRatio(1); gl.setSize(1280, 720, false); scene.add(dome); scene.fog = new T.Fog("#c3d8e2", 60, 420); light.position.set(14, 24, 16); Object.assign(light.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 5, far: 60 });
-  const P = path({ course: "東京", surface: "芝", distance: 2400 }), floor = {}; for (const [k, map, turf] of [["芝", turfMap, true], ["ダート", dirtMap, false]]) { floor[k] = mesh(new T.PlaneGeometry(900, 900), ground(map, { turf, wet: 0 })); const uv = floor[k].geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 900, uv.getY(i) * 900 + 60); floor[k].rotation.x = -Math.PI / 2; scene.add(floor[k]); }
+  if (!shots.length) return; const from = [14, 24, 16], [kit, maps, photo] = await Promise.all([loadAvatar(), loadGround(), skyPhoto("fine")]), src = document.createElement("canvas"); Object.defineProperties(src, { clientWidth: { value: 640 }, clientHeight: { value: 360 } }); const { gl, scene, dome, light } = studio(src, { shadow: 1024, photo, from }), camera = new T.PerspectiveCamera(27, 16 / 9, .1, 2000), herd = new Herd(kit, 1).addTo(scene);
+  gl.setPixelRatio(1); gl.setSize(1280, 720, false); dome.material.uniforms.uTurn.value -= .8; dome.material.uniforms.uLift.value = .16; scene.add(dome); // 小さな絵では、青空の多い所を写す
+  scene.fog = new T.Fog("#c3d8e2", 60, 420); light.position.set(...from); Object.assign(light.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 5, far: 60 });
+  const P = path({ course: "東京", surface: "芝", distance: 2400 }), floor = {}; for (const [k, map, turf, bump] of [["芝", maps.turf, true], ["ダート", maps.sand, false, maps.sandBump]]) { floor[k] = mesh(new T.PlaneGeometry(900, 900), ground(map, { turf, wet: 0, bump })); const uv = floor[k].geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 900, uv.getY(i) * 900 + 60); floor[k].rotation.x = -Math.PI / 2; scene.add(floor[k]); }
   const white = new T.MeshStandardMaterial({ color: "#f3f4f1", roughness: .45 }), rail = mesh(new T.BoxGeometry(300, .1, .1), white, true); rail.position.set(0, 1.12, -4); scene.add(rail); for (let i = -20; i <= 20; i++) { const b = mesh(new T.CylinderGeometry(.03, .035, 1.12, 8), white, true); b.position.set(i * 3 + 1, .56, -4); scene.add(b); } const grass = blades({ ...P, side: 1, straight: 999, after: 999, R: 6, width: 30 }, 16000, false); scene.add(grass);
   for (const { canvas, look, info, race, phase } of shots) { const h = herd.at[0]; h.phase = phase; h.amp = 1; floor.芝.visible = grass.visible = race.surface === "芝"; floor.ダート.visible = race.surface !== "芝"; herd.dress(0, look, info); camera.position.set(1.9, 1.25, 6.6); camera.lookAt(.12, 1.22, 0); dome.position.copy(camera.position); herd.update(phase * 9, camera.position, { near: 99 }); gl.render(scene, camera);
     const r = Math.min(2, devicePixelRatio || 1), w = canvas.width = canvas.clientWidth * r, H = canvas.height = canvas.clientHeight * r; if (w && H) { const k = Math.max(w / 1280, H / 720); canvas.getContext("2d").drawImage(src, (w - 1280 * k) / 2, (H - 720 * k) / 2, 1280 * k, 720 * k); } await new Promise((ok) => setTimeout(ok)); }

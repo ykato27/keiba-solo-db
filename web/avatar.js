@@ -147,14 +147,21 @@ export class Herd {
 }
 
 // ---- 空と光。馬の画面とレースの画面で共通に使う ----
+// 空の写真。上半分だけの全周画像で、横の中央に太陽がある
+export const skyPhoto = (name) => texture(`sky-${name}`).then((t) => { t.generateMipmaps = false; t.minFilter = T.LinearFilter; t.wrapT = T.ClampToEdgeWrapping; return t; });
+const turnTo = ([x, , z]) => Math.atan2(z, x);
+function photoSky(photo, sun) {
+  return new T.Mesh(new T.SphereGeometry(900, 32, 20), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: { uSky: { value: photo }, uTurn: { value: turnTo(sun) }, uLift: { value: 0 } }, vertexShader: "varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+    fragmentShader: `varying vec3 d; uniform sampler2D uSky; uniform float uTurn, uLift; void main(){ vec3 v = normalize(d); vec3 col = texture2D(uSky, vec2((atan(v.z, v.x) - uTurn) / 6.2831853 + .5, max(asin(v.y), 0.) / 1.5707963 + uLift)).rgb; if (v.y < 0.) col = mix(col, vec3(.26, .30, .22), smoothstep(0., -.08, v.y)); gl_FragColor = vec4(col, 1.); }` }));
+}
 export function sky({ cloud = .35, dim = 1 } = {}) {
   return new T.Mesh(new T.SphereGeometry(900, 32, 20), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: { uCloud: { value: cloud }, uDim: { value: dim } }, vertexShader: "varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
     fragmentShader: `varying vec3 d; uniform float uCloud, uDim; float h(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); } float ns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); } float fb(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 5; i++) { s += a * ns(p); p = p * 2.03 + 7.1; a *= .5; } return s; }
       void main(){ vec3 v = normalize(d); float u = max(v.y, 0.); vec3 clear = mix(vec3(.62, .78, .92), vec3(.10, .29, .66), pow(u, .55)), grey = mix(vec3(.66, .70, .74), vec3(.42, .47, .53), u); vec2 q = v.xz / (v.y + .16) * 1.5; float f = fb(q + 3.), c = smoothstep(1. - uCloud - .22, 1. - uCloud + .22, f) * smoothstep(.0, .10, v.y); vec3 col = mix(clear, grey, smoothstep(.55, .95, uCloud)); col = mix(col, mix(vec3(.98), vec3(.60, .64, .69), smoothstep(.5, .95, uCloud)) * (.82 + .3 * fb(q * 2. + 9.)), c); if (v.y < 0.) col = mix(col, vec3(.26, .30, .22), smoothstep(0., -.08, v.y)); gl_FragColor = vec4(col * uDim, 1.); }` }));
 }
-export function studio(canvas, { shadow = 2048, cloud, dim, sun = 3.1, alpha = false } = {}) {
+export function studio(canvas, { shadow = 2048, cloud, dim, sun = 3.1, alpha = false, photo = null, from = [.45, .75, .5] } = {}) {
   const gl = new T.WebGLRenderer({ canvas, antialias: true, alpha, powerPreference: "high-performance" }); gl.toneMapping = T.ACESFilmicToneMapping; gl.toneMappingExposure = 1.02; gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFShadowMap;
-  const scene = new T.Scene(), dome = sky({ cloud, dim }), pm = new T.PMREMGenerator(gl), lit = new T.Scene(), copy = sky({ cloud, dim }); copy.material.fragmentShader = copy.material.fragmentShader.replace("gl_FragColor", "if (dot(v, normalize(vec3(.45, .75, .5))) > .985) col = vec3(9.); gl_FragColor"); lit.add(copy); scene.environment = pm.fromScene(lit, 0, .1, 1000).texture; scene.environmentIntensity = .62; pm.dispose();
+  const scene = new T.Scene(), make = () => (photo ? photoSky(photo, from) : sky({ cloud, dim })), dome = make(), pm = new T.PMREMGenerator(gl), lit = new T.Scene(), copy = make(); copy.material.fragmentShader = copy.material.fragmentShader.replace("gl_FragColor", `${photo ? "col = pow(col, vec3(2.2)) * 2.1; " : ""}if (dot(v, normalize(vec3(${from.map((n) => n.toFixed(3))}))) > .985) col = vec3(${photo ? (sun * 2.9).toFixed(1) : "9."}); gl_FragColor`); lit.add(copy); scene.environment = pm.fromScene(lit, 0, .1, 1000).texture; scene.environmentIntensity = .62; pm.dispose();
   const light = new T.DirectionalLight("#fff3df", sun); light.castShadow = true; light.shadow.mapSize.set(shadow, shadow); light.shadow.bias = -.0004; light.shadow.normalBias = .02; scene.add(light, light.target);
   return { gl, scene, dome, light };
 }

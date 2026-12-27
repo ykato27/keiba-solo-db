@@ -1,7 +1,7 @@
 """質感の画像を OpenCV で作る。どれも上下左右がつながるので、並べても継ぎ目が出ない。
 
 - coat.webp: R=毛並みの筋、G=大きなむら、B=芦毛の斑点、A は使わない
-- turf.webp / dirt.webp: 芝と砂の表面
+- turf.webp: 芝の表面（ダートは scenery.py が作る）
 使い方: uv run --no-project --with numpy --with opencv-python-headless python avatar/textures.py
 """
 
@@ -77,21 +77,6 @@ def main():
     dry = np.clip(cloud(n, 34) - .62, 0, 1) * 1.1
     turf = np.dstack([light * (.30 - .02 * dry), light * (.66 + .02 * dry), light * (.36 + .30 * dry)])
     save("turf", turf, 84)
-
-    grain = rng.standard_normal((n, n)).astype(np.float32)
-    g = norm(.55 * grain + 2.2 * wrap(grain, lambda b: cv2.GaussianBlur(b, (0, 0), 1.4)) + 6 * wrap(grain, lambda b: cv2.GaussianBlur(b, (0, 0), 4)))
-    lump = layered(n, (60, 22, 8), (.8, .8, 1))
-    # ひづめの跡: 浅いくぼみを散らす
-    mark = np.zeros((n, n), np.float32)
-    for _ in range(420):
-        c = tuple(int(v) for v in rng.uniform(0, n, 2)); s = int(rng.uniform(9, 17)); v = float(rng.uniform(.4, 1))
-        for ox in (-n, 0, n):
-            for oy in (-n, 0, n):
-                cv2.ellipse(mark, (c[0] + ox, c[1] + oy), (s, int(s * .8)), float(rng.uniform(-25, 25)), 0, 360, v, -1, cv2.LINE_AA)
-    mark = wrap(mark, lambda b: cv2.GaussianBlur(b, (0, 0), 3.5))
-    rim = wrap(mark, lambda b: cv2.Sobel(b, cv2.CV_32F, 0, 1, ksize=5)) * .02
-    light = .66 + .20 * (g - .5) + .22 * (lump - .5) - .10 * mark + rim
-    save("dirt", np.dstack([light * .56, light * .78, light * 1.0]), 84)
 
 
 if __name__ == "__main__":

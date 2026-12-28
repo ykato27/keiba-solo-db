@@ -106,6 +106,7 @@ def solve(names, side, land, stay, reach, limits):
     def cost(x):
         a = unpack(x); e = tip(joints[-1], a); toe = world(joints[-1], a)[1]; heel = tip(joints[-1], a, H2[AT[joints[-1]]] + [-.03, -.075]); f = np.clip(s, 0, 1)
         out = [((e - goal)[down] * 60).ravel(), (toe * np.interp(f, [0, .1, .75, 1], [1, 1, 1, .15]))[down] * 6, np.minimum(np.minimum(e[:, 1], heel[:, 1]) - .004, 0) * 60]
+        if names is HIND: out.append(np.minimum(np.rad2deg(world("shin" + side, a)[1]) + 24, 0) * .16)  # 後ろへ伸びきったときも、すねは水平まで上げない
         for i, n in enumerate(joints):
             v = np.rad2deg(a[n]); out += [(np.minimum(v - lo[i], 0) + np.maximum(v - hi[i], 0)) * .10, np.diff(v, 2, append=v[:2]) * .012, (v - np.rad2deg(want[i])) * (.030 if i < 4 else .015)]
         return np.concatenate(out)

@@ -185,7 +185,7 @@ def bare():
     cells, colors, normals = json.loads((OUT / "trees.json").read_text())[:8], [], []
     for seed, bloom in ((11, False), (13, False), (21, True), (34, True)):
         alpha, color, normal = branches(seed, bloom); y, x = np.nonzero(alpha > .3); tall = len(alpha) - y.min(); a = cv2.resize(alpha, (CELL, CELL), interpolation=cv2.INTER_AREA)
-        colors.append(np.dstack([srgb(spread(cv2.resize(color, (CELL, CELL), interpolation=cv2.INTER_AREA), a)), np.clip(a * (1.0 if bloom else 1.7), 0, 1)])); normals.append(spread(cv2.resize(normal, (CELL, CELL), interpolation=cv2.INTER_AREA), a)[..., ::-1] * .5 + .5); cells.append(round(len(alpha) / tall, 3))
+        colors.append(np.dstack([srgb(spread(cv2.resize(color, (CELL, CELL), interpolation=cv2.INTER_AREA), a)), np.clip(a * (1.0 if bloom else 1.25), 0, 1)])); normals.append(spread(cv2.resize(normal, (CELL, CELL), interpolation=cv2.INTER_AREA), a)[..., ::-1] * .5 + .5); cells.append(round(len(alpha) / tall, 3))
     for name, row, h in (("trees", colors, CELL * 2), ("trees-normal", [cv2.resize(x.astype(np.float32), (CELL // 2, CELL // 2), interpolation=cv2.INTER_AREA) for x in normals], CELL)):
         save(name, np.vstack([cv2.imread(str(OUT / f"{name}.webp"), cv2.IMREAD_UNCHANGED)[:h].astype(np.float32) / 255, np.hstack(row)]), 88)
     (OUT / "trees.json").write_text(json.dumps(cells) + "\n")

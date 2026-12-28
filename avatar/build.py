@@ -388,8 +388,8 @@ def main():
         kit.add("leather", p, f, n, near_bones(p, ["loin", "chest"], 3))
         # 付け外しする馬具。シャドーロールとブリンカー
         a = np.linspace(-2.5, 2.5, ball[1] * 2)
-        roll = np.array([H(.385, .040, 0) + np.array([.818 * np.cos(x) * .088, np.sin(x) * .070, .575 * np.cos(x) * .088]) * [1, 1, 1] for x in a])
-        p, f, n, u = ribbon(roll, .034, .034, max(6, ball[0]))
+        roll = np.array([H(.385, .040, 0) + np.array([.818 * np.cos(x) * .080, np.sin(x) * .064, .575 * np.cos(x) * .080]) * [1, 1, 1] for x in a])
+        p, f, n, u = ribbon(roll, .025, .025, max(6, ball[0]))
         kit.add("roll", p, f, n, head(p), u, 0)
         for k in (1, -1):
             u, v = np.meshgrid(np.linspace(-.2, 1.75, ball[0]), np.linspace(-1.3, 1.3, ball[0]), indexing="ij")

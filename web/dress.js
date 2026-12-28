@@ -1,5 +1,5 @@
 // 「着せ替え」の画面と、着せ替えの記録。3Dの部品は、開いたときにだけ読み込む。
-import { esc, cap, store, nm, jn, kanaOf } from "./util.js";
+import { esc, cap, store, nm, jn, kanaOf, names as kana } from "./util.js";
 import { star } from "./fans.js";
 import { COLORS, COATS, FACES, BODY, SLEEVE, MASKS, MANES, BROWS, COLLARS, WRAPS, TAILS, HAIRS, HAIRDYE, SKINS, LENSES, BOOTS, CAPWAYS, natural, dressed } from "./looks.js";
 import { sheet, send } from "./share.js";
@@ -94,7 +94,7 @@ export async function mountDress(x, root) {
     if (d.pose) { const on = (pose[d.pose] = !pose[d.pose]); b.setAttribute("aria-pressed", on); view?.[d.pose](on); if (d.pose === "bare") b.textContent = on ? "騎手を乗せる" : "騎手を降ろす"; }
     if (d.room) { room = d.room; box.querySelectorAll("[data-room]").forEach((k) => k.setAttribute("aria-pressed", k === b)); box.querySelectorAll("[data-panel]").forEach((k) => { k.hidden = k.dataset.panel !== room; }); form.querySelectorAll("details[open]").forEach((k) => { k.open = false; }); spot(); }
     if ("luck" in d) { const g = luck(); fill(keep((mine, mate) => { Object.assign(mine, g.horse); Object.assign(mate, g.rider); })); view?.look("all"); }
-    if ("photo" in d) { b.disabled = true; const shot = view.photo(1120, 840), c = await sheet(1200, 1200, (g, text) => { g.fillStyle = "#faf9f5"; g.fillRect(40, 40, 1120, 880); g.drawImage(shot, 40, 60); text(kanaOf(h), 40, 1016, { size: 64, head: true, most: 1100 }); text([h.sexAge, h.jockey, x.r.name || x.r.title || `${x.r.course}${x.r.no}R`].filter(Boolean).join("　"), 40, 1076, { size: 30, color: "#65645d", most: 1100 }); }); said.textContent = (await send(c, `${kanaOf(h)}の着せ替え`, kanaOf(h))) || said.textContent; b.disabled = false; }
+    if ("photo" in d) { b.disabled = true; const shot = view.photo(1120, 840), c = await sheet(1200, 1200, (g, text) => { g.fillStyle = "#faf9f5"; g.fillRect(40, 40, 1120, 880); g.drawImage(shot, 40, 60); text(kanaOf(h), 40, 1016, { size: 64, head: true, most: 1100 }); text([h.sexAge, kana.jockey[h.jockey] ?? h.jockey, x.r.name || x.r.title || `${x.r.course}${x.r.no}R`].filter(Boolean).join("　"), 40, 1076, { size: 30, color: "#65645d", most: 1100 }); }); said.textContent = (await send(c, `${kanaOf(h)}の着せ替え`, kanaOf(h))) || said.textContent; b.disabled = false; }
     if ("undress" in d) { const a = all(); delete a[h.name]; delete a[`@${h.jockey}`]; closet.write(a); box.closest("main").dispatchEvent(new CustomEvent("redraw")); } });
   if (!webgl()) { wait.textContent = "この端末では3Dの姿を表示できません。"; return; }
   try { const { viewer } = await import("./avatar.js"); if (!canvas.isConnected) return; view = await viewer(canvas, lookOf(h), info); wait.hidden = true; box.querySelector("[data-photo]").disabled = false; for (const k in pose) if (pose[k]) view[k](true); spot(items.find((v) => v.k === form.querySelector("details[open]")?.dataset.item)); } catch (e) { wait.textContent = `3Dの姿を読み込めませんでした。${e.message}`; }

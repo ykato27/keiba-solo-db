@@ -64,7 +64,7 @@ void horseSkin(out vec3 P, out vec3 N){
   P = vec3(c * v.x + s * v.z, v.y, -s * v.x + c * v.z) + iPos.xyz; N = vec3(c * o.x + s * o.z, o.y, -s * o.x + c * o.z);
 }`;
 const FRAG = `
-uniform sampler2D uLook, uCoat, uCloth; uniform float uTime; varying vec3 vRest, vRestN; varying vec2 vPat; varying float vAO; flat varying int vPart, vSlot; flat varying float vMir;
+uniform sampler2D uLook, uCoat, uCloth; uniform float uTime, uMark; varying vec3 vRest, vRestN; varying vec2 vPat; varying float vAO; flat varying int vPart, vSlot; flat varying float vMir;
 #define LOOK(r) texelFetch(uLook, ivec2(vSlot, r), 0)
 float gRough, gMetal, gBump, gSheen;
 float edge(float d){ float w = max(fwidth(d), 1e-5); return 1. - smoothstep(-w * .7, w * .7, d); }
@@ -102,7 +102,7 @@ vec3 paint(){
   if (vPart == 0) return coatColor(p, n);
   if (vPart == 1) { float s = texture2D(uCoat, vec2(vPat.x * .5, p.y * 5. + p.x * 3. + vPat.y * 7.)).r; gRough = .62; gBump = 0.; gSheen = .5; return LOOK(2).rgb * (.55 + .8 * s) * (.8 + .4 * fract(vPat.y * 91.7)); }
   if (vPart == 2) { gRough = .04; return vec3(.020, .009, .004); }
-  if (vPart == 3) { a = LOOK(14); float side = step(0., vPat.y), U = clamp(vPat.x, 0., 1.), V = clamp((abs(vPat.y) - .08) / .38, 0., 1.); vec2 cell = vec2(mod(float(vSlot), ${COLS}.), floor(float(vSlot) / ${COLS}.)), uv = (cell + vec2(mix(U, 1. - U, side), V) * .96 + .02) / ${COLS}., k = vec2(1., 1. / .38) / ${COLS}.; vec3 c = textureGrad(uCloth, vec2(uv.x, 1. - uv.y), dFdx(vPat) * k, dFdy(vPat) * k).rgb; float w = sin(p.x * 1500.) * sin(vPat.y * 1500.); gRough = .85; gBump = w * .00008; return c * (.97 + .03 * w); }
+  if (vPart == 3) { a = LOOK(14); float side = step(0., vPat.y), U = clamp(vPat.x, 0., 1.), V = clamp((abs(vPat.y) - .08) / .38, 0., 1.); U = clamp(U + .17, 0., 1.); vec2 cell = vec2(mod(float(vSlot), ${COLS}.), floor(float(vSlot) / ${COLS}.)), uv = (cell + vec2(mix(U, 1. - U, side), V) * .96 + .02) / ${COLS}., k = vec2(1., 1. / .38) / ${COLS}.; vec3 c = textureGrad(uCloth, vec2(uv.x, 1. - uv.y), dFdx(vPat) * k, dFdy(vPat) * k).rgb; float w = sin(p.x * 1500.) * sin(vPat.y * 1500.); gRough = .85; gBump = w * .00008; return c * (.97 + .03 * w); }
   if (vPart == 4) { b = LOOK(3); vec3 g = hair(p, n, 5.); gBump = g.r * .0004; gRough = .42; float type = b.w; vec3 c = vec3(.085, .034, .016); if (p.x > 1.) c = type > 1.5 ? vec3(.72, .70, .66) : type > .5 ? vec3(.015) : c; else if (p.z > 1.36) c = vec3(.016, .013, .012); else { gRough = .8; c = mix(vec3(.020), vec3(.62, .61, .57), smoothstep(.024, .027, abs(p.x - .245))); } return c * (.7 + .5 * g.r); }
   if (vPart == 5) { gMetal = 1.; gRough = .22; return vec3(.82, .82, .80); }
   if (vPart == 6 || vPart == 7) { bool arm = vPart == 7; a = LOOK(arm ? 11 : 9); b = LOOK(arm ? 12 : 10); float u = vPat.x, v = vPat.y; vec3 g = hair(p + vec3(0., 0., uTime * .0), n, .9); d = motif(int(a.w + .5), arm ? u : clamp((u - .08) / .86, 0., 1.), v, arm ? .5 : 1.); vec3 c = mix(a.rgb, b.rgb, a.w > .5 ? edge(d) : 0.);
@@ -124,8 +124,8 @@ function materials(uniforms) {
   const coat = new T.MeshStandardMaterial({ side: T.DoubleSide }), depth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, side: T.DoubleSide });
   coat.onBeforeCompile = (s) => { Object.assign(s.uniforms, uniforms);
     s.vertexShader = add(s.vertexShader, VERT, { "#include <beginnormal_vertex>": "vec3 hP, objectNormal; horseSkin(hP, objectNormal);", "#include <begin_vertex>": "vec3 transformed = hP;" });
-    s.fragmentShader = add(s.fragmentShader, FRAG, { "#include <color_fragment>": "diffuseColor.rgb = paint();", "#include <roughnessmap_fragment>": "float roughnessFactor = gRough;", "#include <metalnessmap_fragment>": "float metalnessFactor = gMetal;", "#include <normal_fragment_begin>": "#include <normal_fragment_begin>\nnormal *= vMir; nonPerturbedNormal = normal;", "#include <aomap_fragment>": "reflectedLight.indirectDiffuse *= vAO; reflectedLight.indirectSpecular *= vAO * vAO; reflectedLight.directDiffuse *= mix(1., vAO, .35);", "#include <normal_fragment_maps>": "normal = bumped(-vViewPosition, normal, gBump, faceDirection * vMir);",
-      "#include <lights_fragment_end>": "#include <lights_fragment_end>\n float rim = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 4.); reflectedLight.indirectSpecular += gSheen * rim * .22 * mix(vec3(.35, .42, .5), diffuseColor.rgb * 2., .5);" }); };
+    s.fragmentShader = add(s.fragmentShader, FRAG, { "#include <color_fragment>": "diffuseColor.rgb = paint();", "#include <roughnessmap_fragment>": "float roughnessFactor = gRough;", "#include <metalnessmap_fragment>": "float metalnessFactor = gMetal;", "#include <aomap_fragment>": "reflectedLight.indirectDiffuse *= vAO; reflectedLight.indirectSpecular *= vAO * vAO; reflectedLight.directDiffuse *= mix(1., vAO, .35);", "#include <normal_fragment_maps>": "normal = bumped(-vViewPosition, normal, gBump, faceDirection);",
+      "#include <lights_fragment_end>": "#include <lights_fragment_end>\n float rim = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 4.); reflectedLight.indirectSpecular += gSheen * rim * .22 * mix(vec3(.35, .42, .5), diffuseColor.rgb * 2., .5);", "#include <dithering_fragment>": "#include <dithering_fragment>\n if (uMark > .5) gl_FragColor = vec4(1., 0., 1., 1.);" }); };
   depth.onBeforeCompile = (s) => { Object.assign(s.uniforms, uniforms); s.vertexShader = add(s.vertexShader, VERT, { "#include <begin_vertex>": "vec3 hP, hN; horseSkin(hP, hN); vec3 transformed = hP;" }); };
   return { coat, depth };
 }
@@ -137,7 +137,7 @@ export class Herd {
   constructor(assets, count) {
     this.count = count; this.at = Array.from({ length: count }, () => ({ x: 0, y: 0, z: 0, yaw: 0, phase: 0, amp: 0, roll: 0, pitch: 0, drive: 0, lead: 1, hide: false }));
     this.look = new T.DataTexture(new Float32Array(count * ROWS * 4), count, ROWS, T.RGBAFormat, T.FloatType); this.board = document.createElement("canvas"); this.board.width = this.board.height = CELL * COLS; this.cloth = new T.CanvasTexture(this.board); this.cloth.colorSpace = T.SRGBColorSpace; this.cloth.anisotropy = 8;
-    this.uniforms = { uAnim: { value: assets.anim }, uLook: { value: this.look }, uCoat: { value: assets.coat }, uCloth: { value: this.cloth }, uShift: { value: assets.flesh.shift }, uFace: { value: assets.flesh.face }, uRows: { value: assets.flesh.rows }, uTime: { value: 0 } };
+    this.uniforms = { uAnim: { value: assets.anim }, uLook: { value: this.look }, uCoat: { value: assets.coat }, uCloth: { value: this.cloth }, uShift: { value: assets.flesh.shift }, uFace: { value: assets.flesh.face }, uRows: { value: assets.flesh.rows }, uTime: { value: 0 }, uMark: { value: 0 } };
     const { coat, depth } = materials(this.uniforms); this.material = coat;
     this.level = ["near", "mid", "far"].map((k) => { const s = assets[k], g = new T.InstancedBufferGeometry(), attr = (n, a, size, unit) => g.setAttribute(n, new T.BufferAttribute(a, size, unit));
       attr("position", s.p, 3, true); attr("aUv", s.u, 2, true); attr("aNormal", s.n, 4, true); attr("aBone", s.b, 4, false); attr("aWeight", s.w, 4, true); attr("aPart", s.s, 1, false); attr("aFlesh", s.m, 1, false); g.setIndex(new T.BufferAttribute(s.i, 1));
@@ -154,8 +154,8 @@ export class Herd {
     const [ground, ink, edge] = CLOTH[info.cloth] ?? CLOTH[info.big ? "G1" : "一般"]; put(14, lin(ground)); this.look.needsUpdate = true;
     // ゼッケン。横は後ろから前へ 0.53m、縦は背すじから 0.08〜0.46m の範囲を1枚に描く。騎手の脚に隠れないよう、番号は後ろ寄りに置く
     const c = this.board.getContext("2d"), X = (i % COLS) * CELL, Y = Math.floor(i / COLS) * CELL, kx = CELL / .53, ky = CELL / .38, said = info.cloth !== "一般"; c.save(); c.beginPath(); c.rect(X, Y, CELL, CELL); c.clip(); c.fillStyle = ground; c.fillRect(X, Y, CELL, CELL); c.translate(X, Y); c.scale(kx, ky);
-    if (edge) { c.fillStyle = edge; c.fillRect(0, 0, .014, .4); } c.fillStyle = ink; c.textAlign = "center"; c.textBaseline = "alphabetic"; c.font = "600 .235px Num, sans-serif"; c.save(); c.translate(.215, said ? .248 : .275); c.scale(1.08, 1); c.fillText(info.no, 0, 0, .33); c.restore();
-    if (said) { c.font = '700 .050px "Hiragino Sans", sans-serif'; c.fillText(info.name, .25, .322, .42); } c.restore(); this.cloth.needsUpdate = true;
+    if (edge) { c.fillStyle = edge; c.fillRect(0, .366, .53, .014); } c.fillStyle = ink; c.textAlign = "center"; c.textBaseline = "alphabetic"; c.font = "600 .235px Num, sans-serif"; c.save(); c.translate(.265, said ? .248 : .275); c.scale(info.no > 9 ? .92 : 1.08, 1); c.fillText(info.no, 0, 0, .31); c.restore();
+    if (said) { c.font = '700 .050px "Hiragino Sans", sans-serif'; c.fillText(info.name, .265, .322, .345); } c.restore(); this.cloth.needsUpdate = true;
   }
   // 近い馬ほど細かい形で描く。near / mid は切り替える距離（m）
   update(time, eye, { near = 14, mid = 60, most = 3 } = {}) {
@@ -178,8 +178,8 @@ export function sky({ cloud = .35, dim = 1 } = {}) {
     fragmentShader: `varying vec3 d; uniform float uCloud, uDim; float h(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); } float ns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); } float fb(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 5; i++) { s += a * ns(p); p = p * 2.03 + 7.1; a *= .5; } return s; }
       void main(){ vec3 v = normalize(d); float u = max(v.y, 0.); vec3 clear = mix(vec3(.62, .78, .92), vec3(.10, .29, .66), pow(u, .55)), grey = mix(vec3(.66, .70, .74), vec3(.42, .47, .53), u); vec2 q = v.xz / (v.y + .16) * 1.5; float f = fb(q + 3.), c = smoothstep(1. - uCloud - .22, 1. - uCloud + .22, f) * smoothstep(.0, .10, v.y); vec3 col = mix(clear, grey, smoothstep(.55, .95, uCloud)); col = mix(col, mix(vec3(.98), vec3(.60, .64, .69), smoothstep(.5, .95, uCloud)) * (.82 + .3 * fb(q * 2. + 9.)), c); if (v.y < 0.) col = mix(col, vec3(.26, .30, .22), smoothstep(0., -.08, v.y)); gl_FragColor = vec4(col * uDim, 1.); }` }));
 }
-export function studio(canvas, { shadow = 2048, cloud, dim, sun = 3.1, alpha = false, photo = null, from = [.45, .75, .5] } = {}) {
-  const gl = new T.WebGLRenderer({ canvas, antialias: true, alpha, powerPreference: "high-performance" }); gl.toneMapping = T.ACESFilmicToneMapping; gl.toneMappingExposure = 1.02; gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFShadowMap;
+export function studio(canvas, { shadow = 2048, cloud, dim, sun = 3.1, alpha = false, photo = null, from = [.45, .75, .5], bare = false } = {}) {
+  const gl = new T.WebGLRenderer({ canvas, antialias: !bare, alpha, powerPreference: "high-performance" }); gl.toneMapping = bare ? T.NoToneMapping : T.ACESFilmicToneMapping; gl.toneMappingExposure = 1.02; gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFShadowMap;
   const scene = new T.Scene(), make = () => (photo ? photoSky(photo, from) : sky({ cloud, dim })), dome = make(), pm = new T.PMREMGenerator(gl), lit = new T.Scene(), copy = make(); copy.material.fragmentShader = copy.material.fragmentShader.replace("gl_FragColor", `${photo ? "col = pow(col, vec3(2.2)) * 2.1; " : ""}if (dot(v, normalize(vec3(${from.map((n) => n.toFixed(3))}))) > .985) col = vec3(${photo ? (sun * 2.9).toFixed(1) : "9."}); gl_FragColor`); lit.add(copy); scene.environment = pm.fromScene(lit, 0, .1, 1000).texture; scene.environmentIntensity = .62; pm.dispose();
   const light = new T.DirectionalLight("#fff3df", sun); light.castShadow = true; light.shadow.mapSize.set(shadow, shadow); light.shadow.bias = -.0004; light.shadow.normalBias = .02; scene.add(light, light.target);
   return { gl, scene, dome, light };

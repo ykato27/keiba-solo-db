@@ -50,11 +50,12 @@ export function prepare(race, pace) {
 // 着順だけを決める（試験と、何度も走らせるときに使う）
 export function decide(ready, r) { const { early, late } = ready.places(r), u = late.map((v, i) => ready.base[i] + ready.edge * v + gumbel(r)); return { early, late, u, order: u.map((_, i) => i).sort((a, b) => u[b] - u[a]) }; }
 
-export const STEP = .1;
+export const STEP = .1, STRIDE = 7.3; // 0.1秒ごとに計算する。1完歩は、競走の速さ（毎秒16.7m）で7.3m
+export const strideAt = (v) => STRIDE * Math.pow(clamp(v, 3, 20) / 16.7, .62);
 // 1回ぶんのレース。0.1秒ごとの、進んだ距離 x・内からの幅 y・脚の動き phase を持つ
 export function run(ready, seed) {
   const r = seeded(seed), { distance: D, surface, horses } = ready, n = horses.length, { early, late, u, order } = decide(ready, r), best = u[order[0]];
-  const wide = surface === "芝" ? .17 : .27, gap = u.map((v) => wide * Math.pow(best - v, 1.22)), hot = clamp((ready.front - .2) * 1.6 + normal(r) * .35, -1, 1);
+  const [near, far] = surface === "芝" ? [.135, .012] : [.215, .007], gap = u.map((v) => near * Math.pow(best - v, 1.22) * (1 + far * (best - v) ** 2)) /* 2019〜2025年の、勝ち馬との差の分布に合わせた */, hot = clamp((ready.front - .2) * 1.6 + normal(r) * .35, -1, 1);
   const total = ready.time * (1 + .005 * normal(r)), k = Math.ceil(D / 200), laps = ready.laps?.length === k ? ready.laps : Array.from({ length: k }, (_, i) => (i ? 12.2 : (D - 200 * (k - 1)) / 200 * 12.2 + 1)), tilt = laps.map((v, i) => v * (1 - .018 * hot * (1 - 2 * (i + .5) / k))), sum = tilt.reduce((a, b) => a + b, 0);
   const first = D - 200 * (k - 1), ts = [0], xs = [0]; tilt.forEach((v, i) => { ts.push(ts[i] + v / sum * total); xs.push(i ? xs[i] + 200 : first); });
   // 発走直後は止まった状態から加速する
@@ -67,7 +68,7 @@ export function run(ready, seed) {
   const steps = Math.ceil((total + last + 5) / STEP) + 1, x = horses.map(() => new Float32Array(steps)), y = horses.map(() => new Float32Array(steps)), phase = horses.map(() => new Float32Array(steps));
   for (let s = 0; s < steps; s++) { const t = s * STEP, f = front(t), o = off.map((q) => q(f)), lift = f < D ? Math.min(...o) : 0; for (let i = 0; i < n; i++) x[i][s] = Math.max(s ? x[i][s - 1] : 0, f - o[i] + lift); }
   // 内外の動き。前から順に、前後3m以内の馬と重ならない、いちばん内の場所を選ぶ
-  const now = horses.map((h) => .9 + (h.no - 1) * 1.35), side = now.map(() => 0), want = [...now], taste = horses.map(() => r()); let ph = horses.map(() => r());
+  const now = horses.map((h) => 1.7 + (h.no - 1) * 1.35), side = now.map(() => 0), want = [...now], taste = horses.map(() => r()); let ph = horses.map(() => r());
   for (let s = 0; s < steps; s++) {
     const near = horses.map((_, i) => i).sort((a, b) => x[b][s] - x[a][s]), ahead = x[near[0]][s], home = D - ahead < 380;
     if (s % 3 === 0) for (const i of near) {
@@ -79,7 +80,7 @@ export function run(ready, seed) {
     }
     for (let i = 0; i < n; i++) { const push = near.reduce((a, j) => { if (j === i || Math.abs(x[j][s] - x[i][s]) > 2.7) return a; const d = now[i] - now[j]; return Math.abs(d) < 1.1 ? a + (1.1 - Math.abs(d)) * (d > 0 || (d === 0 && i > j) ? 1 : -1) * 3 : a; }, 0);
       side[i] += (clamp((want[i] - now[i]) * 1.1 + push, -1.6, 1.6) - side[i]) * .25; now[i] = Math.max(.8, now[i] + side[i] * STEP); y[i][s] = now[i];
-      const v = s ? (x[i][s] - x[i][s - 1]) / STEP : 0; ph[i] += v > .3 ? STEP * v / (7.1 * Math.pow(clamp(v, 3, 20) / 16.7, .62)) : 0; phase[i][s] = ph[i]; }
+      const v = s ? (x[i][s] - x[i][s - 1]) / STEP : 0; ph[i] += v > .3 ? STEP * v / strideAt(v) : 0; phase[i][s] = ph[i]; }
   }
   const finish = gap.map((g) => total + g);
   return { D, n, total, last, order, finish, early, late, hot, steps, x, y, phase, end: total + last + 4.5, laps: tilt.map((v) => v / sum * total) };

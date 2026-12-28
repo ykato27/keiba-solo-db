@@ -118,9 +118,13 @@ subprocess.Popen(f"({{steps}}) > {job}.log 2>&1; echo exit $? >> {job}.log", she
                  env={{**os.environ, "KEIBA_DATA_DIR": "/{WORK}/data"}}, start_new_session=True)
 print("学習を開始")"""), flush=True)
     left = [q for q in args.quarters if not (DATA / args.to / q / "meta.json").exists()]
-    seen, limit = 0, time.time() + 3300  # 接続の有効期限（約1時間）より前にやめる
+    seen, lost, limit = 0, 0, time.time() + 3300  # 接続の有効期限（約1時間）より前にやめる
     while time.time() < limit:
-        text = (get(log) or b"").decode()
+        data = get(log)
+        lost = 0 if data is not None else lost + 1
+        if lost > 12:  # 無料の環境は、途中で回収されることがある
+            sys.exit(f"Colabの環境が消えた。残り: {left}。新しい環境で同じコマンドを動かすと、残りだけを学習する")
+        text = (data or b"").decode()
         print(text[seen:], end="", flush=True)
         seen = len(text)
         for q in [q for q in left if f"{q} 保存" in text]:  # 環境が途中で消えても失わないように、終わった四半期から受け取る

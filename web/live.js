@@ -5,7 +5,7 @@ import { Sound, groundOf } from "./sound.js";
 import { lean, styleOf, prepare, run, paceWord, clock, margin, setting } from "./sim.js";
 
 const closet = store("looks", {}), saved = () => closet.read(), lookOf = (h, all = saved()) => dressed(h, all[h.name]);
-const GOINGS = ["良", "稍重", "重", "不良"], VIEWS = { tv: "中継", rider: "騎手の目線", front: "正面", sky: "空から" }, pathD = { play: "M8 5l11 7-11 7z", pause: "M8 5v14M16 5v14", full: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", on: "M4 10v4h3l5 4V6L7 10zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11", off: "M4 10v4h3l5 4V6L7 10zM16 10l5 5M21 10l-5 5" };
+const GOINGS = ["良", "稍重", "重", "不良"], VIEWS = { tv: "中継", side: "並走", rider: "騎手の目線", front: "正面", sky: "空から" }, pathD = { play: "M8 5l11 7-11 7z", pause: "M8 5v14M16 5v14", full: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", on: "M4 10v4h3l5 4V6L7 10zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11", off: "M4 10v4h3l5 4V6L7 10zM16 10l5 5M21 10l-5 5" };
 const ico = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${pathD[k]}"/></svg>`, small = (v) => pct(v, v > 0 && v < .1 ? 1 : 0);
 const webgl = () => { try { return !!document.createElement("canvas").getContext("webgl2"); } catch { return false; } };
 const seg = (name, list, now, label) => `<div class="seg" role="group" aria-label="${label}">${list.map(([k, v]) => `<button data-${name}="${k}" aria-pressed="${k === now}">${v}</button>`).join("")}</div>`;
@@ -20,7 +20,7 @@ function wake() { // ブラウザの決まりで、押した操作の中でし�
 document.addEventListener("visibilitychange", () => { if (sound) document.hidden || !loud ? sound.ctx.suspend() : show && sound.ctx.resume(); });
 
 // ---- 走らせる ---------------------------------------------------------------
-const field = (x) => { const g = going ?? x.r.going; return { id: x.r.id, title: x.r.name || `${x.r.course}${x.r.no}R`, course: x.r.course, surface: x.r.surface, distance: x.r.distance, going: g, horses: x.hs.map((h, i) => ({ ...h, p: x.b.p[i], lean: lean(h.runs), big: !!x.r.video })) }; };
+const field = (x) => { const g = going ?? x.r.going; return { id: x.r.id, date: x.r.date, time: x.r.time, cloth: x.r.cloth ?? (x.r.video ? "G1" : "一般"), big: !!x.r.video, title: x.r.name || `${x.r.course}${x.r.no}R`, course: x.r.course, surface: x.r.surface, distance: x.r.distance, going: g, horses: x.hs.map((h, i) => ({ ...h, p: x.b.p[i], lean: lean(h.runs), big: !!x.r.video })) }; };
 export function runView(x) {
   const race = field(x), all = saved();
   return `<div class="run"><div class="stage" data-run><canvas tabindex="-1" aria-label="${esc(race.title)}を3Dで走らせる映像" role="img"></canvas><div class="hud" hidden><p class="n" data-left></p><p class="n" data-clock></p></div><ol class="live" hidden aria-label="いまの順位"></ol><div class="tags" aria-hidden="true"></div>${window.AudioContext ? `<div class="mute"><button data-sound>${soundFace()}</button><input type="range" data-volume min="0" max="100" step="5" value="${volume}" aria-label="音量" ${loud ? "" : "hidden"}></div>` : ""}<p class="wait" role="status">馬を用意しています</p><button class="btn go" data-go hidden>${ico("play")}スタート</button></div>
@@ -87,7 +87,7 @@ export async function mountDress(x, root) {
 const album = new Map();
 export async function pictures(list) { // [{ canvas, h, race, phase }]
   if (!list.length || !webgl()) return; const all = saved(), todo = []; for (const s of list) { const look = lookOf(s.h, all), key = JSON.stringify([s.race.surface, s.h.name, s.h.no, s.phase, look, s.canvas.clientWidth]), old = album.get(key); if (old) { s.canvas.width = old.width; s.canvas.height = old.height; s.canvas.getContext("2d").drawImage(old, 0, 0); } else todo.push({ canvas: s.canvas, look, key, race: s.race, phase: s.phase, info: { no: s.h.no, frame: s.h.frame, name: s.h.name, big: !!s.race.video } }); }
-  if (!todo.length) return; try { const { photograph } = await import("./race3d.js"); if (!todo.some((s) => s.canvas.isConnected)) return; await photograph(todo); for (const s of todo) if (s.canvas.width) { const c = document.createElement("canvas"); c.width = s.canvas.width; c.height = s.canvas.height; c.getContext("2d").drawImage(s.canvas, 0, 0); album.set(s.key, c); } } catch { /* 絵がなくても、一覧は使える */ }
+  if (!todo.length) return; try { const { photograph } = await import("./poster.js"); if (!todo.some((s) => s.canvas.isConnected)) return; await photograph(todo); for (const s of todo) if (s.canvas.width) { const c = document.createElement("canvas"); c.width = s.canvas.width; c.height = s.canvas.height; c.getContext("2d").drawImage(s.canvas, 0, 0); album.set(s.key, c); } } catch { /* 絵がなくても、一覧は使える */ }
 }
 
 // 画面の外側（app.js）から呼ぶ操作。処理したら true を返す

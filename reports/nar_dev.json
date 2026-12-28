@@ -1,0 +1,68 @@
+{
+ "period": [
+  "2026-04-01",
+  "2026-09-30"
+ ],
+ "gain": {
+  "pools - market": {
+   "mean": 0.0175,
+   "ci": [
+    0.0133,
+    0.0217
+   ],
+   "races": 7115
+  },
+  "ability - pools": {
+   "mean": 0.00123,
+   "ci": [
+    -0.0007,
+    0.0031
+   ],
+   "races": 7115
+  },
+  "ability - market": {
+   "mean": 0.01872,
+   "ci": [
+    0.0142,
+    0.0233
+   ],
+   "races": 7115
+  }
+ },
+ "bets": {
+  "win": {
+   "bets": 0
+  },
+  "quinella": {
+   "bets": 3,
+   "hits": 0,
+   "roi": 0.0,
+   "ci": [
+    0.0,
+    0.0
+   ],
+   "roi_without_top10": 0.0,
+   "expected": 1.0845
+  },
+  "wide": {
+   "bets": 2278,
+   "hits": 40,
+   "roi": 0.5443,
+   "ci": [
+    0.2959,
+    0.8277
+   ],
+   "roi_without_top10": 0.2294,
+   "expected": 1.1531
+  },
+  "exacta": {
+   "bets": 0
+  },
+  "trio": {
+   "bets": 0
+  },
+  "trifecta": {
+   "bets": 0
+  }
+ }
+}

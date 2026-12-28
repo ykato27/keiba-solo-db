@@ -2,6 +2,7 @@
 
 使い方:
     uv run python -m experiments.nar_dev dev      # 2026-04〜09 で比べる → reports/nar_dev.json
+    uv run python -m experiments.nar_dev dev2     # 2回目の決まりで、買い方だけを比べる → reports/nar_dev2.json
     uv run python -m experiments.nar_dev sealed   # 選んだ1つだけを、2026-10〜12 で1回だけ採点する → reports/nar_sealed.json
 """
 
@@ -75,6 +76,20 @@ def signs(race: dict, use: str) -> np.ndarray:
     return np.stack(cols, 1)
 
 
+def blend(sets: list[tuple[np.ndarray, list[int]]]) -> np.ndarray:
+    """2回目の決まり。a + b を1へ（標準偏差0.1）、b を0へ（標準偏差0.5）寄せて、a・b を選ぶ。"""
+    def loss(w):
+        total, grad = (w.sum() - 1) ** 2 / .02 + w[1] ** 2 / .5, np.array([(w.sum() - 1) / .01, (w.sum() - 1) / .01 + w[1] / .25])
+        for x, hit in sets:
+            p = softmax(x @ w)
+            for h in hit:
+                total -= np.log(p[h] + 1e-300)
+                grad += p @ x - x[h]
+        return total, grad
+
+    return minimize(loss, np.array([1.0, 0.0]), jac=True, method="L-BFGS-B").x
+
+
 def logit(sets: list[tuple[np.ndarray, list[int]]], pull: float = 1.0) -> np.ndarray:
     """当たった行の対数尤度が最大になる係数。sets は（手がかり, 当たった行）の一覧。
 
@@ -145,8 +160,9 @@ def spread(by_day: pd.DataFrame, num: str, den: str, seed: int = 20261228) -> li
     return np.quantile(a[pick].sum(1) / b[pick].sum(1), [.025, .975]).round(4).tolist()
 
 
-def run(races: list[dict], start: str, end: str, use: str, kinds: list[str]) -> tuple[pd.DataFrame, dict]:
-    """月ごとに、それより前の月だけで係数を決めて採点する。"""
+def run(races: list[dict], start: str, end: str, use: str, kinds: list[str], second: bool = False) -> tuple[pd.DataFrame, dict]:
+    """月ごとに、それより前の月だけで係数を決めて採点する。second は、nar.yaml の2回目の決まり。"""
+    most, least = (50.0, 1.5) if second else (MOST, 1.0)
     months = sorted({r["month"] for r in races})
     X = {r["id"]: signs(r, use) for r in races}
     like, bets = [], {k: [] for k in kinds}
@@ -169,12 +185,13 @@ def run(races: list[dict], start: str, end: str, use: str, kinds: list[str]) -> 
             r.pop("t", None)
         for bet in kinds:
             sets = [(np.stack([-np.log(o), np.log(h + 1e-12)], 1), hit) for r in recent for _, o, h, hit in [combos(r, bet, l2, l3)] if hit]
-            c = logit(sets, CALM)
+            c = np.array([0.0, 1.0]) if second and bet == "win" else blend(sets) if second else logit(sets, CALM)
             for r in inside:
                 _, o, h, hit = combos(r, bet, l2, l3)
                 p = softmax(np.stack([-np.log(o), np.log(h + 1e-12)], 1) @ c) * (3 if bet == "wide" else 1)
                 ev = p * o
-                pick = [j for j in np.argsort(-ev)[:TOP] if ev[j] >= NEED and o[j] <= MOST]
+                fit = np.where((o <= most) & (o >= least), ev, 0)
+                pick = [j for j in np.argsort(-fit)[:TOP] if fit[j] >= NEED]
                 bets[bet] += [(r["id"], r["date"], float(o[j]), float(p[j]), float(ev[j]), float(o[j]) if j in hit else 0.0) for j in pick]
             print(month, bet, "係数", c.round(2), flush=True)
         for r in recent + inside:
@@ -191,7 +208,7 @@ def roi(d: pd.DataFrame) -> dict:
 
 
 def main(step: str) -> None:
-    start, end = PLAN["periods"][step]
+    start, end = PLAN["periods"][step.rstrip("2")]
     target = ROOT / "reports" / f"nar_{step}.json"
     if target.exists():
         raise SystemExit("採点は済んでいる。やり直さない")
@@ -206,10 +223,13 @@ def main(step: str) -> None:
             d["diff"], d["one"] = d["ll_x"] - d["ll_y"], 1.0
             gain[f"{a} - {b}"] = {"mean": round(d["diff"].mean(), 5), "ci": spread(d.groupby("date")[["diff", "one"]].sum(), "diff", "one"), "races": len(d)}
         report = {"period": [start, end], "gain": gain, "bets": {k: roi(v) for k, v in bets.items()}}
+    elif step == "dev2":
+        likes, bets = run(load(end), start, end, "pools", KINDS, second=True)
+        report = {"period": [start, end], "races": len(likes), "bets": {k: roi(v) for k, v in bets.items()}}
     else:
         kind = PLAN["chosen"]["kind"]
         races = load(end)
-        likes, bets = run(races, start, end, "ability", [kind])
+        likes, bets = run(races, start, end, "pools", [kind], second=True)
         base, _ = run(races, start, end, "market", [])
         d = likes.merge(base, on=["race_id", "date"])
         d["diff"], d["one"] = d["ll_x"] - d["ll_y"], 1.0

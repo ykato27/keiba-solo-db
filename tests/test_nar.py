@@ -95,6 +95,16 @@ def test_オッズがずれた世界では_正しい確率を見つけて_利益
         assert len(v) > 200 and v["back"].mean() > 1.1, (k, len(v), v["back"].mean())
 
 
+def test_2回目の決まりでも_オッズが正しければほとんど買わず_ずれていれば利益が出る():
+    fair, kinds = world(600, 0), ["win", "quinella", "exacta", "trio"]
+    a, bets = dev.run(fair, "2026-04-01", "2026-12-31", "pools", kinds, second=True)
+    share = {k: len(v) / len(a) for k, v in bets.items()}
+    assert max(share.values()) < .3, share
+    _, bets = dev.run(world(600, .6), "2026-04-01", "2026-12-31", "ability", kinds, second=True)
+    for k, v in bets.items():
+        assert v["odds"].max() <= 50 and len(v) > 200 and v["back"].mean() > 1.1, (k, len(v), v["back"].mean())
+
+
 def test_先の月の結果は_前の月の採点に影響しない():
     races = world(300, .4)
     first, _ = dev.run(races, "2026-04-01", "2026-04-30", "ability", [])

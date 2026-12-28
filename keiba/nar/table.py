@@ -26,12 +26,20 @@ def rank_table(runners: pd.DataFrame) -> pd.Series:
     return np.log(d["p"]).groupby([d["field"], d["popularity"].clip(1, 16)]).mean()
 
 
-def load() -> tuple[pd.DataFrame, pd.DataFrame]:
+def load(day: str | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """終わったレースの表。day（YYYY-MM-DD）を渡すと、それより後は捨て、その日のこれから走るレースも残す。"""
     races, runners = pd.read_parquet(OUT / "races.parquet"), pd.read_parquet(OUT / "runners.parquet")
+    if day:
+        races = races[races["date"] <= day]
+    return clean(races, runners, day)
+
+
+def clean(races: pd.DataFrame, runners: pd.DataFrame, day: str | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     runners = runners.merge(races[["race_id", "date", "course"]], on="race_id")
-    runners = runners[~runners["scratched"] & (runners["finish_pos"].notna() | runners["popularity"].notna() | (runners["odds"] > 0))].copy()
+    ahead = runners["date"] == day
+    runners = runners[~runners["scratched"] & (ahead | runners["finish_pos"].notna() | runners["popularity"].notna() | (runners["odds"] > 0))].copy()
     size = runners.groupby("race_id")["horse_no"].transform("size")
-    won = runners["race_id"].isin(runners.loc[runners["finish_pos"] == 1, "race_id"])
+    won = runners["race_id"].isin(runners.loc[runners["finish_pos"] == 1, "race_id"]) | (runners["date"] == day)
     runners = runners[(size >= 4) & won].copy()
     table = rank_table(runners)
     field = runners.groupby("race_id")["horse_no"].transform("size").clip(5, 16)
@@ -70,19 +78,24 @@ def local(races: pd.DataFrame, runners: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def main() -> None:
-    races, runners = load()
-    print(len(races), "レース", len(runners), "頭", flush=True)
-    frame = ratings.attach(table.prepare(races, runners), races, runners)
-    print("基本と相手の強さ", frame.shape, flush=True)
-    for name, part in (("人気の割に", surprise.build(races, runners)), ("力の同時推定", ridge.build(races, runners, 2)), ("地方だけの情報", local(races, runners))):
-        frame = frame.merge(part, on=KEYS, how="left", validate="1:1")
-        print(name, frame.shape, flush=True)
+def build(races: pd.DataFrame, runners: pd.DataFrame, only: set | None = None) -> pd.DataFrame:
+    """only を渡すと、そのレースの行だけを作る。成績の積み上げは全レースで行うので、値は変わらない（keiba/table.py と同じ考え方）。"""
+    wanted = set(runners.loc[runners["horse_id"].isin(runners.loc[runners["race_id"].isin(only), "horse_id"]), "race_id"]) if only else None
+    since = races.loc[races["race_id"].isin(only), "date"].min() if only else None
+    keep = lambda d: d if only is None else d[d["race_id"].isin(only)].reset_index(drop=True)  # noqa: E731
+    frame = keep(ratings.attach(table.prepare(races, runners, tuple(only or ()), wanted), races, runners, wanted))
+    for part in (surprise.build(races, runners, wanted), ridge.build(races, runners, 2, since), local(races, runners)):
+        frame = frame.merge(keep(part), on=KEYS, how="left", validate="1:1")
     frame = frame.drop(columns=[c for c in ID if c in frame and c not in KEYS]).merge(runners[ID], on=KEYS, validate="1:1")
-    keep = [c for c in frame if c not in (*ID, *NOW, "race_no", "popularity") and pd.api.types.is_numeric_dtype(frame[c])]
-    frame[keep] = frame[keep].astype("float32")
-    frame[[*ID, *keep]].to_parquet(OUT / "features.parquet", index=False)
-    print("保存", len(frame), "行", len(keep), "列", flush=True)
+    names = [c for c in frame if c not in (*ID, *NOW, "race_no", "popularity") and pd.api.types.is_numeric_dtype(frame[c])]
+    frame[names] = frame[names].astype("float32")
+    return frame[[*ID, *names]]
+
+
+def main() -> None:
+    frame = build(*load())
+    frame.to_parquet(OUT / "features.parquet", index=False)
+    print("保存", frame.shape, frame["date"].min(), "〜", frame["date"].max(), flush=True)
 
 
 if __name__ == "__main__":

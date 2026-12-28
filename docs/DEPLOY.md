@@ -37,7 +37,7 @@ Cloudflareの中で動くので、Macの電源は関係ありません。無料�
 
 ### 最初の1回の設定
 
-1. Cloudflareの Workers & Pages → kaidoki-keiba → Settings → Builds で、GitHubの `ykato27/keiba-solo-db` をつなぎます。ブランチは `main`、Build command は空、Deploy command は `bash scripts/cloud.sh` にします。main 以外のブランチのビルドは切ります。
+1. Cloudflareの Workers & Pages → kaidoki-keiba → Settings → Builds で、GitHubの `ykato27/keiba-solo-db` をつなぎます。ブランチは `main`、Build command は空、Deploy command は `bash scripts/cloud.sh` にします。main 以外のブランチのビルド（プレビュービルド）は切ります。API token には、Workers の公開と KV の編集ができるものを選びます。
 2. 同じ画面の Deploy Hooks で、`main` を動かすURLを作ります。このURLを知っている人は誰でも更新を始められるので、ほかの場所に書きません。
 3. URLを Worker に登録します。聞かれたら、作ったURLを貼り付けます。
 

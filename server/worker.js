@@ -1,6 +1,7 @@
 // 競馬アプリの見本を、合言葉を知っている人にだけ配る。
 // 設定が1つでも抜けていれば、何も見せずに 503 を返す。
 import { HOME } from "../web/move.js";
+export { RaceDay } from "./raceday.js"; // 開催日の直前オッズを記録する
 
 const HEADERS = {
   "Content-Security-Policy":
@@ -63,8 +64,14 @@ async function wake(env) {
   if (!response.ok) throw new Error(`更新を始められない（${response.status}）`);
 }
 
+const MORNING = "40 23 * * *"; // 8:40の合図。wrangler.jsonc の crons と同じ文字にする
+const raceday = (env, path) => env.RACEDAY.get(env.RACEDAY.idFromName("odds")).fetch(`https://raceday.local${path}`);
+
 export default {
-  async scheduled(_event, env) { await wake(env); },
+  async scheduled(event, env) {
+    const jobs = [wake(env)]; if (event.cron === MORNING) jobs.push(raceday(env, "/start"));
+    const bad = (await Promise.allSettled(jobs)).find((r) => r.status === "rejected"); if (bad) throw bad.reason; // 片方が失敗しても、もう片方は動かす
+  },
   async fetch(request, env) {
     const words = config(env), url = new URL(request.url), now = Date.now();
     if (!words) return reply(503, "合言葉が未設定のため、表示を止めています。");
@@ -85,6 +92,7 @@ export default {
     }
     if (!(await member(request, env, words, now))) return url.pathname === "/" || url.pathname === "/login" ? reply(401, page(), "text/html") : reply(401, "合言葉が必要です。");
     if (!read) return reply(405, "この操作はできません。");
+    const live = url.pathname.match(/^\/live\/(\d{4}-\d\d-\d\d)$/); if (live) return reply(200, await (await raceday(env, `/${live[1]}`)).text(), "application/json"); // 直前オッズ
     return asset(request, env, url.pathname.startsWith("/fonts/") ? "private, max-age=604800" : "private, no-cache");
   },
 };

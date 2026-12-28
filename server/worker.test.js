@@ -57,3 +57,15 @@ test("合言葉の前に配るのは、記録を移す部品だけ", async () =>
 test("どの画面も、開いた側のサイトから操作できないようにする", async () => {
   const env = await make(), [, c] = await enter(env); for (const [u, k] of [[`${OLD}/`, ""], [`${OLD}/app.js`, ""], [`${NEW}/`, ""], [`${NEW}/move`, ""], [`${NEW}/`, c]]) assert.equal((await worker.fetch(new Request(u, { headers: k ? { Cookie: k } : {} }), env)).headers.get("Cross-Origin-Opener-Policy"), "same-origin");
 });
+
+const inbox = () => { const seen = []; return { seen, RACEDAY: { idFromName: (n) => n, get: () => ({ fetch: async (u) => { seen.push(new URL(u).pathname); return Response.json({ day: "2027-01-05", races: {} }); } }) } }; };
+test("直前オッズは、合言葉のある人にだけ返す", async () => {
+  const box = inbox(), env = await make(box); assert.equal((await worker.fetch(get("/live/2027-01-05"), env)).status, 401); assert.deepEqual(box.seen, []);
+  const [, c] = await enter(env), r = await worker.fetch(get("/live/2027-01-05", c), env); assert.equal(r.status, 200); assert.equal(r.headers.get("Cache-Control"), "no-store"); assert.equal((await r.json()).day, "2027-01-05");
+  await worker.fetch(get("/live/start", c), env); assert.deepEqual(box.seen, ["/2027-01-05"]); // 画面から記録を始めることはできない
+});
+test("朝の合図だけが記録を始める。更新の合図が失敗しても記録は始まる", async () => {
+  const box = inbox(), env = await make(box); // HOOK がないので、更新の合図は失敗する
+  await assert.rejects(worker.scheduled({ cron: "45 8 * * *" }, env)); assert.deepEqual(box.seen, []);
+  await assert.rejects(worker.scheduled({ cron: "40 23 * * *" }, env)); assert.deepEqual(box.seen, ["/start"]);
+});

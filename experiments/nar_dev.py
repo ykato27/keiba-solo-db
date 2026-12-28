@@ -1,4 +1,4 @@
-"""地方競馬の予想と買い方の比較。決まりは nar.yaml。学習済みの能力モデルの予想（ability.parquet）と、全券種の確定オッズを使う。
+"""地方競馬の予想と買い方の比較。決まりは nar.yaml。学習済みの能力モデルの予想（ability_<日付>.parquet）と、全券種の確定オッズを使う。
 
 使い方:
     uv run python -m experiments.nar_dev dev      # 2026-04〜09 で比べる → reports/nar_dev.json
@@ -30,7 +30,7 @@ def softmax(s):
 def load(until: str) -> list[dict]:
     """1レースごとに、単勝の支持率、ほかの券種から見た支持率、能力モデルの確率、着順、組み合わせのオッズ。"""
     runners = pd.read_parquet(OUT / "runners.parquet", columns=["race_id", "horse_no", "odds", "finish_pos", "scratched"])
-    score = pd.read_parquet(OUT / "ability.parquet")
+    score = pd.concat([pd.read_parquet(p) for p in sorted(OUT.glob("ability_2*.parquet"))])
     score = score[score["date"] <= until]
     base = score.merge(runners, on=["race_id", "horse_no"])
     out = []

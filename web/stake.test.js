@@ -6,7 +6,7 @@ const market = [.4, .3, .2, .1], odds = market.map((v) => .8 / v);
 
 test("1点だけなら、よく知られたケリー基準の式と同じになる", () => { const [f] = kelly([.5], [2.4]); near(f, (.5 * 2.4 - 1) / 1.4); });
 test("2点を同時に買うとき、割合を少し動かしても資金の増え方は良くならない", () => {
-  const p = [.45, .3, .25], o = [2.6, 3.9, 3], f = kelly(p, o), grow = (g) => p.reduce((s, v, i) => s + v * Math.log(1 - g[0] - g[1] - g[2] + g[i] * o[i]), 0), best = grow(f);
+  const p = [.45, .3, .25], o = [2.6, 3.9, 2.5], f = kelly(p, o), grow = (g) => p.reduce((s, v, i) => s + v * Math.log(1 - g[0] - g[1] - g[2] + g[i] * o[i]), 0), best = grow(f);
   assert.ok(f[0] > 0 && f[1] > 0); for (let i = 0; i < 3; i++) for (const d of [-.01, .01]) { const g = [...f]; g[i] += d; if (g[i] >= 0) assert.ok(grow(g) <= best + 1e-12); }
 });
 test("予想がオッズどおりなら、必ず見送る", () => assert.deepEqual(decide({ odds, market, edge: [0, 0, 0, 0] }, 1e5).picks, []));

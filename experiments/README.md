@@ -5,6 +5,7 @@
 - `plan.yaml`・`confirm.yaml`・`extra.yaml`・`discount.yaml`: 結果を見る前に書いた決まりと、そのあとの経過
 - `backtest.py`・`confirm.py`・`improve*.py`・`tickets.py`: 採点のコード。結果は `reports/` にある
 - `colab/`: 比較のときに使った学習のコード
+- `timing.yaml`・`timing.py`・`timing.mjs`: 発走前のオッズで選んだ場合と、確定オッズで選んだ場合の比較。開催日の記録がたまるたびに動かす
 - `discount.py`: 「割安」と見た馬の見込みを控えめにする比較。これから走るレースで判定する
 
 当時の手順をそのまま動かすときは、タグ `v2.0.0` を使ってください。特徴量の表をまとめる前のコードがそろっています。

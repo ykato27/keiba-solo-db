@@ -107,7 +107,8 @@ def appearance(row, looks: dict, key: bytes) -> dict:
     番号は手元の鍵がないと計算できないので、馬主の名簿と突き合わせても名前には戻せない。勝負服が分かる馬には付けない。
     """
     coat, silk = looks["coat"].get(str(row.horse_id)), looks["silk"].get(row.owner)
-    return {**({"coat": coat} if coat else {}), **({"silk": silk} if silk else {"stable": hmac.new(key, str(row.owner).encode(), hashlib.sha256).hexdigest()[:8]})}
+    kana = looks.get("name", {}).get(str(row.horse_id))
+    return {**({"coat": coat} if coat else {}), **({"kana": kana} if kana else {}), **({"silk": silk} if silk else {"stable": hmac.new(key, str(row.owner).encode(), hashlib.sha256).hexdigest()[:8]})}
 
 
 def horse_info(row, race: pd.Series, runs: list) -> dict:

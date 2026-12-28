@@ -2,8 +2,8 @@
 
 - sky-*.webp: 空の上半分。太陽が横の中央に来るように回し、画面にそのまま出せる明るさにする
 - sand.webp / sand-normal.webp: ダートの色と凹凸
-- trees.webp / trees-normal.webp / trees.json: 木を横から見た画像8枚と、それぞれの面の向き
-使い方: uv run --no-project --with numpy --with opencv-python-headless --with OpenEXR python avatar/scenery.py [sky] [sand] [trees]
+- trees.webp / trees-normal.webp / trees.json: 木を横から見た画像12枚と、それぞれの面の向き。上から、葉の茂った木8枚、冬の落葉樹2枚、桜2枚（下の4枚は、枝分かれを計算して OpenCV で描く）
+使い方: uv run --no-project --with numpy --with opencv-python-headless --with OpenEXR python avatar/scenery.py [sky] [sand] [trees] [bare]
 """
 
 import json
@@ -127,6 +127,32 @@ def spread(img, alpha):
     return full / np.maximum(weight, 1e-4)[..., None]
 
 
+def branches(seed, bloom):
+    """枝分かれを計算して、葉のない木を描く。bloom=True なら、枝先に桜の花を付ける。"""
+    r, n = np.random.default_rng(seed), CELL * 3
+    wood, tips = np.zeros((n, n), np.float32), []
+    tone = np.zeros((n, n), np.float32)
+
+    def grow(x, y, turn, long, thick, depth):
+        steps = 5
+        for _ in range(steps):  # 少しずつ曲がりながら伸びる。上へ向かう力も加える
+            turn += r.normal(0, .10) + (np.pi / 2 - turn) * .035; q = x + np.cos(turn) * long / steps, y - np.sin(turn) * long / steps; w = max(1, int(round(thick)))
+            cv2.line(wood, (int(x * 8), int(y * 8)), (int(q[0] * 8), int(q[1] * 8)), 1.0, w, cv2.LINE_AA, 3); cv2.line(tone, (int((x - w * .2) * 8), int(y * 8)), (int((q[0] - w * .2) * 8), int(q[1] * 8)), 1.0, max(1, w // 2), cv2.LINE_AA, 3); x, y = q; thick *= .965
+            if depth >= 3 and r.random() < .5: tips.append((x, y, depth))
+            if 1 <= depth < 8 and r.random() < .42: grow(x, y, turn + r.choice([-1, 1]) * r.uniform(.5, 1.0), long * r.uniform(.45, .7), thick * .5, depth + 2)
+        if depth >= 8 or long < 9: tips.append((x, y, depth)); return
+        for k in range(2 if r.random() < .75 else 3): grow(x, y, turn + (k - .5) * r.uniform(.45, .85) + r.normal(0, .12), long * r.uniform(.72, .88), thick * r.uniform(.62, .74), depth + 1)
+
+    grow(n / 2, n * .995, np.pi / 2 + r.normal(0, .05), n * .172, n * .030, 0)
+    color = np.dstack([.070 + .05 * tone, .085 + .06 * tone, .105 + .075 * tone]) * (.8 + .4 * cv2.GaussianBlur(r.random((n, n)).astype(np.float32), (0, 0), 1.5)[..., None]); alpha = wood
+    if bloom:
+        for x, y, _ in [tips[i] for i in r.permutation(len(tips))[:2600]]:
+            v = r.uniform(.62, 1.0) * (.72 + .28 * np.clip(1 - y / (n * .75), 0, 1))
+            for _ in range(7): c = (int(x + r.normal(0, 13)), int(y + r.normal(0, 11))); s = int(r.integers(3, 8)); cv2.circle(alpha, c, s, 1.0, -1, cv2.LINE_AA); cv2.circle(color, c, s, tuple(float(k) for k in np.array([.76, .68, .84]) * v * r.uniform(.85, 1.08)), -1, cv2.LINE_AA)
+    flat = np.zeros((n, n, 3), np.float32); flat[..., 2] = 1; flat[..., 0] = -tone * .5
+    return np.clip(alpha, 0, 1), color.astype(np.float32), rounded(alpha, flat) if bloom else flat
+
+
 def trees():
     cells, colors, normals = [], [], []
     for raw, turns in TREES:
@@ -148,8 +174,20 @@ def trees():
             cells.append(round(info["cell"] / info["height"], 3))  # 木の高さに対する、画像1枚の大きさ
             print(f"  {raw} 高さ{info['height']:.1f}m 葉と幹の面積 {(a > .5).mean():.0%}")
     sheet = lambda xs: np.vstack([np.hstack(xs[:4]), np.hstack(xs[4:])])
-    save("trees", sheet(colors), 84)
-    save("trees-normal", cv2.resize(sheet(normals).astype(np.float32), (CELL * 2, CELL), interpolation=cv2.INTER_AREA), 84)
+    save("trees", sheet(colors), 90)
+    save("trees-normal", cv2.resize(sheet(normals).astype(np.float32), (CELL * 2, CELL), interpolation=cv2.INTER_AREA), 90)
+    (OUT / "trees.json").write_text(json.dumps(cells) + "\n")
+    bare()
+
+
+def bare():
+    """いまの画像の3段目に、冬の落葉樹と桜を足す（すでにあれば描き直す）。"""
+    cells, colors, normals = json.loads((OUT / "trees.json").read_text())[:8], [], []
+    for seed, bloom in ((11, False), (13, False), (21, True), (34, True)):
+        alpha, color, normal = branches(seed, bloom); y, x = np.nonzero(alpha > .3); tall = len(alpha) - y.min(); a = cv2.resize(alpha, (CELL, CELL), interpolation=cv2.INTER_AREA)
+        colors.append(np.dstack([srgb(spread(cv2.resize(color, (CELL, CELL), interpolation=cv2.INTER_AREA), a)), np.clip(a * (1.0 if bloom else 1.7), 0, 1)])); normals.append(spread(cv2.resize(normal, (CELL, CELL), interpolation=cv2.INTER_AREA), a)[..., ::-1] * .5 + .5); cells.append(round(len(alpha) / tall, 3))
+    for name, row, h in (("trees", colors, CELL * 2), ("trees-normal", [cv2.resize(x.astype(np.float32), (CELL // 2, CELL // 2), interpolation=cv2.INTER_AREA) for x in normals], CELL)):
+        save(name, np.vstack([cv2.imread(str(OUT / f"{name}.webp"), cv2.IMREAD_UNCHANGED)[:h].astype(np.float32) / 255, np.hstack(row)]), 88)
     (OUT / "trees.json").write_text(json.dumps(cells) + "\n")
 
 
@@ -162,3 +200,5 @@ if __name__ == "__main__":
         sand()
     if "trees" in want:
         trees()
+    if "bare" in want:
+        bare()

@@ -15,7 +15,7 @@ test("服色の文を、地色・柄・袖に読み分ける", () => {
 });
 test("記録がない馬は仮の色だと分かり、同じ馬主の馬は同じ勝負服になる", () => {
   const a = natural({ name: "A", stable: 77 }), b = natural({ name: "B", stable: 77, coat: "芦毛" });
-  assert.deepEqual(a.silk, b.silk); assert.deepEqual(a.guess, { coat: true, silk: true }); assert.equal(b.coat, "芦毛"); assert.equal(b.guess.coat, false);
+  assert.deepEqual(a.silk, b.silk); assert.deepEqual(a.guess, { coat: true, silk: true, trim: true }); assert.equal(b.coat, "芦毛"); assert.equal(b.guess.coat, false);
   for (let i = 0; i < 300; i++) { const n = natural({ name: `馬${i}`, stable: i }); assert.ok(n.coat in COATS && n.silk.body in BODY && n.silk.ink in COLORS && n.silk.ink !== n.silk.base); }
 });
 test("着せ替えは、変えた項目だけを上書きする", () => { const d = dressed({ name: "A", silk: "黒、赤襷" }, { coat: "白毛", silk: { base: "桃" } }); assert.equal(d.coat, "白毛"); assert.equal(d.silk.base, "桃"); assert.equal(d.silk.body, "襷"); assert.equal(d.own, true); });

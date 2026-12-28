@@ -4,7 +4,7 @@
 着地している間はひづめが地面で滑らないことを条件に、角度を解き直す。
 着地の順番は 左後→右後→左前→右前→空中（右手前）。右左を入れ替えれば左手前になる。
 角度は横から見た回転（正 = 前へ上がる向き）で、親の骨に対する、立った姿勢からの変化。1完歩を48こまで持つ。
-騎手は、道中（折り合い）と直線（追う）の2種類を作る。
+騎手は、持ったまま・押す・鞭（左右）・上体を起こす、の5種類を作る。
 使い方: uv run --with opencv-python-headless python avatar/gait.py [--draw 絵の出力先]
 """
 
@@ -55,7 +55,7 @@ for n in ("root", "croup", "loin", "chest", "neck1", "neck2", "neck3", "head"):
     ang[n] = seen[n].copy()
 lift = -.075 + (rise - rise.mean()) * .8
 for i, (base, amp) in enumerate(((8, 3), (6, 4), (6, 5), (6, 6))):  # 尾は後ろへ流れる
-    ang[f"tail{i + 1}"] = -rad(base + (18, 22, 20, 14)[i] + wave(.25 + .10 * i, amp)) - (ang["croup"] * .75 if i == 0 else 0)
+    ang[f"tail{i + 1}"] = -rad(base + (8, 14, 12, 8)[i] + wave(.25 + .10 * i, amp)) - (ang["croup"] * .75 if i == 0 else 0)
 
 
 def pose(a=None, up=None, extra=None):
@@ -133,42 +133,55 @@ def reach(a, upper, lower, target, bend):
         a[u] = wrap(w1 - np.arctan2(r1[1], r1[0]) - t); a[l] = wrap(w2 - w1 - np.arctan2(r2[1], r2[0]) + np.arctan2(r1[1], r1[0]))
 
 
-def ride(a, drive):
-    """騎手の姿勢。腰は馬の上下を膝で吸収し、手は首の動きについて行く。追うときは、首が伸びるのに合わせて手と体を前へ押す。"""
+MODES = ("cruise", "drive", "whipL", "whipR", "up")
+
+
+def ride(a, mode):
+    """騎手の姿勢。腰は馬の上下を膝で吸収し、手は首の動きについて行く。
+    cruise=持ったまま、drive=首が伸びるのに合わせて手と体を前へ押す、whipL/R=片手で押しながら反対の手で鞭を振る、up=上体を起こして抑える（発走直後とゴール後）"""
     global hips
+    up, push_on = mode == "up", mode not in ("cruise", "up"); hit = mode[-1] if mode.startswith("whip") else ""
     seat = world("loin", a)[0]; bob = seat - seat.mean(0); push = np.sin(2 * np.pi * (ph - .52))  # 前脚が着くころ、首が前へ伸びる
-    hips = np.c_[-bob[:, 0] + (.045 * push if drive else .008 * push), -bob[:, 1] * .62 - (.035 if drive else 0) + (.018 * np.cos(2 * np.pi * (ph - .1)) if drive else 0)]
-    base = -(world("loin", a)[1])
-    a["hips"] = base * .85 + rad((-4 + 5 * push) if drive else (0 + 1.5 * push)); a["back"] = base * .15 + rad((-5 - 4 * push) if drive else (0 - 1.0 * push)); a["skull"] = rad((8 + 2 * push) if drive else (0 + .5 * push))
+    hips = np.c_[-bob[:, 0] * .9 + (.050 * push if push_on else .008 * push) + (-.03 if up else 0), -bob[:, 1] * .62 - (.045 if push_on else 0) + (.020 * np.cos(2 * np.pi * (ph - .1)) if push_on else 0) + (.055 if up else 0)]
+    base = -(world("loin", a)[1]); lean = rad(-6 + 5 * push) if push_on else rad((26 if up else 0) + 1.5 * push)
+    a["hips"] = base * .85 + lean; a["back"] = base * .15 + (rad(-6 - 4 * push) if push_on else rad((10 if up else 0) - 1.0 * push)); a["skull"] = rad(10 + 2 * push) if push_on else rad((-24 if up else 0) + .5 * push)
     hand = np.array(rider.HAND)[[0, 2]]; foot = np.array(rider.ANKLE)[[0, 2]]
-    ahead = np.c_[(.05 + .075 * push) if drive else .012 * push, (.015 - .02 * push) if drive else 0 * push]
-    reach(a, "upper", "lower", lambda s: tip("neck1", a, hand + [.0, .0]) + ahead, -1)
+    ahead = np.c_[.045 + .115 * push, .025 - .030 * push] if push_on else np.c_[(-.10 if up else 0) + .012 * push, (.035 if up else 0) + 0 * push]
+    swing = np.interp(ph, [0, .25, .45, .60, .72, 1], [0, .55, 1, .25, -.25, 0])  # 鞭を振り上げて、後ろへ打つ
+    shoulder = lambda s: world("upper" + s, a)[0]
+    aim = lambda s: shoulder(s) + np.c_[-.10 - .10 * swing, .02 + .30 * swing] if s == hit else tip("neck1", a, hand) + ahead
+    reach(a, "upper", "lower", aim, -1)
+    if hit:  # 振り上げたひじは、前ではなく後ろ上へ向く
+        one = dict(a); reach(one, "upper", "lower", aim, 1); a["upper" + hit], a["lower" + hit] = one["upper" + hit], one["lower" + hit]
     reach(a, "leg", "calf", lambda s: tip("chest", a, foot), 1)
     for s in "LR":
-        a["foot" + s] = -(world("calf" + s, a)[1]) + rad(-4); a["hand" + s] = -(world("lower" + s, a)[1]) * .6 + rad(4)
+        a["foot" + s] = -(world("calf" + s, a)[1]) + rad(-4); a["hand" + s] = -(world("lower" + s, a)[1]) * (1 if s == hit else .6) + (rad(-35 - 65 * swing) if s == hit else rad(4))
     return a, hips.copy()
 
 
-def stretch(a):
-    """追っているときの馬。首を低く前へ伸ばす。"""
-    a = dict(a); a["neck1"] = a["neck1"] - rad(4 + wave(.52, 2.0)); a["neck2"] = a["neck2"] - rad(3); a["head"] = a["head"] + rad(6); return a
+def carriage(a, mode):
+    """騎手に合わせた馬の首。追うときは低く前へ、抑えるときは高く。"""
+    a = dict(a)
+    if mode == "up": a["neck1"] = a["neck1"] + rad(8); a["neck2"] = a["neck2"] + rad(5); a["head"] = a["head"] - rad(3)
+    elif mode != "cruise": a["neck1"] = a["neck1"] - rad(5 + wave(.52, 2.5)); a["neck2"] = a["neck2"] - rad(3); a["head"] = a["head"] + rad(7)
+    return a
 
 
-cruise, h1 = ride(dict(ang), False)
-drive, h2 = ride(stretch(ang), True)
+made = {m: ride(carriage(ang, m), m) for m in MODES}
+cruise = made["cruise"][0]
 
 
 def sheet(a, h): return dict(rot=[np.round(a[n], 4).tolist() for n in RIG.names], hips=np.round(h, 4).tolist())
 
 
 OUT = HERE.parent / "web" / "avatar" / "gait.json"
-OUT.write_text(json.dumps({"frames": N, "stride": STRIDE, "land": LAND, "stay": STAY, "bones": RIG.names, "root": np.round(lift, 4).tolist(), "cruise": sheet(cruise, h1), "drive": sheet(drive, h2)}, separators=(",", ":")))
+OUT.write_text(json.dumps({"frames": N, "stride": STRIDE, "land": LAND, "stay": STAY, "bones": RIG.names, "root": np.round(lift, 4).tolist(), **{m: sheet(*made[m]) for m in MODES}}, separators=(",", ":")))
 for n in ("scapulaL", "armL", "foreL", "cannonL", "pasternL", "thighL", "shinL", "hcannonL", "hpasternL", "neck1", "neck2", "neck3", "head", "legL", "calfL", "upperL", "lowerL"):
     v = np.rad2deg(cruise[n]); j = np.abs(np.diff(v, append=v[0])).max(); print(f"{n:10s} {v.min():6.0f}〜{v.max():4.0f}度  1こまの最大変化 {j:4.1f}度")
 if "--draw" in sys.argv:
     import cv2
     rows = []
-    for a, h in ((cruise, h1), (drive, h2)):
+    for a, h in made.values():
         T = pose(a, extra={"hips": h}); row = []
         for k in range(0, N, 6):
             im = np.full((330, 430, 3), 235, np.uint8); P = lambda p: (int(200 + p[0] * 125), int(300 - p[1] * 125)); cv2.line(im, (0, 300), (430, 300), (90, 150, 90), 1)

@@ -68,22 +68,22 @@ export function run(ready, seed) {
   const steps = Math.ceil((total + last + 5) / STEP) + 1, x = horses.map(() => new Float32Array(steps)), y = horses.map(() => new Float32Array(steps)), phase = horses.map(() => new Float32Array(steps));
   for (let s = 0; s < steps; s++) { const t = s * STEP, f = front(t), o = off.map((q) => q(f)), lift = f < D ? Math.min(...o) : 0; for (let i = 0; i < n; i++) x[i][s] = Math.max(s ? x[i][s - 1] : 0, f - o[i] + lift); }
   // 内外の動き。前から順に、前後3m以内の馬と重ならない、いちばん内の場所を選ぶ
-  const now = horses.map((h) => 1.7 + (h.no - 1) * 1.35), side = now.map(() => 0), want = [...now], taste = horses.map(() => r()); let ph = horses.map(() => r());
+  const now = horses.map((h) => 1.7 + (h.no - 1) * 1.35), side = now.map(() => 0), want = [...now], taste = horses.map(() => r()); let ph = horses.map(() => r()); const own = seeded(seed + 77), gait = horses.map(() => .955 + .09 * own()); // 馬ごとの歩幅の違い（±4.5%）
   for (let s = 0; s < steps; s++) {
     const near = horses.map((_, i) => i).sort((a, b) => x[b][s] - x[a][s]), ahead = x[near[0]][s], home = D - ahead < 380;
     if (s % 3 === 0) for (const i of near) {
-      let pick = now[i], low = 1e9; const reach = ahead < 60 ? .9 : 99, ideal = home ? .9 + taste[i] * Math.min(11, n * .72) : .9;
+      let pick = now[i], low = 1e9; const reach = ahead < 60 ? .9 : 99, ideal = home ? .9 + Math.pow(taste[i], 1.5) * Math.min(11, n * .72) : .9;
       for (let c = .9; c < 16; c += .45) { if (Math.abs(c - now[i]) > reach) continue; let cost = (home ? .10 : .28) * Math.abs(c - ideal) + .22 * Math.abs(c - now[i]);
-        for (let j = 0; j < n; j++) if (j !== i) { const dx = Math.abs(x[j][s] - x[i][s]), dy = Math.abs(want[j] * .5 + now[j] * .5 - c); if (dx < 3.4 && dy < 1.25) cost += (1.25 - dy) * 9 * (dx < 2.7 ? 1 : (3.4 - dx) / .7); if (dx < 3.0 && (now[j] - now[i]) * (now[j] - c) < 0) cost += 7; }
+        for (let j = 0; j < n; j++) if (j !== i) { const dx = Math.abs(x[j][s] - x[i][s]), dy = Math.abs(want[j] * .5 + now[j] * .5 - c); if (dx < 3.4 && dy < 1.05) cost += (1.05 - dy) * 11 * (dx < 2.7 ? 1 : (3.4 - dx) / .7); if (dx < 3.0 && (now[j] - now[i]) * (now[j] - c) < 0) cost += 7; }
         if (cost < low) { low = cost; pick = c; } }
       want[i] = pick;
     }
-    for (let i = 0; i < n; i++) { const push = near.reduce((a, j) => { if (j === i || Math.abs(x[j][s] - x[i][s]) > 2.7) return a; const d = now[i] - now[j]; return Math.abs(d) < 1.1 ? a + (1.1 - Math.abs(d)) * (d > 0 || (d === 0 && i > j) ? 1 : -1) * 3 : a; }, 0);
+    for (let i = 0; i < n; i++) { const push = near.reduce((a, j) => { if (j === i || Math.abs(x[j][s] - x[i][s]) > 2.7) return a; const d = now[i] - now[j]; return Math.abs(d) < .98 ? a + (.98 - Math.abs(d)) * (d > 0 || (d === 0 && i > j) ? 1 : -1) * 3 : a; }, 0);
       side[i] += (clamp((want[i] - now[i]) * 1.1 + push, -1.6, 1.6) - side[i]) * .25; now[i] = Math.max(.8, now[i] + side[i] * STEP); y[i][s] = now[i];
-      const v = s ? (x[i][s] - x[i][s - 1]) / STEP : 0; ph[i] += v > .3 ? STEP * v / strideAt(v) : 0; phase[i][s] = ph[i]; }
+      const v = s ? (x[i][s] - x[i][s - 1]) / STEP : 0; ph[i] += v > .3 ? STEP * v / strideAt(v) / gait[i] : 0; phase[i][s] = ph[i]; }
   }
   const finish = gap.map((g) => total + g);
-  return { D, n, total, last, order, finish, early, late, hot, steps, x, y, phase, end: total + last + 4.5, laps: tilt.map((v) => v / sum * total) };
+  return { D, n, total, last, order, finish, early, late, hot, steps, x, y, phase, gait, end: total + last + 4.5, laps: tilt.map((v) => v / sum * total) };
 }
 export const paceWord = (hot) => (hot > .35 ? "速い流れ" : hot < -.35 ? "ゆったりした流れ" : "平均的な流れ");
 export const clock = (t) => `${t >= 60 ? `${Math.floor(t / 60)}:` : ""}${t >= 60 ? (t % 60).toFixed(1).padStart(4, "0") : (t % 60).toFixed(1)}`;

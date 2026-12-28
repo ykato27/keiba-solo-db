@@ -34,6 +34,7 @@ INDEX = RIG.at
 A, B = RIG.head, RIG.tail
 FLESH, WIDE = 24, 256  # 表面の動きのこま数、画像の横幅
 rng = np.random.default_rng(7)
+CALM = {"silk": .024, "sleeve": .016, "pants": .020, "cap": .014, "boot": .010, "skin": .007}
 
 
 def reduce(p, f, n, faces, focus=None):
@@ -49,6 +50,13 @@ def reduce(p, f, n, faces, focus=None):
     near = cKDTree(q).query(a)[1]
     grow = 1 if focus is None else 1 + (k - 1) * np.exp(-((d[near] / r) ** 2))[:, None]
     return p[near] + (a - q[near]) / grow, t, n[near]
+
+
+def calm(p, n, at, wide=.013):
+    """布の表面の向き。まわり wide（m）の向きをならし、網目の角が見えないようにする。"""
+    t = cKDTree(p); out = np.empty((len(at), 3))
+    for i, near in enumerate(t.query_ball_point(at, wide)): v = n[near].sum(0) if near else n[t.query(at[i])[1]]; out[i] = v / (np.linalg.norm(v) + 1e-9)
+    return out
 
 
 def ribbon(line, wide, thick, sides=5, normal=None):
@@ -249,34 +257,34 @@ def main():
     drop = lambda p, k=.004: (lambda i: bp[i] + bn[i] * k)(tree.query(p)[1])  # 体の表面に沿わせる
 
     def hair(kit, scale, seg, sides):
-        count = int(430 * scale)
+        count = int(640 * scale)
         for i in range(count):  # たてがみ。細い毛束を植え、風で後ろへ流す。近くの毛束どうしを少しまとめる
             t = (i + rng.uniform(-.3, .3)) / count; clump = np.sin(t * 61) * .5 + np.sin(t * 143 + 1) * .5
             root = crest[int(np.clip(t, 0, 1) * 59)] + [rng.normal(0, .004), rng.uniform(-.014, .012), -.006]
-            long = (.085 + .060 * np.sin(np.pi * min(1, t * 1.1 + .1))) * rng.uniform(.6, 1.25) * (1 + .22 * clump); s = np.linspace(0, 1, seg)
-            line = root + np.c_[-long * (.95 * s + .15 * s ** 2), -(.030 * np.minimum(1, s * 2.2) + .020 * s) * (1 + .5 * clump) + rng.normal(0, .010) * s, .022 * np.sin(s * np.pi * .8) * (1 + .6 * clump) - long * .62 * s ** 1.7 + rng.normal(0, .008) * s]
-            p, f, n, u = ribbon(line, (.0062 / scale ** .7) * np.sin(np.pi * np.clip(s * .82 + .18, 0, 1)) ** .7 + .0006, .0022 * (1 - s) + .0006, sides)
+            long = (.066 + .040 * np.sin(np.pi * min(1, t * 1.1 + .1))) * rng.uniform(.6, 1.15) * (1 + .22 * clump); s = np.linspace(0, 1, seg)
+            line = root + np.c_[-long * (.82 * s + .10 * s ** 2), -(.030 * np.minimum(1, s * 2.2) + .020 * s) * (1 + .5 * clump) + rng.normal(0, .010) * s, .012 * np.sin(s * np.pi * .8) * (1 + .6 * clump) - long * 1.02 * s ** 1.35 + rng.normal(0, .010) * s]
+            p, f, n, u = ribbon(line, (.0048 / scale ** .7) * np.sin(np.pi * np.clip(s * .82 + .18, 0, 1)) ** .7 + .0006, .0022 * (1 - s) + .0006, sides)
             kit.add("hair", p, f, n, near_bones(np.repeat(line[:1], len(p), 0), ["neck1", "neck2", "neck3"], 5), u, rng.random())
         for i in range(int(70 * scale)):  # 前髪
             s = np.linspace(0, 1, seg); y = rng.uniform(-.026, .026)
             line = np.array([1.165, y * .5, 1.990]) + np.c_[-(.03 + .10 * rng.random()) * s, y * 1.4 * s, .050 * np.sin(np.pi * s * .8) * rng.uniform(.6, 1.2) - .012 * s]  # 風で後ろへなびく
             p, f, n, u = ribbon(line, (.0060 / scale ** .7) * np.sin(np.pi * np.clip(s * .8 + .2, 0, 1)) ** .7 + .0008, .003 * (1 - s) + .0008, sides)
             kit.add("hair", p, f, n, pack(np.array([INDEX["head"]]), np.ones((len(p), 1))), u * .5, rng.random())
-        bend = np.array([(-.845, 0, 1.445), (-.92, 0, 1.445), (-1.01, 0, 1.37), (-1.08, 0, 1.20), (-1.115, 0, 1.02), (-1.125, 0, .84), (-1.12, 0, .62)])
+        bend = np.array([(-.845, 0, 1.445), (-.92, 0, 1.445), (-1.01, 0, 1.37), (-1.08, 0, 1.20), (-1.115, 0, 1.02), (-1.125, 0, .84), (-1.12, 0, .60)])
         at = np.linspace(0, 1, 7)
-        for i in range(int(520 * scale)):  # 尾
-            a, start, end = rng.uniform(0, 2 * np.pi), rng.uniform(0, .20) ** 1.0, rng.uniform(.72, 1.0)
-            s = np.linspace(start, end, seg + 2); r = (.020 + .070 * np.sin(np.pi * np.clip(s * .9, 0, 1)) ** 1.1) * rng.uniform(.25, 1) ** .5
+        for i in range(int(640 * scale)):  # 尾
+            a, start, end = rng.uniform(0, 2 * np.pi), rng.uniform(0, .20) ** 1.0, rng.uniform(.62, 1.0)
+            s = np.linspace(start, end, seg + 2); r = (.020 + .070 * np.sin(np.pi * np.clip(s * .9, 0, 1)) ** 1.1 + .055 * np.clip(s - .45, 0, 1) * rng.uniform(0, 1.6)) * rng.uniform(.25, 1) ** .5
             line = np.c_[[np.interp(s, at, bend[:, k]) for k in range(3)]].T + np.c_[np.cos(a) * r * .75, np.sin(a) * r, .0 * s]
             q = (s - start) / (end - start)
-            p, f, n, u = ribbon(line, (.0075 / scale ** .7) * np.sin(np.pi * np.clip(q * .84 + .16, 0, 1)) ** .7 + .0008, .0028 * (1 - q) + .0008, sides)
+            p, f, n, u = ribbon(line, (.0062 / scale ** .7) * np.sin(np.pi * np.clip(q * .84 + .16, 0, 1)) ** .7 + .0008, .0028 * (1 - q) + .0008, sides)
             kit.add("hair", p, f, n, near_bones(p, ["tail1", "tail2", "tail3", "tail4"], 4), u, rng.random())
         dock, f, n, u = ribbon(bend[:4] - [[-.02, 0, 0], [0] * 3, [0] * 3, [0] * 3], [.040, .034, .026, .012], [.036, .032, .024, .012], 10)
         kit.add("hair", dock, f, n, near_bones(dock, ["croup", "tail1", "tail2"], 4), u, .5)
 
     def cloth(kit, nx, nt):
         """ゼッケン。胴の中心から外へ光線を飛ばし、体の表面に沿わせる。u=前後、v=背すじからの長さ"""
-        xs, ang = np.linspace(-.215, .315, nx), np.linspace(-1.62, 1.62, nt)
+        xs, ang = np.linspace(-.275, .315, nx), np.linspace(-1.62, 1.62, nt)
         o = np.stack(np.meshgrid(xs, ang, indexing="ij"), -1).reshape(-1, 2)
         start = np.c_[o[:, 0], np.zeros(len(o)), np.full(len(o), 1.20)]
         ray = np.c_[np.zeros(len(o)), np.sin(o[:, 1]), np.cos(o[:, 1])]
@@ -295,7 +303,7 @@ def main():
         f = np.concatenate([np.stack([v(i, j), v(i, j + 1), v(i + 1, j + 1)], -1).reshape(-1, 3), np.stack([v(i, j), v(i + 1, j + 1), v(i + 1, j)], -1).reshape(-1, 3)])
         c = np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]])
         if (c * n.reshape(-1, 3)[f[:, 0]]).sum() < 0: f = f[:, ::-1]
-        kit.add("cloth", p, f, n.reshape(-1, 3), body_skin(p), (o[:, 0] + .215) / .53, length.reshape(-1), flesh=True)
+        kit.add("cloth", p, f, n.reshape(-1, 3), body_skin(p), (o[:, 0] + .275) / .59, length.reshape(-1), flesh=True)
 
     def strap(kit, line, wide, thick, part="leather", lift=.005, seg=24, skin=None, sides=6):
         line = np.array(line, float)
@@ -322,22 +330,31 @@ def main():
             p, f, n, u = ribbon(c + np.c_[np.cos(a) * .026, np.zeros(len(a)), np.sin(a) * .026], .0035, .0035, sides)
             kit.add("metal", p, f, n, head(p), u, 0)
             s = np.linspace(0, 1, 10 if seg > 12 else 4)[:, None]
-            hand = np.array([.640, .047 * k, 1.722])
-            line = c * (1 - s) + hand * s - np.c_[0 * s, 0 * s, .035 * np.sin(np.pi * s)] + np.c_[0 * s, .100 * k * np.sin(np.pi * s) ** .8 * (.55 + .45 * s), 0 * s]
-            p, f, n, u = ribbon(line, .008, .0025, 4)
-            kit.add("rein", p, f, n, pack(np.array([INDEX["head"], INDEX["hand" + "LR"[k < 0]]]), np.c_[1 - u, u]), u, 0)
+            # 手綱。ハミから拳まで、首の横に沿わせる。途中は首の骨に、両端は頭と拳に付ける
+            hand = np.array(rider.fit((.618, .047 * k, 1.722))); m = 26 if seg > 12 else 9; s = np.linspace(0, 1, m)[:, None]
+            line = c * (1 - s) + hand * s - np.c_[0 * s, 0 * s, .030 * np.sin(np.pi * s)]; side = np.zeros(m)
+            hit, i, _ = mesh.ray.intersects_location(np.c_[line[:, 0], np.full(m, .6 * k), line[:, 2]], np.tile([0, -k, 0], (m, 1)), multiple_hits=True); np.maximum.at(side, i, hit[:, 1] * k)
+            out = gaussian_filter(np.maximum(np.abs(line[:, 1]), np.where(side > 0, side + .024, 0)), 1.4 if m > 9 else .6, mode="nearest"); ease = np.minimum(1, np.minimum(s[:, 0] * 5, (1 - s[:, 0]) * 12)); line[:, 1] = k * (np.abs(line[:, 1]) * (1 - ease) + np.maximum(out, np.abs(line[:, 1])) * ease)
+            p, f, n, u = ribbon(line, .0105, .003, 4); w = np.zeros((len(p), len(BONES))); near, nw = near_bones(p, ["neck1", "neck2", "neck3"], 5); mid = np.clip(np.minimum((u - .12) / .26, (1 - u) / .22), 0, 1)
+            np.put_along_axis(w, near, nw * mid[:, None], 1); w[:, INDEX["head"]] += (1 - mid) * (u < .5); w[:, INDEX["hand" + "LR"[k < 0]]] += (1 - mid) * (u >= .5)
+            kit.add("rein", p, f, n, pack(np.arange(len(BONES)), w), u, 0)
+            if k > 0:  # 余った手綱。拳から首の横へ垂れる
+                q = np.linspace(0, 1, m); loop = np.c_[.60 + .15 * np.sin(np.pi * q * .5) - .03 * q, np.full(m, .0), 1.71 - .20 * np.sin(np.pi * q)]; side = np.zeros(m)
+                hit, i, _ = mesh.ray.intersects_location(np.c_[loop[:, 0], np.full(m, .6), loop[:, 2]], np.tile([0, -1, 0], (m, 1)), multiple_hits=True); np.maximum.at(side, i, hit[:, 1]); loop[:, 1] = gaussian_filter(np.maximum(side + .026, .05), 1.2, mode="nearest"); loop[0] = hand
+                p, f, n, u = ribbon(loop, .0095, .003, 4); w = np.zeros((len(p), len(BONES))); near, nw = near_bones(p, ["neck1", "chest"], 5); mid = np.clip(u / .3, 0, 1); np.put_along_axis(w, near, nw * mid[:, None], 1); w[:, INDEX["handL"]] += 1 - mid
+                kit.add("rein", p, f, n, pack(np.arange(len(BONES)), w), u, 0)
+            s = np.linspace(0, 1, 10 if seg > 12 else 4)[:, None]
             # 鐙革と鐙
-            top, foot = np.array([.13, .15 * k, 1.520]), np.array([.150, .266 * k, 1.385])
+            top, foot = np.array([.13, .15 * k, 1.520]), np.array(rider.fit((.150, .266 * k, 1.385)))
             line = top * (1 - s) + foot * s + np.c_[0 * s, .04 * k * np.sin(np.pi * s), 0 * s]
             p, f, n, u = ribbon(line, .010, .003, 4)
             kit.add("leather", p, f, n, pack(np.array([INDEX["chest"], INDEX["foot" + "LR"[k < 0]]]), np.c_[1 - u, u]), u, 0)
             a = np.linspace(0, 2 * np.pi, 16 if seg > 12 else 8)
-            p, f, n, u = ribbon(np.array([.165, .266 * k, 1.352]) + np.c_[0 * a, np.cos(a) * .052, np.sin(a) * .045], .012, .004, sides, normal=np.c_[0 * a, np.cos(a), np.sin(a)])
+            p, f, n, u = ribbon(np.array(rider.fit((.165, .266 * k, 1.352))) + np.c_[0 * a, np.cos(a) * .052, np.sin(a) * .045], .012, .004, sides, normal=np.c_[0 * a, np.cos(a), np.sin(a)])
             kit.add("metal", p, f, n, pack(np.array([INDEX["foot" + "LR"[k < 0]]]), np.ones((len(p), 1))), u, 0)
-            line = np.array([.660, -.062, 1.765]) + np.array([-.52, -.13, -.13]) * s
-            if k < 0:  # 鞭は右手
-                p, f, n, u = ribbon(line, .008 - .004 * s[:, 0], .008 - .004 * s[:, 0], sides)
-                kit.add("whip", p, f, n, pack(np.array([INDEX["handR"]]), np.ones((len(p), 1))), u, 0)
+            line = np.array(rider.fit((.640, .058 * k, 1.752))) + np.array([-.66, .10 * k, -.07]) * s  # 鞭。使う側だけを画面で見せる（v が左右）
+            p, f, n, u = ribbon(line, .0075 - .003 * s[:, 0] + .008 * (s[:, 0] > .9), .0065 - .003 * s[:, 0], sides)
+            kit.add("whip", p, f, n, pack(np.array([INDEX["hand" + "LR"[k < 0]]]), np.ones((len(p), 1))), u, k)
         ring = [(.245, .25 * np.sin(a), 1.15 - .34 * np.cos(a)) for a in np.linspace(-2.2, 2.2, 24)]
         strap(kit, ring, .038, .004, lift=.012, seg=seg * 2, sides=sides)  # 腹帯
 
@@ -348,7 +365,7 @@ def main():
         return f.surface(RIG.rest(), (-.30, -.34, 1.25), (.50, .34, 1.75), step)
 
     sp, sf, sn = saddle(.006)
-    levels = {"near": (34000, 17000, 1.0, 8, 3, 60, 72, 24, 6, (18, 24)), "mid": (10000, 5200, .34, 5, 3, 22, 26, 10, 4, (8, 10)), "far": (3000, 1700, .10, 3, 3, 8, 12, 6, 3, (5, 6))}
+    levels = {"near": (34000, 17000, 1.0, 6, 3, 60, 72, 24, 6, (18, 24)), "mid": (10000, 5200, .34, 5, 3, 22, 26, 10, 4, (8, 10)), "far": (3000, 1700, .10, 3, 3, 8, 12, 6, 3, (5, 6))}
     total = sum(len(v[1]) for v in jockey.values())
     moving = []
     for name, (faces, man, hairs, seg, side, nx, nt, sseg, ssides, ball) in levels.items():
@@ -358,6 +375,7 @@ def main():
         for k, (p, f, n) in jockey.items():
             more = {"skin": 2.2, "cap": 1.4, "goggle": 3, "glove": 3}.get(k, .85)
             p, f, n = reduce(p, f, n, int(man * more * len(f) / total))
+            if k in CALM: n = calm(*jockey[k][::2], p, CALM[k])
             kit.add(k, p, f, n, near_bones(p, joints[k], 5), *around(k, p))
         for k in (1, -1):
             e = np.array(horse.EYE) * [1, k, 1]

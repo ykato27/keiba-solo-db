@@ -1,4 +1,4 @@
-"""馬の毛色と馬主の勝負服を、日本語版Wikipediaの記事から集める。3Dの馬の見た目に使う。
+"""馬の毛色と日本語の馬名、馬主の勝負服を、日本語版Wikipediaの記事から集める。3Dの馬の見た目に使う。
 
 - 毛色: 競走馬の記事の表にある「色」。WikidataのnetkeibaのID（JRAの登録番号と同じ）で馬と結び付ける
 - 勝負服: 馬主の記事にある「黒、赤襷、袖赤一本輪」のような服色の文。馬主の日本語名は、その馬主の馬の記事から引く
@@ -108,7 +108,8 @@ def main() -> None:
     owners = {en: c.most_common(1)[0][0] for en, c in names.items()}
     about = articles(sorted(set(owners.values())), intro=False)
     silks = {en: s for en, ja in owners.items() if (s := silk_of(about.get(ja, "")))}
-    OUT.write_text(json.dumps({"coat": coats, "silk": silks}, ensure_ascii=False, indent=1))
+    kana = {k: re.sub(r"\s*[（(].*?[）)]$", "", t) for k, t in wanted.items()}  # ゼッケンに書く日本語の馬名
+    OUT.write_text(json.dumps({"coat": coats, "silk": silks, "name": kana}, ensure_ascii=False, indent=1))
     share = runners["owner"].isin(silks).mean()
     print(f"毛色{len(coats)}頭（記事{len(wanted)}）、勝負服{len(silks)}馬主（記事のある馬主{len(about)}、延べ出走の{share:.0%}）")
     print(Counter(coats.values()).most_common())

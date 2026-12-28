@@ -52,6 +52,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(cloud, "publish", lambda changed: done.append(("書き出し", changed)))
     monkeypatch.setattr(cloud, "shell", lambda *a: done.append("公開"))
     monkeypatch.setattr(cloud.export, "FILMS", data / "films.json")
+    monkeypatch.setattr(cloud.export, "CALENDAR", data / "calendar.json")
     for key in ("YOUTUBE_API_KEY", "KAGGLE_USERNAME", "KAGGLE_API_TOKEN"):
         monkeypatch.delenv(key, raising=False)
 

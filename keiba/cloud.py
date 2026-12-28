@@ -239,6 +239,7 @@ def run(store, dry: bool) -> int:
     day, status, client, todo = None, 0, None, None
     try:
         client, days = update.connect(update.years(now))
+        export.CALENDAR.write_text(json.dumps(days))  # 「次の開催日」を画面に出すため
         results = [d for d in update.finished(days, now) if d > manifest["until"]]
         day = target(now)
         day = day if day in days and day > (results or [manifest["until"]])[-1] else None

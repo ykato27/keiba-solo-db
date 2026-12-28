@@ -1,15 +1,49 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 const kept = new Map(); globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
-const { tally, paid, marks, streak, number, quizPick, answers, words } = await import("./quiz.js"), { anniversary } = await import("./home.js");
+// data/ の代わり。5問×2日分と、中央・地方の開催日
+const horses = (win, odds = [2, 4, 8, 16, 32]) => odds.map((o, i) => ({ no: i + 1, frame: i + 1, name: `H${i + 1}`, sexAge: "牡4", carried: 57, jockey: "J", odds: o, finish: ((i - win + 1 + 5) % 5) + 1, edge: 0 }));
+const race = (id, win, more = {}) => ({ id, date: "2025-05-01", course: "東京", no: 1, time: "10:00", distance: 1600, surface: "芝", going: "良", horses: horses(win), pay: { win: { [win]: win * 100 } }, ...more });
+const set = (k) => ({ races: [1, 2, 3, 4, 5].map((w) => race(`${k}${w}`, w)), horses: {} }), day = (date, list) => list.map(([id, no, time, more = {}]) => ({ ...race(id, 2), date, no, time, ...more })), blank = (r) => ({ ...r, pay: {}, horses: r.horses.map(({ finish, ...h }) => h) });
+const files = { index: { quiz: 2, days: [{ date: "2027-01-05", ahead: true }, { date: "2027-01-04" }] }, record: { cal: { b: 1, l2: 1, l3: 1 } }, quiz0: set("a"), quiz1: set("b"), "nar-index": { days: [{ date: "2027-01-04" }] },
+  "day-2027-01-04": day("2027-01-04", [["j1", 1, "09:50"], ["j2", 11, "15:40", { grade: "G3", title: "中山金杯" }]]), "day-2027-01-05": day("2027-01-05", [["k1", 9, "14:00"], ["k2", 10, "14:40"], ["k3", 11, "15:20", { grade: "G3", title: "京都金杯" }], ["k4", 12, "16:00"], ["k5", 1, "09:50"], ["k6", 2, "10:20"]]).map(blank), "nar-2027-01-04": day("2027-01-04", [["n1", 10, "19:00"], ["n2", 11, "20:10"]]).map(blank) };
+globalThis.fetch = async (path) => { const f = /^data\/(.*)\.json$/.exec(path)?.[1]; return f in files ? { ok: true, json: async () => structuredClone(files[f]) } : { ok: false, status: 404 }; };
+const Q = await import("./quiz.js"), D = await import("./duel.js"), H = await import("./home.js"), F = await import("./fans.js");
 
-const q = (win, ours, crowd) => ({ win, ours, crowd }), qs = [q({ 3: 420 }, 3, 5), q({ 1: 180 }, 2, 1), q({ 7: 2500 }, 1, 1), q({ 4: 330, 9: 150 }, 9, 4), q({ 2: 260 }, 2, 2)];
-test("あなた・予想・1番人気を、単勝100円ずつの払戻で比べる", () => {
-  const t = tally(qs, [3, 2, 7, 4, 1]); assert.deepEqual(t.me, { hits: 3, back: 3250, v: [420, 0, 2500, 330, 0] }); assert.deepEqual([t.ours.hits, t.ours.back], [3, 830]); assert.deepEqual([t.crowd.hits, t.crowd.back], [3, 770]); assert.equal(paid(qs[0], 5), 0);
-  assert.equal(marks(t.me.v), "🟩⬜🟩🟩⬜"); assert.equal(words("2026-12-28", t), "買いどき競馬 腕だめし 12月28日\n🟩⬜🟩🟩⬜ 3,250円\nこのサイトの予想 830円／1番人気 770円"); assert.equal(tally(qs, [3]).ours.v.length, 1);
+test("あなた・予想・1番人気を、単勝100円ずつの払戻と3着以内で比べる", async () => {
+  const qs = await Q.sets("2026-12-28"), t = Q.tally(qs, [1, 1, 3, 1, 4]); assert.deepEqual(t.me.v, [100, 0, 300, 0, 0]); assert.equal(t.me.hits, 2); assert.equal(t.me.back, 400);
+  assert.deepEqual(t.crowd.v, [100, 0, 0, 0, 0]); assert.equal(t.ours.hits, 1); assert.equal(t.me.m[0], 2); assert.equal(Q.marks([2, 0, 1]), "🟩⬜🟨"); assert.equal(Q.tally(qs, [3]).ours.v.length, 1);
+  assert.match(Q.words("2026-12-28", t), /2\/5的中（サイトの予想は1\/5）\n同じ5問に挑戦: https:\/\/kaidoki-keiba\.pages\.dev\/#quiz-2026-12-28$/);
+  assert.ok(Math.abs(Q.luck(qs, 0) - 1) < 1e-9); assert.ok(Q.luck(qs, 1) > Q.luck(qs, 2) && Q.luck(qs, 5) > 0);
 });
-test("答えは1日5つまで。続けた日数は、今日がまだでも途切れない", () => {
-  for (const d of ["2026-12-28", "2026-12-29", "2026-12-30"]) for (let i = 0; i < 7; i++) quizPick(d, i + 1); assert.equal(answers("2026-12-29").length, 5);
-  assert.equal(streak("2026-12-30"), 3); assert.equal(streak("2026-12-31"), 3); assert.equal(streak("2027-01-01"), 0); quizPick("2026-12-31", 1); assert.equal(streak("2026-12-31"), 3); assert.equal(number("2026-12-28"), 1); assert.equal(number("2027-01-01"), 5);
+test("答えは、出した日の、出した問題に付く。二重に押しても、日付をまたいでも、ずれない", async () => {
+  await Q.quizPick("2026-12-28", 0, 1); await Q.quizPick("2026-12-28", 0, 5); assert.deepEqual(Q.answers("2026-12-28"), [1]); await Q.quizPick("2026-12-28", 3, 5); assert.deepEqual(Q.answers("2026-12-28"), [1]);
+  for (let i = 1; i < 5; i++) await Q.quizPick("2026-12-28", i, i + 1); assert.equal(Q.answers("2026-12-28").length, 5); assert.deepEqual(Q.answers("2026-12-29"), []); assert.equal(Q.career().hits, 5); assert.equal(Q.career().won, 1);
 });
-test("この時期の名レースは、年をまたいでいちばん近い日を選ぶ", () => { const c = ["2023-12-24", "2024-05-26", "2025-12-28", "2025-01-06"].map((date) => ({ date })); assert.equal(anniversary(c, "2026-12-28").date, "2025-12-28"); assert.equal(anniversary(c, "2027-01-04").date, "2025-01-06"); assert.equal(anniversary(c, "2026-06-01").date, "2024-05-26"); });
+test("続けた日数は、今日がまだでも途切れない", async () => {
+  for (const d of ["2026-12-29", "2026-12-30"]) for (let i = 0; i < 5; i++) await Q.quizPick(d, i, 1); assert.equal(Q.streak("2026-12-30"), 3); assert.equal(Q.streak("2026-12-31"), 3); assert.equal(Q.streak("2027-01-01"), 0); assert.equal(Q.number("2026-12-28"), 1); assert.equal(Q.number("2027-01-01"), 5);
+});
+test("問題が入れ替わった日は、前の答えを別のレースに当てない", async () => {
+  const b = JSON.parse(kept.get("quiz")); b["2027-01-02"] = { ids: ["old"], picks: [18] }; kept.set("quiz", JSON.stringify(b)); assert.match(await Q.quizView("2027-01-02"), /問題が入れ替わったので/); await Q.quizPick("2027-01-02", 0, 3); assert.deepEqual(Q.answers("2027-01-02"), [3]);
+});
+test("保存できない端末でも、答え合わせまで進める", async () => { const set = localStorage.setItem; localStorage.setItem = () => { throw new Error("いっぱい"); }; assert.equal(await Q.quizPick("2027-01-03", 0, 2), false); assert.match(await Q.quizView("2027-01-03"), /1問目/); localStorage.setItem = set; assert.equal(Q.answers("2027-01-03").length, 1); });
+
+test("本番の5レースは、重賞と後半のレースから選び、発走の早い順に並べる", () => { assert.deepEqual(D.five(files["day-2027-01-05"]).map((r) => r.id), ["k6", "k1", "k2", "k3", "k4"]); });
+test("本番のレースは、選べるレースが残っている日を出す", async () => {
+  assert.equal((await D.stage(new Date("2027-01-04T10:00"))).day.date, "2027-01-04"); assert.equal((await D.stage(new Date("2027-01-04T17:00"))).day.date, "2027-01-05"); const none = await D.stage(new Date("2027-01-06T10:00")); assert.equal(none, null);
+});
+test("本番の答え合わせは、選んだときの予想と比べ、結果がないレースは数えない", async () => {
+  D.pick("2027-01-04", "race", "j2", 2, 1, 1); D.pick("2027-01-05", "race", "k1", 3, 1, 1); const r = await D.review(), d = r.find((v) => v.day === "2027-01-04"); assert.equal(d.open.length, 1); assert.deepEqual([d.open[0].res.me, d.open[0].res.pay, d.open[0].res.ours], [1, 200, 5]); assert.equal(r.find((v) => v.day === "2027-01-05").open.length, 0);
+});
+test("「今日」は、残りのレースがある日を選び、結果は着順が入った日から出す", async () => {
+  assert.equal((await H.next("race", new Date("2027-01-04T10:00"))).day.date, "2027-01-04"); assert.equal((await H.next("race", new Date("2027-01-04T21:00"))).day.date, "2027-01-05"); assert.equal(await H.next("race", new Date("2027-01-05T17:00")), null); assert.equal((await H.latest("race")).day.date, "2027-01-04"); assert.equal(await H.latest("nar"), null);
+  const s = await H.next("race", new Date("2027-01-04T21:00")), t = H.order(s, "2027-01-04").map((r) => r.time); assert.deepEqual(t, [...t].sort());
+});
+test("この時期の名レースは、年をまたいでいちばん近い日を選ぶ", () => { const c = ["2023-12-24", "2024-05-26", "2025-12-28", "2025-01-06"].map((date) => ({ date })); assert.equal(H.anniversary(c, "2026-12-28").date, "2025-12-28"); assert.equal(H.anniversary(c, "2027-01-04").date, "2025-01-06"); assert.equal(H.anniversary(c, "2026-06-01").date, "2024-05-26"); });
+
+test("推し馬は、中央と地方を分けて残し、外しても元に戻せる", async () => {
+  assert.ok(F.cheer({ name: "H2", kana: "H2", runs: [] }, "race")); assert.ok(F.isFan({ name: "H2" })); assert.equal(F.fans()[0].area, "race"); assert.equal("kana" in F.fans()[0], false); const o = await F.outings(F.fans(), "race"); assert.equal(o.get("H2").day, "2027-01-05");
+  const was = F.leave("H2"); assert.equal(F.isFan({ name: "H2" }), false); assert.equal(F.leave("H2"), undefined); F.back("H2", was); assert.equal(F.fans()[0].area, "race");
+});
+test("予定のファイルは、日本時間の発走時刻で、区切りの文字を逃がす", () => { const v = F.calendar(["ウマ,A", "2027-01-05", "23:55", "東京11R"]); assert.match(v, /DTSTART;TZID=Asia\/Tokyo:20270105T235500\r\n/); assert.match(v, /SUMMARY:ウマ\\,A 発走（東京11R）/); });
+test("控えは、このサイトの記録だけを戻す", () => { const text = H.backup(); kept.clear(); assert.ok(H.restore(text) >= 3); assert.ok(kept.has("quiz")); assert.throws(() => H.restore('{"app":"ほか","data":{}}')); H.restore(JSON.stringify({ app: "kaidoki-keiba", data: { evil: "{}", fans: "{}" } })); assert.equal(kept.has("evil"), false); });

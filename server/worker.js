@@ -89,7 +89,7 @@ export default {
       let found = null; for (const [name, saved] of Object.entries(words)) if (same(mark, saved)) found = name;
       if (!found) return reply(403, page("合言葉が違います。"), "text/html");
       const until = now + DAYS * 864e5;
-      return reply(303, "", "text/plain", { Location: "/#classic", "Set-Cookie": `${COOKIE}=${found}.${until}.${await sign(env.SECRET, `session:${found}:${until}:${words[found]}`)}; Path=/; Max-Age=${DAYS * 86400}; HttpOnly; Secure; SameSite=Lax` });
+      return reply(303, "", "text/plain", { Location: "/", "Set-Cookie": `${COOKIE}=${found}.${until}.${await sign(env.SECRET, `session:${found}:${until}:${words[found]}`)}; Path=/; Max-Age=${DAYS * 86400}; HttpOnly; Secure; SameSite=Lax` });
     }
     if (!(await member(request, env, words, now))) return url.pathname === "/" || url.pathname === "/login" ? reply(401, page(), "text/html") : reply(401, "合言葉が必要です。");
     if (!read) return reply(405, "この操作はできません。");

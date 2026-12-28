@@ -12,6 +12,7 @@
 import hashlib
 import hmac
 import json
+import re
 import secrets
 
 import numpy as np
@@ -27,6 +28,7 @@ SHOW_FROM, END = "2025-12-01", "2025-12-31"
 PAST = DATA_DIR / "predictions_past.parquet"  # 終わったレースの予想（keiba/backfill.py）
 CLASSICS = ("SATSUKI SHO", "OKA SHO", "YUSHUN HIMBA", "KIKUKA SHO")
 RUNS = 10
+CALENDAR = DATA_DIR / "calendar.json"  # 中央の開催日の一覧（YYYYMMDD）。更新のたびに取り直す
 LOOKS = DATA_DIR / "looks.json"  # 毛色と勝負服（keiba/looks.py）
 FILMS = DATA_DIR / "films.json"  # 公式の映像（keiba/videos.py）
 KEY = DATA_DIR / "stable.key"  # 馬主の番号を作る鍵。なくすと、仮の勝負服の色が変わるだけ
@@ -132,12 +134,12 @@ def horse_info(row, race: pd.Series, runs: list) -> dict:
     }
 
 
-def cloth(title) -> str:
-    """ゼッケンの色を決める、レースの格。"""
+def cloth(title, condition="") -> str:
+    """ゼッケンの色を決める、レースの格。重賞ではないオープン競走（リステッドを含む）は、文字が黄色になる。"""
     title = str(title or "").upper()
     if "(G1)" in title:
         return "ダービー" if "TOKYO YUSHUN" in title and "HIMBA" not in title else "クラシック" if any(k in title for k in CLASSICS) else "G1"
-    return "G2" if "(G2)" in title else "G3" if "(G3)" in title else "特別" if title.strip() else "一般"
+    return "G2" if "(G2)" in title else "G3" if "(G3)" in title else "一般" if not title.strip() else "OP" if "(L)" in title or not re.search("Allowance|Maiden|Newcomer", str(condition or "Allowance")) else "特別"
 
 
 def card(race_id: str, race: pd.Series, entries: pd.DataFrame, pay: dict) -> dict:
@@ -146,7 +148,7 @@ def card(race_id: str, race: pd.Series, entries: pd.DataFrame, pay: dict) -> dic
               for r in entries.itertuples()]
     ahead = {"asOf": race["as_of"], "asOfDay": race["as_of_day"], "goingFrom": race["going_from"] if isinstance(race["going_from"], str) else None} if "as_of" in race else {}
     return {"id": race_id, "date": race["date"], "course": race["course"], "no": int(race["race_no"]), "time": race["post_time"],
-            "distance": int(race["distance"]), "surface": surface(race["surface"]), "going": GOING[race["going"]], "horses": horses, "pay": pay, "cloth": cloth(race["title"]), **(dict(zip(("title", "grade"), named)) if (named := graded.japanese(race["title"])) else {}), **({"early": True} if race.get("early") else {}), **({"film": race["film"]} if isinstance(race.get("film"), str) else {}), **ahead}
+            "distance": int(race["distance"]), "surface": surface(race["surface"]), "going": GOING[race["going"]], "horses": horses, "pay": pay, "cloth": cloth(race["title"], race.get("condition")), **(dict(zip(("title", "grade"), named)) if (named := graded.japanese(race["title"])) else {}), **({"early": True} if race.get("early") else {}), **({"film": race["film"]} if isinstance(race.get("film"), str) else {}), **ahead}
 
 
 def write(name: str, value) -> None:
@@ -187,7 +189,8 @@ def main(only: set | None = None) -> None:
         if old.stem.split("-", 1)[1] not in days:
             old.unlink()
     sets = quiz.pick(runners, races["title"], END)
-    write("index", {"quiz": len(sets), "days": [{"date": d, **({"ahead": True} if d in set(ahead["date"]) else {})} for d in days]})
+    dates = [f"{d[:4]}-{d[4:6]}-{d[6:]}" for d in json.loads(CALENDAR.read_text())] if CALENDAR.exists() else []
+    write("index", {"quiz": len(sets), "next": sorted(d for d in dates if d > max(days))[:12], "days": [{"date": d, **({"ahead": True} if d in set(ahead["date"]) else {})} for d in days]})
     if only is not None:
         return print(f"{sorted(only)} を書き直した。全{len(days)}開催日")
 

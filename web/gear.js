@@ -1,6 +1,6 @@
 // 着せ替えで足す立体。avatar/ で作った馬と騎手の形に、読み込んだあとで継ぎ足す。
 // 座標は馬の形と同じ（x が前、y が左、z が上。単位は m）。色と柄は avatar.js の塗り分けが持つ。
-export const PARTS = { 丸い飾り: 18, リボン: 19, チークピーシーズ: 20, パシファイア: 21, 編み込み: 22, 帽子の玉: 23, ポニーテール: 24, 三つ編み: 25, お団子: 26, ボブ: 27 };
+export const PARTS = { 丸い飾り: 18, リボン: 19, チークピーシーズ: 20, パシファイア: 21, 編み込み: 22, 帽子の玉: 23, ポニーテール: 24, 三つ編み: 25, お団子: 26, ボブ: 27, 優勝レイ: 28, 毛糸玉: 29 };
 const FIRST = 18, { sin, cos, PI, hypot, max, min, round } = Math;
 // 見せる部品の一覧を、1つの数にまとめる
 const BITS = { ...PARTS, 騎手なし: FIRST + 14 }; export const shown = (list) => list.reduce((s, k) => s + (k in BITS ? 2 ** (BITS[k] - FIRST) : 0), 0);
@@ -32,6 +32,12 @@ export function outfit(s, fine = 1) {
   }
   ball(19, dock([0, 0, .014]), [.010, .012, .014], seg(6), seg(10), tail);
 
+  ball(29, dock([0, 0, .020]), [.034, .036, .034], seg(12), seg(16), tail, .05);
+
+  // 優勝レイ。首の付け根に掛け、左右へ膝の上まで垂らす
+  const ridge = curve([[.400, 1.664], [.500, 1.688], [.600, 1.718], [.700, 1.778], [.750, 1.820]]), hang = curve([[0, 0], [.055, -.020], [.112, -.085], [.160, -.190], [.205, -.300], [.252, -.405], [.276, -.520], [.282, -.680], [.282, -.840], [.282, -1.000]]), chest = [[2, 0, 0, 0], [255, 0, 0, 0]];
+  sheet(28, seg(26) * 2, seg(8), chest, (i, j) => { const v = i * 2 - 1, [x, top] = ridge(j), [y, drop] = hang(Math.abs(v)), low = drop < -.3 ? Math.max(0, (-.3 - drop) / .7) : 0, z = top + drop * (1 - low) + (1.70 + drop - top - drop * (1 - low)) * low + drop * low * 0, wave = .010 * low * sin(j * 14); return [[x, Math.sign(v) * (y + wave), z], [0, Math.sign(v) * (.35 + Math.abs(v)), 1 - Math.min(1, Math.abs(v) * 2.2)], [j, v]]; });
+
   // チークピーシーズ。頬革に沿った羊毛の筒
   const head = [[6, 0, 0, 0], [255, 0, 0, 0]];
   for (const e of [-1, 1]) { const line = curve([[1.170, .092, 1.900], [1.183, .100, 1.850], [1.204, .104, 1.800], [1.231, .103, 1.750], [1.266, .092, 1.702], [1.302, .079, 1.655]].map(([x, y, z]) => [x, y * e, z]));
@@ -47,10 +53,10 @@ export function outfit(s, fine = 1) {
   // 騎手。帽子の玉と髪
   const skull = [[36, 0, 0, 0], [255, 0, 0, 0]], back = (i) => (i < .25 ? skull : i < .5 ? [[36, 35, 0, 0], [128, 127, 0, 0]] : [[35, 0, 0, 0], [255, 0, 0, 0]]);
   ball(23, [.418, 0, 2.112], [.024, .024, .023], seg(12), seg(16), skull, .06);
-  const fall = curve([[.338, 0, 1.972], [.302, 0, 2.004], [.262, .005, 2.046], [.196, .012, 2.060], [.120, .018, 2.056], [.045, .022, 2.040]]);
-  for (const [dy, w] of [[0, 1], [.010, .72], [-.010, .72]]) tube(24, (t) => { const p = fall(t * (.88 + .12 * w)); return [p[0], p[1] + dy * (.4 + t), p[2] + (w - 1) * .008]; }, (i) => { const k = w * (.007 + .013 * sin(min(1, i * 2.4) * PI / 2)) * Math.sqrt(max(.03, 1 - i ** 3)); return [k * .72, k]; }, seg(18), seg(10), back);
-  tube(25, fall, (i) => { const k = (.0135 - .005 * i) * (.80 + .20 * Math.abs(sin(i * 9 * PI))) * (i > .93 ? .75 : 1); return [k * .85, k * 1.15]; }, seg(44), seg(10), back);
-  ball(26, [.292, 0, 2.026], [.027, .032, .029], seg(12), seg(16), skull, .03);
+  const fall = curve([[.345, 0, 1.962], [.310, .004, 1.990], [.272, .012, 2.026], [.205, .024, 2.036], [.135, .034, 2.030], [.070, .042, 2.012]]);
+  for (const [dy, w] of [[0, 1], [.010, .72], [-.010, .72]]) tube(24, (t) => { const p = fall(t * (.88 + .12 * w)); return [p[0], p[1] + dy * (.4 + t), p[2] + (w - 1) * .008]; }, (i) => { const k = w * (.007 + .013 * sin(min(1, i * 2.4) * PI / 2)) * Math.sqrt(max(.03, 1 - i ** 3)); return [k * .50, k]; }, seg(18), seg(10), back);
+  tube(25, fall, (i) => { const k = (.0135 - .005 * i) * (.80 + .20 * Math.abs(sin(i * 9 * PI))) * (i > .93 ? .75 : 1); return [k * .70, k * 1.10]; }, seg(44), seg(10), back);
+  ball(26, [.306, 0, 1.994], [.026, .031, .028], seg(12), seg(16), skull, .03);
   sheet(27, seg(8), seg(28), skull, (i, j) => { const a = (j * 2 - 1) * 1.78, z = 1.992 - .098 * i, w = 1 - .10 * i * i + .05 * sin(i * PI), end = i === 1 ? .006 * sin(j * 60) : 0; return [[.428 - .112 * w * cos(a), .090 * w * sin(a), z + end], [-cos(a), sin(a) * 1.1, .15 - .5 * i * i], [i, j]]; });
 
   const join = (A, a, b) => { const v = new A(a.length + b.length); v.set(a); v.set(b, a.length); return v; }, n = S.length;

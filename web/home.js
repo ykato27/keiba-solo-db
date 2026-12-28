@@ -1,50 +1,62 @@
 // 「今日」と「マイページ」。開いて最初に、今日できることと、推し馬の予定を見せる。
-import { esc, n, cap, pct, yen, load, store, today, nm, kanaOf, spent } from "./util.js";
-import { answers, streak, sets, tally, label } from "./quiz.js";
-import { fans, fanRow, outings } from "./fans.js";
+import { esc, n, cap, pct, yen, load, store, today, nm, spent } from "./util.js";
+import { answers, streak, sets, tally, career } from "./quiz.js";
+import { fans, fanRow, outings, choices, face, horseLink } from "./fans.js";
+import { waiting, review } from "./duel.js";
 import { saved } from "./dress.js";
 
-const week = (d) => "日月火水木金土"[new Date(`${d}T00:00`).getDay()], dayOf = (d) => `${+d.slice(5, 7)}月${+d.slice(8)}日（${week(d)}）`, at = (r) => new Date(`${r.date}T${r.time.padStart(5, "0")}`);
-// レース1つ分の行。中心に見る馬は、このサイトの予想がいちばん高い馬
-const raceRow = (r, area, pick) => `<li><a href="#${area}-${r.date}-${r.id}"><span class="n t">${esc(r.time)}</span><span class="what"><b>${esc(r.course)}${n(r.no)}R</b><small>${r.title ? `${esc(r.title)}　` : ""}${r.surface}${r.distance}m　${r.horses.length}頭</small></span>${pick ? `<span class="who">${cap(pick.h)}<span>${nm(pick.h)}<small class="n">${pct(pick.p)}</small></span></span>` : ""}</a></li>`;
-async function board(area, day, context, count) { // これから走るレースを、早い順に。中央は大きなレースを優先する
-  const pre = area === "nar" ? "nar-" : "", [cards, info, R] = await Promise.all([load(`${area === "nar" ? "nar-" : "day-"}${day.date}`), load(`${pre}horses-${day.date}`), area === "nar" ? fetch("nar.json").then((q) => q.json()) : load("record").then((v) => v.cal)]);
-  const now = new Date(), next = cards.filter((r) => at(r) > now && r.horses.length > 4).sort((a, b) => at(a) - at(b)), list = area === "race" && day.date !== today() ? [...next].filter((r) => r.grade || r.no > 9).sort((a, b) => (a.grade ?? "G9").localeCompare(b.grade ?? "G9") || b.no - a.no || at(a) - at(b)).slice(0, count) : next.slice(0, count);
-  return { left: next.length, rows: list.map((r) => { const x = context(r, day, R, info), i = x.b ? x.b.p.indexOf(Math.max(...x.b.p)) : -1; return raceRow(r, area, i >= 0 ? { h: x.hs[i], p: x.b.p[i] } : null); }) };
+const week = (d) => "日月火水木金土"[new Date(`${d}T00:00`).getDay()], dayOf = (d) => `${+d.slice(5, 7)}月${+d.slice(8)}日（${week(d)}）`, at = (r) => new Date(`${r.date}T${r.time.padStart(5, "0")}`), safe = (p) => p.catch(() => "");
+const LIST = { race: ["index", "day-", "horses-", "中央"], nar: ["nar-index", "nar-", "nar-horses-", "地方"] };
+const cards = (area, d) => load(LIST[area][1] + d.date).catch(() => []), extra = async (area, d) => [await load(LIST[area][2] + d.date), area === "nar" ? await fetch("nar.json").then((q) => q.json()) : (await load("record")).cal];
+// これから走るレースが残っている、いちばん近い日
+export async function next(area, now = new Date()) { const ix = await load(LIST[area][0]).catch(() => null), days = (ix?.days ?? []).filter((d) => d.date >= now.toLocaleDateString("sv-SE")).reverse(); for (const day of days) { const list = (await cards(area, day)).filter((r) => at(r) > now && r.horses.length > 4); if (list.length) return { area, day, list }; } return null; }
+// 着順まで入っている、いちばん新しい日
+export async function latest(area) { const ix = await load(LIST[area][0]).catch(() => null); for (const day of (ix?.days ?? []).slice(0, 4)) { const list = (await cards(area, day)).filter((r) => r.horses.some((h) => h.finish === 1)); if (list.length) return { area, day, list }; } return null; }
+
+// 見る順。今日のレースは発走の早い順、明日より先は重賞と後半のレース
+export const order = ({ day, list }, now = today()) => (day.date === now ? [...list].sort((a, b) => at(a) - at(b)).slice(0, 5) : list.filter((r) => r.grade || r.no > 9).sort((a, b) => (a.grade ?? "G9").localeCompare(b.grade ?? "G9") || b.no - a.no).slice(0, 5).sort((a, b) => at(a) - at(b)));
+async function ahead(s, context) {
+  const [info, cal] = await extra(s.area, s.day), now = s.day.date === today(), name = LIST[s.area][3];
+  return `<section><h2>${now ? `これから走る${name}競馬` : `${dayOf(s.day.date)}の${name}競馬`}</h2><p class="uhead"><span>発走</span><span>レース</span><span>予想の1番手と勝つ確率</span></p><ol class="up">${order(s).map((r) => { const x = context(r, s.day, cal, info), i = x.b?.rank[0]; return `<li><a href="#${s.area}-${r.date}-${r.id}"><span class="n t">${esc(r.time)}</span><span class="what"><b>${r.grade ? `${esc(r.title)}<em>${r.grade}</em>` : `${esc(r.course)}${n(r.no)}R`}</b><small>${r.grade ? `${esc(r.course)}${r.no}R　` : r.title ? `${esc(r.title)}　` : ""}${r.surface}${r.distance}m　${r.horses.length}頭</small></span>${i == null ? "<span></span>" : `<span class="who">${cap(x.hs[i])}<span>${nm(x.hs[i])}<small class="n">${pct(x.b.p[i])}</small></span></span>`}</a></li>`; }).join("")}</ol><p><a href="#${s.area}-${s.day.date}">${name}の全レースを見る</a></p></section>`;
 }
-const races = (title, sub, b, href, more) => `<section><h2>${title}</h2><p class="sub">${sub}</p><ol class="up">${b.rows.join("")}</ol><p><a class="sub" href="${href}">${more}</a></p></section>`;
-// 終わった開催日の、主なレースの勝ち馬と、このサイトがいちばん高く見た馬の着順
-async function results(day, context) {
-  const [cards, info, R] = await Promise.all([load(`day-${day.date}`), load(`horses-${day.date}`), load("record")]), list = cards.filter((r) => r.grade || r.no === 11 || r.no === 12).sort((a, b) => (a.grade ?? "G9").localeCompare(b.grade ?? "G9") || a.no - b.no).slice(0, 5);
-  return `<section><h2>${dayOf(day.date)}の主なレース</h2><ol class="up done">${list.map((r) => { const x = context(r, day, R.cal, info), w = x.hs.find((h) => h.finish === 1), i = x.b ? x.b.p.indexOf(Math.max(...x.b.p)) : -1; return w ? `<li><a href="#race-${r.date}-${r.id}"><span class="what"><b>${r.title ? esc(r.title) : `${esc(r.course)}${n(r.no)}R`}</b><small>${r.title ? `${esc(r.course)} ` : ""}${r.surface}${r.distance}m</small></span><span class="who">${cap(w)}<span>${nm(w)}<small>1着　${w.odds.toFixed(1)}倍</small></span></span><small>${i >= 0 ? `予想の1番手は${x.hs[i].finish}着` : ""}</small></a></li>` : ""; }).join("")}</ol><p><a class="sub" href="#race-${day.date}">この日の全レースを見る</a></p></section>`;
-}
-async function running(context) {
-  const now = today(), [ix, nar] = await Promise.all([load("index").catch(() => ({ days: [] })), load("nar-index").catch(() => ({ days: [] }))]), jra = ix.days.filter((d) => d.date >= now).at(-1), local = nar.days.filter((d) => d.date >= now).at(-1), out = [];
-  if (jra) { const b = await board("race", jra, context, 4).catch(() => null); if (b?.rows.length) out.push(races(jra.date === now ? "次の中央競馬" : `${dayOf(jra.date)}の中央競馬`, jra.date === now ? `今日の残りは${b.left}レースです。` : `${b.left}レースの予想が出ています。`, b, `#race-${jra.date}`, "中央の全レースを見る")); }
-  if (local) { const b = await board("nar", local, context, 4).catch(() => null); if (b?.rows.length) out.push(races(local.date === now ? "次の地方競馬" : `${dayOf(local.date)}の地方競馬`, local.date === now ? `今日の残りは${b.left}レースです。` : `${b.left}レースが予定されています。`, b, `#nar-${local.date}`, "地方の全レースを見る")); }
-  if (!out.length) { const d = ix.days[0], l = nar.days[0]; out.push(`<section><h2>今日のレースは終わりました</h2><p class="sub">次の出走馬は、前日の夜から当日の朝にかけて入ります。</p>${l ? `<p><a href="#nar-${l.date}">地方競馬 ${dayOf(l.date)}の結果を見る</a></p>` : ""}</section>`); if (d) out.push(await results(d, context)); }
-  return out.join("");
+async function results(s, context) {
+  const [info, cal] = await extra(s.area, s.day), main = s.list.filter((r) => r.grade || r.no > 10).sort((a, b) => (a.grade ?? "G9").localeCompare(b.grade ?? "G9") || a.no - b.no).slice(0, 5), upset = s.list.map((r) => ({ r, w: r.horses.find((h) => h.finish === 1) })).sort((a, b) => (b.w.odds ?? 0) - (a.w.odds ?? 0))[0];
+  return `<section><h2>${dayOf(s.day.date)}の結果</h2><ol class="up done">${main.map((r) => { const x = context(r, s.day, cal, info), w = x.hs.find((h) => h.finish === 1) ?? r.horses.find((h) => h.finish === 1), i = x.b?.rank[0], f = i == null ? null : x.hs[i].finish; return `<li><a href="#${s.area}-${r.date}-${r.id}"><span class="what"><b>${r.grade ? `${esc(r.title)}<em>${r.grade}</em>` : `${esc(r.course)}${n(r.no)}R`}</b><small>${r.grade ? `${esc(r.course)} ` : ""}${r.surface}${r.distance}m</small></span><span class="who">${cap(w)}<span>${nm(w)}<small>1着　${w.odds?.toFixed(1) ?? "―"}倍</small></span></span><span class="hit ${f === 1 ? "good" : ""}">${f === 1 ? "予想的中" : f ? `予想は${f}着` : ""}</span></a></li>`; }).join("")}</ol>
+  ${upset?.w.odds >= 20 ? `<p class="sub">いちばんの波乱は、<a href="#${s.area}-${s.day.date}-${upset.r.id}">${esc(upset.r.course)}${upset.r.no}R</a>の${nm(upset.w)}（単勝${upset.w.odds.toFixed(1)}倍）でした。</p>` : ""}<p><a href="#${s.area}-${s.day.date}">この日の全レースを見る</a></p></section>`;
 }
 async function trial() {
-  const day = today(), a = answers(day), s = streak(); if (a.length === 5) { const t = tally(await sets(day), a); return `<section class="lead2"><h2>今日の腕だめし</h2><p>5問中${n(t.me.hits)}問的中、500円が${n(yen(t.me.back))}円になりました。${s > 1 ? `${n(s)}日連続です。` : ""}</p><p class="row"><a class="btn line" href="#quiz">結果を見る</a></p></section>`; }
-  return `<section class="lead2"><h2>今日の腕だめし</h2><p>実際にあった5レースで、1着の馬を当てます。相手は、このサイトの予想と1番人気です。${s ? `いま${n(s)}日連続です。` : ""}</p><p class="row"><a class="btn" href="#quiz">${a.length ? `${a.length + 1}問目から続ける` : "5問を解く"}</a></p></section>`;
+  const day = today(), a = answers(day), s = streak(), run = s > 1 ? `${n(s)}日連続です。` : "", live = waiting() ? "選んだレースの結果を待っています。" : "";
+  const done = a.length === 5 ? tally(await sets(day), a).me : null;
+  return `<section class="lead2"><h2>${done ? `今日の腕だめしは${n(done.hits)}/5的中` : "今日の腕だめし"}</h2><p>${done ? `${run}次の5問は明日の0時に出ます。` : `実際にあった5レースで、1着の馬を当てます。相手は、このサイトの予想です。${run}`}${live}</p><p class="row">${done ? `<a class="btn line" href="#quiz">結果を見る</a><a class="btn" href="#duel">本番の5レースを選ぶ</a>` : `<a class="btn" href="#quiz">${a.length ? `${a.length + 1}問目から続ける` : "5問を解く"}</a><a class="btn line" href="#duel">本番の5レースを選ぶ</a>`}</p></section>`;
 }
-const none = `<p class="sub">馬の画面で「推し馬にする」を押すと、次に走る日がここに出ます。</p>`;
-export async function fanList() { const all = fans(), rows = []; for (const area of ["race", "nar"]) { const list = all.filter((f) => (f.area ?? "race") === area); if (!list.length) continue; const o = await outings(list, area); rows.push(...list.map((f) => fanRow(f, o.get(f.name), area))); } return rows.length ? `<ul class="fans">${rows.join("")}</ul>` : none; }
+export async function fanList() {
+  const all = fans(), rows = []; await Promise.all(["race", "nar"].map(async (area) => { const list = all.filter((f) => (f.area ?? "race") === area); if (!list.length) return; const o = await outings(list, area); rows.push(...list.map((f) => [o.get(f.name), fanRow(f, o.get(f.name), area)])); })); rows.sort((a, b) => (b[0]?.day ?? "").localeCompare(a[0]?.day ?? "")); if (rows.length) return `<ul class="fans">${rows.map((r) => r[1]).join("")}</ul>`;
+  const c = await choices().catch(() => null); return c ? `<p class="sub">推し馬にすると、次に走る日がここに出ます。${esc(c.r.title)}の人気馬から選べます。</p><ul class="fans">${c.list.map((h) => `<li><a href="${horseLink({ ...c, h })}">${cap(h)}<span class="name">${nm(h)}</span></a></li>`).join("")}</ul>` : `<p class="sub">馬の画面で「推し馬にする」を押すと、次に走る日がここに出ます。</p>`;
+}
 // 今日の日付にいちばん近い、過去のG1
-export function anniversary(cards, now = today()) { const k = (d) => { const a = new Date(`2024-${d.slice(5)}T00:00`), b = new Date(`2024-${now.slice(5)}T00:00`), v = Math.abs(a - b) / 864e5; return Math.min(v, 366 - v); }, past = cards.filter((r) => r.date < now); return past.sort((a, b) => k(a.date) - k(b.date) || b.date.localeCompare(a.date))[0]; }
+export function anniversary(list, now = today()) { const k = (d) => { const v = Math.abs(new Date(`2024-${d.slice(5)}T00:00`) - new Date(`2024-${now.slice(5)}T00:00`)) / 864e5; return Math.min(v, 366 - v); }; return list.filter((r) => r.date < now).sort((a, b) => k(a.date) - k(b.date) || b.date.localeCompare(a.date))[0]; }
+const soonest = (ix) => (ix?.next ?? []).find((d) => d >= today() && d !== ix?.days[0]?.date);
 
 export async function homeView(context) {
-  const [cards, up, quiz, liked] = await Promise.all([load("classic"), running(context), trial(), fanList()]), big = anniversary([...cards]);
-  return { posters: big ? [big] : [], html: `<div class="page home"><header><p class="sub">${dayOf(today())}</p><h1>今日の競馬</h1></header><div class="split"><div>${up}</div><div>${quiz}<section><h2>推し馬</h2>${liked}</section>
-  ${big ? `<section><h2>この時期の名レース</h2><a class="poster wide2 ${big.surface === "芝" ? "" : "dirt"}" href="#classic-${big.id}"><canvas data-poster="${big.id}" aria-hidden="true"></canvas><b>${n(big.date.slice(0, 4))} ${esc(big.name)}</b><small>${esc(big.course)} ${big.surface}${big.distance}m　予想してから、公式の映像で答え合わせ</small></a></section>` : ""}</div></div>
-  <section class="truth"><h2>この予想の実力</h2><p>過去5,784レースで試すと、どの買い方も、続けると使った金額より減りました。予想は楽しみのために使い、馬券は余裕のある金額で買ってください。<a href="#record">検証の結果を見る</a></p></section></div>` };
+  const big = anniversary([...(await load("classic").catch(() => []))]), fav = big && [...big.horses].sort((a, b) => a.odds - b.odds)[0], [race, nar] = await Promise.all([next("race"), next("nar")]), ix = await load("index").catch(() => null), last = race ? null : await latest("race"), off = !race && !nar, day = soonest(ix);
+  const [a, b, res, quiz, liked] = await Promise.all([race ? safe(ahead(race, context)) : "", nar ? safe(ahead(nar, context)) : "", last ? safe(results(last, context)) : "", safe(trial()), safe(fanList())]);
+  const none = race ? "" : `<section><p class="off">${day === today() ? "中央競馬の今日のレースは終わりました。" : `今日の中央競馬はありません。${day ? `次は${dayOf(day)}です。出走馬は前日の夜に入ります。` : ""}`}</p></section>`, runs = `${none}${a}${b}`, play = `${quiz}<section><h2>推し馬</h2>${liked}</section>`;
+  return `<div class="page home"><header><p class="sub">${dayOf(today())}</p><h1>今日の競馬</h1><p class="intro">中央と地方の全レースの予想が見られます。毎日5問の腕だめしと、馬の着せ替えもできます。</p></header>
+  ${big ? `<a class="hero" href="#classic-${big.id}-d${fav.no}"><img src="hero.webp" alt="" width="1600" height="640"><span><b>馬を着せ替えて、3Dのレースで走らせる</b><span class="btn">着せ替えてみる</span></span></a>` : ""}
+  <div class="split"><div>${off ? play : runs}</div><div>${off ? `${none}${res}` : `${play}${res}`}${big ? `<section><h2>この時期の名レース</h2><p><a href="#classic-${big.id}">${n(big.date.slice(0, 4))} ${esc(big.name)}</a>　<span class="sub">予想してから、公式の映像で答え合わせができます。</span></p></section>` : ""}</div></div>
+  <section class="truth"><h2>この予想の実力</h2><p>過去5,784レースで試すと、どの買い方も、続けると使った金額より減りました。予想は楽しみのために使い、馬券は余裕のある金額で買ってください。<a href="#record">検証の結果を見る</a></p></section></div>`;
 }
 export async function myView(wallet) {
-  const looks = saved(), worn = Object.entries(looks).filter(([k]) => !k.startsWith("@")), used = spent(wallet), book = store("quiz", {}).read(), done = Object.values(book).filter((v) => v.length === 5).length;
-  return `<div class="page"><h1>マイページ</h1><p class="sub">記録はすべてこの端末の中だけに残ります。</p><div class="split"><div><section><h2>推し馬</h2>${await fanList()}</section>
-  <section><h2>着せ替えた馬</h2>${worn.length ? `<ul class="fans">${worn.map(([name, v]) => { const body = `<span class="name">${nm({ name, kana: v.kana })}<small>${esc(v.from ?? "")}</small></span>`; return `<li>${v.at ? `<a href="${esc(v.at)}">${body}</a>` : `<div>${body}</div>`}</li>`; }).join("")}</ul>` : `<p class="sub">まだありません。レースの「走らせる」から、馬と騎手の姿を変えられます。</p>`}</section></div>
-  <div><section><h2>腕だめし</h2>${done ? `<dl class="key3"><div><dt>解き終えた日</dt><dd class="n">${done}</dd></div><div><dt>連続</dt><dd class="n">${streak()}日</dd></div></dl>` : ""}<p><a href="#quiz">今日の5問へ</a></p></section>
+  const looks = saved(), worn = Object.entries(looks).filter(([k]) => !k.startsWith("@")).reverse(), used = spent(wallet), c = career(), duels = (await review().catch(() => [])).flatMap((d) => d.open);
+  return `<div class="page"><h1>マイページ</h1><div class="split"><div><section><h2>推し馬</h2>${await fanList()}<form class="find" id="find"><label>馬を探す<input name="word" type="search" placeholder="馬名の一部" autocomplete="off" minlength="2" required></label><button class="btn line small">探す</button></form><div data-found role="status"></div></section>
+  <section><h2>着せ替えた馬</h2>${worn.length ? `<ul class="fans">${worn.map(([name, v]) => { const body = `${face(name)}<span class="name">${nm({ name })}<small>${esc(v.from ?? "")}</small></span>`; return `<li>${v.at ? `<a href="${esc(v.at)}">${body}</a>` : `<div>${body}</div>`}</li>`; }).join("")}</ul>` : `<p class="sub">まだありません。レースの「3Dレース」から、馬と騎手の姿を変えられます。</p>`}</section></div>
+  <div><section><h2>腕だめしの成績</h2>${c.days ? `<dl class="key3"><div><dt>的中</dt><dd class="n">${c.hits}/${c.days * 5}</dd></div><div><dt>3着以内</dt><dd class="n">${c.hits + c.near}/${c.days * 5}</dd></div><div><dt>サイトの予想に</dt><dd class="n">${c.won}勝${c.days - c.won - c.even}敗</dd></div></dl>${c.even ? `<p class="sub">引き分けは${c.even}日です。</p>` : ""}` : `<p class="sub">5問を解き終えた日から、成績がたまります。</p>`}${duels.length ? `<p>本番のレースは${n(duels.length)}レース中${n(duels.filter((v) => v.res.me === 1).length)}レース的中です。</p>` : ""}<p class="row"><a class="btn line small" href="#quiz">今日の5問</a><a class="btn line small" href="#duel">本番の5レース</a></p></section>
   <section><h2>今月の馬券</h2><p>上限${yen(wallet.limit)}円のうち、${yen(used)}円を使いました。<a href="#money">記録と上限を見る</a></p></section>
+  <section><h2>記録の引っ越しと控え</h2><p class="sub">記録は、すべてこの端末の中だけにあります。長く開かないと、端末の設定によっては消えることがあります。ホーム画面に追加しておくと消えにくくなります。</p><p class="row"><button class="btn line small" data-backup>控えを保存する</button><label class="btn line small">控えから戻す<input type="file" accept="application/json" data-restore class="sr"></label></p><p class="sub" data-kept role="status"></p></section>
   <section><h2>予想について</h2><ul class="links"><li><a href="#record">予想の実績と検証の結果</a></li><li><a href="#guide">買い方の考え方と用語</a></li></ul></section></div></div></div>`;
 }
+// 控え。この端末の記録を1つのファイルにまとめる
+const KEYS = ["wallet", "prefs", "notes", "looks", "sound", "quiz", "duel", "fans", "faces"];
+export const backup = () => JSON.stringify({ app: "kaidoki-keiba", on: today(), data: Object.fromEntries(KEYS.map((k) => [k, localStorage.getItem(k)]).filter(([, v]) => v)) });
+export function restore(text) { const d = JSON.parse(text); if (d.app !== "kaidoki-keiba") throw new Error("このサイトの控えではありません"); const ok = Object.entries(d.data).filter(([k, v]) => KEYS.includes(k) && typeof v === "string" && typeof JSON.parse(v) === "object"); for (const [k, v] of ok) localStorage.setItem(k, v); return ok.length; }
+export { store };

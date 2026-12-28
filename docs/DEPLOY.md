@@ -26,6 +26,8 @@ Cloudflareの中で動くので、Macの電源は関係ありません。無料�
 | 20:15 | 翌日が開催日なら、出馬表と単勝オッズを取り、予想を載せる。17:45に取れなかった結果も取り直す |
 | 8:40 | 開催日なら、朝のオッズで予想を出し直す |
 
+開催日は、これに加えて、発走の30分前・10分前・5分前の単勝オッズを本体の Worker が自分で取り、画面に反映します（`server/raceday.js`）。8:40の合図で予定を立て、Durable Object の目覚まし（alarm）で動きます。1日分がたまると KV の `odds/<日付>` に置き、17:45の更新が取り込んで採点します（`scripts/forward.mjs`）。
+
 1. 時刻になると、本体の Worker が Workers Builds（Cloudflareの中の実行環境）を起こします。時刻は `server/wrangler.jsonc` の `crons` で決めています。
 2. `scripts/cloud.sh` が `keiba/cloud.py` を動かします。過去の成績・モデル・予想は、非公開の保存場所（Cloudflare KV の keiba-state）にあります。
 3. 載せるものがあるときだけ公開します。開催のない日は、日程を見て終わります。
@@ -45,6 +47,23 @@ Cloudflareの中で動くので、Macの電源は関係ありません。無料�
 ```bash
 PATH=/opt/homebrew/opt/node@26/bin:$PATH npx wrangler secret put HOOK --config server/wrangler.jsonc
 ```
+
+### レース映像を自動で付ける
+
+YouTubeの公式のAPIで、JRA公式チャンネルの新しい映像を探し、終わったレースに付けます（`keiba/videos.py`）。鍵がなければ、この処理だけを飛ばします。
+
+1. Google Cloud で YouTube Data API v3 を有効にし、APIキーを作ります。使えるAPIは YouTube Data API v3 だけに限ります。
+2. Cloudflareの Settings → Builds → Variables and secrets に、`YOUTUBE_API_KEY` という名前の秘密の値（Secret）として入れます。
+
+### 自動で直ることと、直らないこと
+
+| いつ | 自動で行うこと |
+|---|---|
+| 毎日 | 発走前の判定を、直前オッズと実際の払戻で採点する。割安の見込みを縮める大きさと、締切までの下落の見込みを選び直す |
+| 差がはっきりしたとき | 改良案（直前にオッズが下がった馬を上げる）と今の予想を入れ替える。逆の結果が出れば元に戻す |
+| 自動では行わない | 予想のモデルの学習（下の「四半期ごとにすること」）、新しい改良案を作ること、買う決まりを変えること |
+
+決まりは [`experiments/stake.yaml`](../experiments/stake.yaml) にあります。
 
 ### 四半期ごとにすること
 
@@ -76,7 +95,7 @@ npm run deploy
 ```
 
 載せたあと、ログインしていない状態で、公開先の `/` と `/data/index.json` を開き、どちらも401になることを確かめます。
-前の版に戻すときは `npx wrangler rollback --config server/wrangler.jsonc` を使います。実績の画面の数字も作り直すときは、公開の前に `node scripts/record.mjs` を動かします。
+前の版に戻すときは `npx wrangler rollback --config server/wrangler.jsonc` を使います。ただし、直前オッズの記録（Durable Object）を足した版より前には、この方法では戻せません。そのときは、記録を残したまま機能だけを外した版を新しく公開します。実績の画面の数字も作り直すときは、公開の前に `node scripts/record.mjs` を動かします。
 
 ## 合言葉を決める・変える
 

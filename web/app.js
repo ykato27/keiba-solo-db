@@ -1,4 +1,5 @@
 import { board, propose, analyse, allot, expand, NAME, RATE, SIZE, ORDERED, AIMS } from "./plan.js";
+import { RULE, decide, flowOf } from "./stake.js";
 import { forest } from "./charts.js";
 import { runView, mountRun, dressView, mountDress, pictures, runClick, runFollow, leaveRun } from "./live.js";
 import { recordView, moneyView, guideView } from "./pages.js";
@@ -32,7 +33,7 @@ function listView(days, day, cards, now) {
 }
 
 // ---- 直前オッズ。開催日だけ、サーバーの記録（server/raceday.js）を1分ごとに見に行く -----------------
-let shots = {}, seen = 0;
+let shots = {}, seen = 0, rule = RULE;
 const latest = (r) => (r.asOf ? shots[r.id]?.at(-1) : null);
 async function pull(day) { // 取れないときは、いま出ているオッズのまま続ける
   if (day !== today() || Date.now() - seen < 45e3) return; seen = Date.now();
@@ -108,6 +109,16 @@ function classicList(cards) {
   ${years.map((y) => `<section><h2>${n(y)}年</h2><div class="posters">${cards.filter((r) => r.date.startsWith(y)).map((r) => { const d = all[r.id]?.duel, w = d?.open ? settle(r, d.bets).reduce((a, t) => a + t.back, 0) : null; return `<a class="poster ${r.surface === "芝" ? "" : "dirt"}" href="#classic-${r.id}">${d?.open && inside ? `<img src="https://i.ytimg.com/vi/${r.video}/hqdefault.jpg" alt="" loading="lazy">` : `<canvas data-poster="${r.id}" aria-hidden="true"></canvas>`}<span class="state ${w ? "" : "miss"}">${w === null ? (d ? "映像待ち" : "") : w ? `的中 ${yen(w)}円` : "外れ"}</span><b>${esc(r.name)}</b><small>${esc(r.course)} ${r.surface}${r.distance}m　${r.horses.length}頭</small></a>`; }).join("")}</div></section>`).join("")}`;
 }
 
+// ---- 買うか、見送るか。決まりは experiments/stake.yaml で、単勝だけで決める ------------------------------
+function verdict(x) {
+  const { b, hs, r } = x; if (!b.model && !b.own) return "";
+  const early = shots[r.id]?.find((s) => s.slot === "t30")?.odds, flow = early && x.now && !x.m.odds ? flowOf(hs.map((h) => early[h.no]), b.odds) : null, bank = wallet.read().limit;
+  const { picks, top, ev } = decide({ odds: b.odds, market: b.market, edge: b.p.map((v, i) => Math.log(v / b.market[i])), flow }, bank, rule), buy = picks.filter((q) => q.stake), back = (v) => `${yen(v * 100)}円`;
+  const soon = r.asOf && !x.now && !x.m.odds, wait = soon ? `<p class="sub">このオッズは直前のものではありません。発走の5分前のオッズで、もう一度判定します。</p>` : "";
+  if (!buy.length) return `<div class="verdict"><h2>${soon ? "今のところ見送り" : "このレースは見送り"}</h2><p class="sub">${picks.length ? `条件に合う馬はいますが、資金${yen(bank)}円では、最低の100円でも賭けすぎになります。` : top < 0 ? "1.5〜50倍の馬がいません。" : `いちばん高い${hs[top].no}番でも、単勝100円の見込みは${back(ev[top])}です。${back(rule.need)}以上の馬だけを買います。`}</p>${wait}</div>`;
+  return `<div class="verdict"><h2>${soon ? "今のところ単勝を買う" : "単勝を買う"}</h2><ul>${buy.map((q) => `<li class="tick">${combo(x, { t: "win", key: `${q.i}` })}<span class="n">${yen(q.stake)}<small>円</small></span><b class="n">${back(q.ev).slice(0, -1)}<small>円</small></b></li>`).join("")}</ul><p class="sub">右は100円あたりの見込みです。金額は、1か月の上限${yen(bank)}円を資金として計算しました。この買い方で勝てることは、まだ確かめられていません。</p>${wait}</div>`;
+}
+
 // ---- おすすめ ---------------------------------------------------------------
 function autoView(x) {
   const { b, hs } = x, cover = want.cover && want.aim > 1 && want.aim < 30, p = propose(b, { aim: want.aim, cover, budget: want.budget, axis: x.axis, prefer: x.prefer, drop: x.drop });
@@ -115,11 +126,12 @@ function autoView(x) {
   const ask = `<div class="ask2"><p class="lab">ねらう倍率</p><div class="seg aims" role="radiogroup" aria-label="何倍以上をねらうか">${AIMS.map((a) => `<label><input type="radio" name="aim" value="${a}" ${a === want.aim ? "checked" : ""}>${a === 1 ? "元を取る" : `${a}倍〜`}</label>`).join("")}</div>
     <p class="lab">予算（円）</p><div class="line1 money2"><label class="sr" for="budget">このレースの予算（円）</label><input id="budget" type="number" inputmode="numeric" min="100" max="1000000" step="100" value="${want.budget}"><div class="chips" role="group" aria-label="よく使う予算">${[500, 1000, 3000, 10000].map((v) => `<button data-budget="${v}" aria-pressed="${v === want.budget}">${yen(v)}</button>`).join("")}</div></div>
     ${want.aim > 1 && want.aim < 30 ? `<label class="switch"><input type="checkbox" id="cover" ${want.cover ? "checked" : ""}>元を取る「押さえ」を付ける</label>` : ""}</div>`;
-  if (!m) return `${ask}<h2>この条件に合う買い目がありません</h2><p class="sub">当たっても元本割れする買い目を外した結果です。予算を増やすか、ねらう倍率か印を変えてください。</p>`;
+  const call = x.r.video ? "" : verdict(x);
+  if (!m) return `${call}${ask}<h2>この条件に合う買い目がありません</h2><p class="sub">当たっても元本割れする買い目を外した結果です。予算を増やすか、ねらう倍率か印を変えてください。</p>`;
   const lead = m.legs[0], own = m !== p.best; x.tickets = m.tickets;
   const legs = m.legs.map((l, i) => { const row = (t) => `<li class="tick">${combo(x, t)}<span class="n">${yen(t.stake)}<small>円</small></span><b class="n">${yen(t.stake * b.pay(t.t, t.key))}<small>円</small></b></li>`;
     return `<div class="leg"><header class="tick"><h3>${NAME[l.t]}${m.legs.length > 1 ? `<small>${i ? (cover ? "押さえ" : "2つ目") : "本線"}</small>` : ""}</h3><span>購入</span><span>当たると</span></header><ul>${l.tickets.slice(0, 5).map(row).join("")}</ul>${l.tickets.length > 5 ? `<details><summary>残り${l.tickets.length - 5}点</summary><ul>${l.tickets.slice(5).map(row).join("")}</ul></details>` : ""}</div>`; }).join("");
-  return `${ask}<div class="lead"><h2>${own ? `${NAME[type]}だけで買う場合` : "おすすめの買い目"}</h2>${own ? `<button class="btn line small" data-type="">おすすめに戻す</button>` : ""}</div>
+  return `${call}${ask}<div class="lead"><h2>${own ? `${NAME[type]}だけで買う場合` : "ねらう倍率に合わせた買い目"}</h2>${own ? `<button class="btn line small" data-type="">元の買い目に戻す</button>` : ""}</div>
     ${legs}${fate(m)}
     <p class="row" style="margin-top:16px"><button class="btn ${x.r.video ? "line" : ""} small" data-save="${esc(`${x.r.course}${x.r.no}R ${m.legs.map((l) => NAME[l.t]).join("＋")}`)}" data-stake="${m.total}">収支に記録</button><button class="btn line small" data-copy>自分で直す</button><span class="sub saved" role="status"></span></p>
     <details class="fold"><summary>期待値を見る</summary>${numbers(x, m)}</details>
@@ -232,8 +244,8 @@ async function render(top) {
   const next = location.hash.length > 1 ? null : (await load("index").catch(() => null))?.days[0], hash = location.hash.slice(1) || (inside && !(next?.ahead && next.date >= today()) ? "classic" : "race"), tab = hash.split("-")[0], [, date, id, view] = hash.match(/^race(?:-(\d{4}-\d\d-\d\d)(?:-(\d+)(?:-(build|card|run|[hd]\d+))?)?)?$/) || [];
   document.querySelectorAll("[data-tab]").forEach((a) => (a.dataset.tab === tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   try {
-    if (tab === "record") { const R = await load("record"); main.innerHTML = recordView(R);
-      forest(main.querySelector("[data-chart]"), [{ head: "おすすめの買い目" }, ...R.rows.map((o) => ({ name: `${times(o.aim)}${o.cover ? "＋押さえ" : ""}`, roi: o.roi, ci: o.ci, own: true })), { head: "比較用の単純な買い方" }, ...Object.entries(R.base).map(([name, v]) => ({ name, ...v }))]);
+    if (tab === "record") { const [R, F] = await Promise.all([load("record"), load("forward").catch(() => null)]); main.innerHTML = recordView(R, F);
+      forest(main.querySelector("[data-chart]"), [{ head: "ねらう倍率に合わせた買い目" }, ...R.rows.map((o) => ({ name: `${times(o.aim)}${o.cover ? "＋押さえ" : ""}`, roi: o.roi, ci: o.ci, own: true })), { head: "比較用の単純な買い方" }, ...Object.entries(R.base).map(([name, v]) => ({ name, ...v }))]);
       forest(main.querySelector("[data-value]"), R.value.map((o) => ({ ...o, name: `${o.name}（${yen(o.bets)}点）`, own: true })));
     } else if (tab === "money") main.innerHTML = moneyView(wallet.read()); else if (tab === "guide") main.innerHTML = guideView();
     else if (tab === "classic") {
@@ -242,7 +254,7 @@ async function render(top) {
       main.innerHTML = X ? `<div class="race solo">${raceView(X, cview)}</div>` : classicList(cards); mount(); if (!top && sx && main.querySelector(".scroll")) main.querySelector(".scroll").scrollLeft = sx;
     }
     else {
-      const [ix, R] = await Promise.all([load("index"), load("record")]), day = ix.days.find((d) => d.date === date) || ix.days[0], [cards, info] = await Promise.all([load(`day-${day.date}`), load(`horses-${day.date}`)]);
+      const [ix, R, F] = await Promise.all([load("index"), load("record"), load("forward").catch(() => null)]); if (F) rule = { ...RULE, ...F.rule }; const day = ix.days.find((d) => d.date === date) || ix.days[0], [cards, info] = await Promise.all([load(`day-${day.date}`), load(`horses-${day.date}`)]);
       await pull(day.date);
       const now = cards.find((r) => r.id === id) || (wide() ? cards.find((r) => r.course === place) || cards[0] : null); X = now && context(now, day, R.cal, info);
       const sx = main.querySelector(".scroll")?.scrollLeft;

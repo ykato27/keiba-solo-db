@@ -1,11 +1,17 @@
 import { NAME, RATE } from "./plan.js";
 import { esc, pct, yen, spent } from "./util.js";
 
-export const recordView = (R) => `<div class="page"><h1>どの買い方も、<wbr>続けると減りました</h1>
-  <p class="sub">${R.period[0]}〜${R.period[1]}の平地${yen(R.races)}レースすべてで、${yen(R.budget)}円ずつ「おすすめの買い目」を買った場合を、実際の払戻で計算しました。予想は、それぞれのレースより前の成績だけで作っています。印や自分の勝率は入れていません。確定オッズを使っているため、実際に買うときより少し有利な条件です。</p>
+// 発走前に決めた「買い・見送り」の、紙の上の成績（scripts/forward.mjs）
+const trialView = (F) => (F?.races ? `<section><h2>発走前の判定の成績</h2><p class="sub">${F.since.replaceAll("-", "/")}から${yen(F.races)}レースを、発走の5分前のオッズで判定し、100円ずつ買ったものとして採点しました。</p>
+  ${F.bets ? `<dl class="key3"><div><dt>買い</dt><dd class="n">${yen(F.bets)}点</dd></div><div><dt>的中</dt><dd class="n">${yen(F.hits)}点</dd></div><div><dt>回収率</dt><dd class="n">${pct(F.back / F.stake, 1)}</dd></div></dl>` : `<p>すべて見送りでした。</p>`}
+  <p class="sub" style="margin-top:8px">${F.ready ? "偶然では説明しにくい成績になりました。" : "勝てる買い方かどうかは、まだ分かりません。数千点たまるまで、判断できない見込みです。"}</p></section>` : "");
+
+export const recordView = (R, F) => `<div class="page"><h1>どの買い方も、<wbr>続けると減りました</h1>
+  <p class="sub">${R.period[0]}〜${R.period[1]}の平地${yen(R.races)}レースすべてで、${yen(R.budget)}円ずつ「ねらう倍率に合わせた買い目」を買った場合を、実際の払戻で計算しました。予想は、それぞれのレースより前の成績だけで作っています。印や自分の勝率は入れていません。確定オッズを使っているため、実際に買うときより少し有利な条件です。</p>
   <div class="split"><div><section><h2>使った金額のうち、戻ってきた割合</h2><p class="sub">丸が回収率、横線が95%の範囲です。100%を超えると利益が出ます。</p><div data-chart></div></section></div><div>
   <section><h2>予想が「割安」と見た馬券だけを買うと</h2><p class="sub">期待値が100%以上と出た組み合わせだけを、100円ずつ買った場合です。いちばん良い単勝でも、100%には届きませんでした。</p><div data-value></div></section>
   <section><h2>確率の見込みは合っていたか</h2><p class="sub">ねらった倍率に届いた割合を、買う前の見込みと比べました。</p><div class="scroll"><table class="data"><thead><tr><th>ねらい</th><th class="right">見込み</th><th class="right">実際</th><th class="right">当たった割合</th></tr></thead><tbody>${R.rows.map((o) => `<tr><td>${o.aim === 1 ? "元を取る" : `${o.aim}倍以上`}${o.cover ? "＋押さえ" : ""}</td><td class="right n">${pct(o.est.aimed, 1)}</td><td class="right n">${pct(o.aimed, 1)}</td><td class="right n">${pct(o.hit, 1)}</td></tr>`).join("")}</tbody></table></div></section></div></div>
+  ${trialView(F)}
   <section class="prose"><h2>この数字の読み方</h2><p>過去の成績を加えた予想は、オッズだけの予想より少し正確でした。同じ10通りの買い方をオッズだけの予想で試すと76.0〜83.7%で、どの買い方でも今の予想の方が上です。それでも、馬券は売上の20〜30%が引かれてから払い戻されるため、その分を取り返すところまでは届いていません。</p><p>予想の改良では、この期間のレースを何度も使っています。そのため、実際の力より良く見えている可能性があります。</p></section></div>`;
 
 export function moneyView(w) {

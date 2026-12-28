@@ -42,7 +42,7 @@ Cloudflareの中で動くので、Macの電源は関係ありません。無料�
 3. URLを Worker に登録します。聞かれたら、作ったURLを貼り付けます。
 
 ```bash
-npx wrangler secret put HOOK --config server/wrangler.jsonc
+PATH=/opt/homebrew/opt/node@26/bin:$PATH npx wrangler secret put HOOK --config server/wrangler.jsonc
 ```
 
 ### 四半期ごとにすること

@@ -189,7 +189,7 @@ def today(race: dict, entries: list[dict], card: list) -> list[dict]:
 RELATIVE = ["close_avg5", "close_best5", "owner", "breeder", "siblings", "place_support", "grade_best", "trainer_rest", "jockey_trip"]
 
 
-def build(races: pd.DataFrame, runners: pd.DataFrame, payouts: pd.DataFrame, laps: dict, scratches: pd.DataFrame) -> pd.DataFrame:
+def build(races: pd.DataFrame, runners: pd.DataFrame, payouts: pd.DataFrame, laps: dict, scratches: pd.DataFrame, wanted: set | None = None) -> pd.DataFrame:
     state, rows = State(), []
     clean = runners.astype(object).where(runners.notna(), None)
     by_race = {k: g.to_dict("records") for k, g in clean.groupby("race_id")}
@@ -201,6 +201,8 @@ def build(races: pd.DataFrame, runners: pd.DataFrame, payouts: pd.DataFrame, lap
         day = pd.Timestamp(date).toordinal()
         card = [(r, by_race[r["race_id"]]) for r in group.to_dict("records") if r["race_id"] in by_race]
         for race, entries in card:
+            if wanted is not None and race["race_id"] not in wanted:
+                continue
             for r, extra in zip(entries, today(race, entries, card)):
                 rows.append({**state.row(race, r, day), **extra})
         for race, entries in card:

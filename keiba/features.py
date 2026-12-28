@@ -260,14 +260,16 @@ def load(end: str | None = None, start: str | None = None) -> tuple[pd.DataFrame
     return races.sort_values("race_id"), runners, payouts[payouts["race_id"].isin(keep)]
 
 
-def build(races: pd.DataFrame, runners: pd.DataFrame) -> tuple[pd.DataFrame, State]:
+def build(races: pd.DataFrame, runners: pd.DataFrame, wanted: set | None = None) -> tuple[pd.DataFrame, State]:
+    """wanted を渡すと、そのレースの行だけを作る。成績の積み上げは全レースで行うので、値は変わらない。"""
     state, rows = State(), []
     clean = runners.astype(object).where(runners.notna(), None)
     by_race = {k: g.to_dict("records") for k, g in clean.groupby("race_id")}
     for _, day in races.astype(object).where(races.notna(), None).groupby("date", sort=True):
         card = [(r, by_race[r["race_id"]]) for r in day.to_dict("records") if r["race_id"] in by_race]
         for race, entries in card:
-            rows.extend(state.features(race, entries))
+            if wanted is None or race["race_id"] in wanted:
+                rows.extend(state.features(race, entries))
         state.update_day(card)
     frame = pd.DataFrame(rows)
     keep = ["race_id", "horse_no", "horse_id", "horse_name", "odds", "market_p", "popularity", "finish_pos", "jockey"]

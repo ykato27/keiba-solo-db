@@ -18,9 +18,9 @@ KEYS = ["race_id", "horse_no"]
 ID = [*KEYS, "date", "quarter", "odds", "finish_pos", "market_p"]
 
 
-def prepare(races: pd.DataFrame, runners: pd.DataFrame, card: tuple = ()) -> pd.DataFrame:
+def prepare(races: pd.DataFrame, runners: pd.DataFrame, card: tuple = (), wanted: set | None = None) -> pd.DataFrame:
     """基本の特徴量。1着のいないレースは除くが、これから走るレース（card）は残す。"""
-    frame, _ = features.build(races, runners)
+    frame, _ = features.build(races, runners, wanted)
     frame = frame.sort_values(KEYS).reset_index(drop=True)
     decided = frame.groupby("race_id")["finish_pos"].transform("min") == 1
     frame = frame[decided | frame["race_id"].isin(card)].reset_index(drop=True)
@@ -47,8 +47,8 @@ def _only(ids, func, *args) -> pd.DataFrame:
     return frame if ids is None else frame[frame["race_id"].isin(ids)].reset_index(drop=True)
 
 
-def _base(races, runners, card):
-    return ratings.attach(prepare(races, runners, card), races, runners)
+def _base(races, runners, card, wanted):
+    return ratings.attach(prepare(races, runners, card, wanted), races, runners, wanted)
 
 
 def load() -> tuple:
@@ -73,9 +73,12 @@ def build(races, runners, payouts, laps, scratches, card: tuple | None = None, o
         ids = tuple(races_["race_id"])
         races, runners = (pd.concat([a, b.reindex(columns=a.columns)], ignore_index=True)
                           for a, b in ((races, races_), (runners, runners_)))
+    # 騎手の乗り替わりなどは、同じ馬の前のレースと比べて求める。そのため、only に出る馬が走ったレースは、すべて行を作る
+    wanted = set(runners.loc[runners["horse_id"].isin(runners.loc[runners["race_id"].isin(only), "horse_id"]), "race_id"]) if only else None
+    since = races.loc[races["race_id"].isin(only), "date"].min() if only else None
     with ProcessPoolExecutor(int(os.environ.get("KEIBA_WORKERS", 4))) as pool:  # 1つで最大4GBほど使う
-        parts = [pool.submit(_only, only, _base, races, runners, ids), pool.submit(_only, only, surprise.build, races, runners), pool.submit(_only, only, ridge.build, races, runners),
-                 pool.submit(_only, only, extra.build, races, runners, payouts, laps, scratches)]
+        parts = [pool.submit(_only, only, _base, races, runners, ids, wanted), pool.submit(_only, only, surprise.build, races, runners, wanted), pool.submit(_only, only, ridge.build, races, runners, 2 if since else 4, since),
+                 pool.submit(_only, only, extra.build, races, runners, payouts, laps, scratches, wanted)]
         frame, *rest = (p.result() for p in parts)
     for part in rest:
         frame = frame.merge(part, on=KEYS, how="left", validate="1:1", indicator=True)

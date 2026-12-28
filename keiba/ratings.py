@@ -36,7 +36,7 @@ class Rating:
             self.level[cls][1] += 1
 
 
-def build(races: pd.DataFrame, runners: pd.DataFrame) -> pd.DataFrame:
+def build(races: pd.DataFrame, runners: pd.DataFrame, wanted: set | None = None) -> pd.DataFrame:
     ability, market = Rating(), Rating()
     surface = {"turf": Rating(), "dirt": Rating()}
     luck, par = defaultdict(list), defaultdict(lambda: [0.0, 0])
@@ -45,6 +45,8 @@ def build(races: pd.DataFrame, runners: pd.DataFrame) -> pd.DataFrame:
     for _, day in races.groupby("date", sort=True):
         card = [(r, by_race[r["race_id"]].to_dict("records")) for r in day.to_dict("records") if r["race_id"] in by_race]
         for race, entries in card:
+            if wanted is not None and race["race_id"] not in wanted:
+                continue
             cls = class_of(race, entries)
             for r in entries:
                 h = r["horse_id"]
@@ -99,9 +101,9 @@ def learn(race, entries, ability, surface, market, luck, par) -> None:
     base[1] += 1
 
 
-def attach(frame: pd.DataFrame, races: pd.DataFrame, runners: pd.DataFrame) -> pd.DataFrame:
+def attach(frame: pd.DataFrame, races: pd.DataFrame, runners: pd.DataFrame, wanted: set | None = None) -> pd.DataFrame:
     """confirm.prepare の表に列を足す。"""
-    extra = build(races, runners).drop(columns=["horse_id", "date"])
+    extra = build(races, runners, wanted).drop(columns=["horse_id", "date"])
     out = frame.merge(extra, on=["race_id", "horse_no"], how="left", validate="1:1")
     race = out["race_id"]
     out["market_gap"] = out["log_market"] - out.groupby(race)["log_market"].transform("mean") - out["rate_market_rel"]

@@ -49,7 +49,8 @@ def _target(job) -> tuple[str, pd.DataFrame]:
     return name, pd.DataFrame(out, columns=[f"ridge_{name}_{k}" for k in PENALTY], index=d.index)
 
 
-def build(races: pd.DataFrame, runners: pd.DataFrame, workers: int = 4) -> pd.DataFrame:
+def build(races: pd.DataFrame, runners: pd.DataFrame, workers: int = 4, since: str | None = None) -> pd.DataFrame:
+    """since（日付）を渡すと、それより前の週は解かずに空のままにする。前の週の答えから解き始めるので、8週だけ手前から助走する。"""
     d = runners[["race_id", "horse_no", "horse_id", "jockey", "trainer", "finish_pos", "time_s", "market_p"]].merge(
         races[["race_id", "date", "surface", "distance"]], on="race_id").reset_index(drop=True)
     d["day"] = pd.to_datetime(d["date"]).map(pd.Timestamp.toordinal)
@@ -62,6 +63,8 @@ def build(races: pd.DataFrame, runners: pd.DataFrame, workers: int = 4) -> pd.Da
     best = d["time_s"].where(d["finish_pos"].notna()).groupby(d["race_id"]).transform("min")
     margin = -(d["time_s"].astype(float) - best).clip(upper=4.0) / d["distance"] * 1000
     weeks = sorted({x - (x - 1) % 7 for x in d["day"]})  # 週の始まり（月曜）
+    if since:
+        weeks = [w for w in weeks if w >= pd.Timestamp(since).toordinal() - 62]
     jobs = []
     for name, surface in TARGETS.items():
         y = np.log(d["market_p"].astype(float)) if name == "market" else margin

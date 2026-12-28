@@ -67,7 +67,7 @@ GROUPS = {
 }
 
 
-def build(races: pd.DataFrame, runners: pd.DataFrame) -> pd.DataFrame:
+def build(races: pd.DataFrame, runners: pd.DataFrame, wanted: set | None = None) -> pd.DataFrame:
     by_race = {k: g.to_dict("records") for k, g in runners.astype(object).where(runners.notna(), None).groupby("race_id")}
     tables = {(k, m): Shrunk(prior) for k, (prior, _) in GROUPS.items() for m in ("rank", "margin")}
     last_day, early = {}, defaultdict(list)
@@ -81,7 +81,7 @@ def build(races: pd.DataFrame, runners: pd.DataFrame) -> pd.DataFrame:
                 continue
             c = context(race, entries, day, last_day, early)
             keys = [{k: make(r, c) for k, (_, make) in GROUPS.items()} for r in entries]
-            for r, key in zip(entries, keys):
+            for r, key in zip(entries, keys) if wanted is None or race["race_id"] in wanted else ():
                 rows.append((race["race_id"], r["horse_no"], *(tables[k, m].get(key[k], day) for k, m in tables)))
             learned.append((race, entries, keys))
         for race, entries, keys in learned:

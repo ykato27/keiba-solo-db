@@ -1,12 +1,13 @@
 // 買うか見送るか、いくら買うか。決まりは experiments/stake.yaml。画面と、毎日の採点（scripts/forward.mjs）が同じ計算を使う。
-export const RULE = { need: 1.05, odds: [1.5, 50], part: .25, cap: .02, s: .7724, a: .3 }; // s は reports/discount.json、a は記録がたまるまでの仮の値
+export const RULE = { need: 1.05, odds: [1.5, 50], part: .25, one: .01, cap: .02, s: .75, a: .3, g: 0 }; // s・a・g は web/data/forward.json の値で上書きする
 const sum = (a) => a.reduce((x, y) => x + y, 0);
 
-// オッズの評価より高く見た馬だけ、ずれを縮める
-export function calm(market, edge, s) {
-  const raw = market.map((v, i) => v * Math.exp(edge[i] > 0 ? edge[i] * s : edge[i])), all = sum(raw);
+// 勝つ確率。オッズの評価より高く見た馬だけ、ずれを縮める。flow は、30分前から5分前にオッズが下がった大きさ
+export function calm(market, edge, s, flow = null, g = 0) {
+  const raw = market.map((v, i) => v * Math.exp((edge[i] > 0 ? edge[i] * s : edge[i]) + (flow && g ? g * flow[i] : 0))), all = sum(raw);
   return raw.map((v) => v / all);
 }
+export const flowOf = (early, late) => { const x = late.map((o, i) => (early[i] ? Math.log(early[i] / o) : 0)), m = sum(x) / x.length; return x.map((v) => v - m); };
 
 // 同時には当たらない賭けに、資金の何割ずつを置くと最も増えるか（ケリー基準）。得にならない馬は0
 export function kelly(p, odds) {
@@ -18,9 +19,9 @@ export function kelly(p, odds) {
 }
 
 // odds: 馬の並び順の単勝オッズ。market: オッズの評価。edge: 予想とのずれ。bank: 資金
-export function decide({ odds, market, edge }, bank, rule = RULE) {
-  const p = calm(market, edge, rule.s), late = odds.map((o, i) => Math.max(1, o * Math.exp(-rule.a * Math.max(0, edge[i]) * rule.s))), ev = p.map((v, i) => v * late[i]);
-  const ok = odds.map((o, i) => o >= rule.odds[0] && o <= rule.odds[1] && ev[i] >= rule.need), f = kelly(p.map((v, i) => (ok[i] ? v : 0)), late), all = sum(f) * rule.part, down = all > rule.cap ? rule.cap / all : 1;
-  const picks = f.map((v, i) => ({ i, p: p[i], late: late[i], ev: ev[i], share: v * rule.part * down })).filter((q) => q.share > 0).map((q) => ({ ...q, stake: Math.max(100, Math.floor(q.share * bank / 100) * 100) })).sort((x, y) => y.ev - x.ev);
-  return { picks, top: ev.reduce((m, v, i) => (odds[i] >= rule.odds[0] && odds[i] <= rule.odds[1] && (m < 0 || v > ev[m]) ? i : m), -1), ev };
+export function decide({ odds, market, edge, flow = null }, bank, rule = RULE) {
+  const p = calm(market, edge, rule.s, flow, rule.g), late = odds.map((o, i) => Math.max(1, o * Math.exp(-rule.a * Math.max(0, edge[i]) * rule.s))), ev = p.map((v, i) => v * late[i]);
+  const range = (i) => odds[i] >= rule.odds[0] && odds[i] <= rule.odds[1], f = kelly(p.map((v, i) => (range(i) && ev[i] >= rule.need ? v : 0)), late), share = f.map((v) => Math.min(v * rule.part, rule.one)), down = Math.min(1, rule.cap / (sum(share) || 1));
+  const picks = share.map((v, i) => ({ i, p: p[i], ev: ev[i], full: f[i], stake: bank * rule.one < 100 ? 0 : Math.max(100, Math.floor(v * down * bank / 100) * 100) })).filter((q) => q.full > 0).sort((x, y) => y.ev - x.ev);
+  return { picks, top: ev.reduce((m, v, i) => (range(i) && (m < 0 || v > ev[m]) ? i : m), -1), ev };
 }

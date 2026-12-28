@@ -150,19 +150,19 @@ def ride(a, mode):
     ahead = np.c_[.045 + .115 * push, .025 - .030 * push] if push_on else np.c_[(-.10 if up else 0) + .012 * push, (.035 if up else 0) + 0 * push]
     swing = np.interp(ph, [0, .25, .45, .60, .72, 1], [0, .55, 1, .25, -.25, 0])  # 鞭を振り上げて、後ろへ打つ
     shoulder = lambda s: world("upper" + s, a)[0]
-    aim = lambda s: shoulder(s) + np.c_[-.10 - .10 * swing, .02 + .30 * swing] if s == hit else tip("neck1", a, hand) + ahead
+    aim = lambda s: shoulder(s) + np.c_[-.10 - .10 * swing, .02 + .20 * swing] if s == hit else tip("neck1", a, hand) + ahead
     reach(a, "upper", "lower", aim, -1)
     if hit:  # 振り上げたひじは、前ではなく後ろ上へ向く
         one = dict(a); reach(one, "upper", "lower", aim, 1); a["upper" + hit], a["lower" + hit] = one["upper" + hit], one["lower" + hit]
     reach(a, "leg", "calf", lambda s: tip("chest", a, foot), 1)
     for s in "LR":
-        a["foot" + s] = -(world("calf" + s, a)[1]) + rad(-4); a["hand" + s] = -(world("lower" + s, a)[1]) * (1 if s == hit else .6) + (rad(-35 - 65 * swing) if s == hit else rad(4))
+        a["foot" + s] = -(world("calf" + s, a)[1]) + rad(-4); a["hand" + s] = -(world("lower" + s, a)[1]) * (1 if s == hit else .6) + (rad(-30 - 52 * swing) if s == hit else rad(4))
     return a, hips.copy()
 
 
 def carriage(a, mode):
     """騎手に合わせた馬の首。追うときは低く前へ、抑えるときは高く。"""
-    a = dict(a)
+    a = dict(a); a["head"] = a["head"] + rad(8 + wave(.38, 7))  # 競走馬は、体が伸びるのに合わせて鼻先を前へ出す（写真で、顔の線は垂直から30〜50度）
     if mode == "up": a["neck1"] = a["neck1"] + rad(8); a["neck2"] = a["neck2"] + rad(5); a["head"] = a["head"] - rad(3)
     elif mode != "cruise": a["neck1"] = a["neck1"] - rad(5 + wave(.52, 2.5)); a["neck2"] = a["neck2"] - rad(3); a["head"] = a["head"] + rad(7)
     return a

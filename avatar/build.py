@@ -117,7 +117,6 @@ class Kit:
             out["p"].append(p); out["n"].append(n / (np.linalg.norm(n, axis=1, keepdims=True) + 1e-9)); out["f"].append(f + base); base += len(p)
             out["b"].append(ids); out["w"].append(w); out["u"].append(np.c_[u, v]); out["s"].append(np.full(len(p), part)); out["m"].append(m)
         p, n, b, w, u, s, m, f = (np.concatenate(out[k]) for k in "pnbwusmf")
-        assert base < 65536, base
         # 描く順に頂点を並べ、転送量を減らす
         seen, first = np.unique(f.reshape(-1), return_index=True)
         order = seen[np.argsort(first)]
@@ -127,7 +126,7 @@ class Kit:
         weight = np.floor(w * 255); weight[:, 0] += 255 - weight.sum(1)
         at = np.where(m, start + np.cumsum(m) - 1, 65535).astype("<u2")
         blob = b"".join(x.tobytes() for x in (
-            np.round(p / 2.4 * 32767).astype("<i2"), np.round(np.clip(u, -1, 1) * 32767).astype("<i2"), f.astype("<u2"), at,
+            f.astype("<u4"), np.round(p / 2.4 * 32767).astype("<i2"), np.round(np.clip(u, -1, 1) * 32767).astype("<i2"), at,
             np.pad(np.round(n * 127).astype("i1"), ((0, 0), (0, 1))), b.astype("u1"), weight.astype("u1"), s.astype("u1")))
         data = gzip.compress(np.array([k, len(f)], "<u4").tobytes() + blob, 9, mtime=0); (OUT / f"{name}.bin").write_bytes(data)
         print(f"{name}: 頂点{k:,} 三角形{len(f):,} 動く表面の点{int(m.sum()):,} {len(data) / 1e6:.2f}MB")
@@ -136,7 +135,7 @@ class Kit:
 
 def around(part, p):
     if part == "silk":
-        a, b = np.array([-.16, 0, 1.875]), np.array([.36, 0, 1.955])
+        a, b = np.array(rider.fit((-.16, 0, 1.875))), np.array(rider.fit((.36, 0, 1.955)))
         d = (b - a) / np.linalg.norm(b - a); q = p - a
         return (q @ d) / np.linalg.norm(b - a), np.arctan2(p[:, 1], q @ np.array([-d[2], 0, d[0]])) / np.pi
     if part == "sleeve":
@@ -257,13 +256,13 @@ def main():
     drop = lambda p, k=.004: (lambda i: bp[i] + bn[i] * k)(tree.query(p)[1])  # 体の表面に沿わせる
 
     def hair(kit, scale, seg, sides):
-        count = int(640 * scale)
+        count = int(1500 * scale)
         for i in range(count):  # たてがみ。細い毛束を植え、風で後ろへ流す。近くの毛束どうしを少しまとめる
             t = (i + rng.uniform(-.3, .3)) / count; clump = np.sin(t * 61) * .5 + np.sin(t * 143 + 1) * .5
             root = crest[int(np.clip(t, 0, 1) * 59)] + [rng.normal(0, .004), rng.uniform(-.014, .012), -.006]
             long = (.066 + .040 * np.sin(np.pi * min(1, t * 1.1 + .1))) * rng.uniform(.6, 1.15) * (1 + .22 * clump); s = np.linspace(0, 1, seg)
             line = root + np.c_[-long * (.82 * s + .10 * s ** 2), -(.030 * np.minimum(1, s * 2.2) + .020 * s) * (1 + .5 * clump) + rng.normal(0, .010) * s, .012 * np.sin(s * np.pi * .8) * (1 + .6 * clump) - long * 1.02 * s ** 1.35 + rng.normal(0, .010) * s]
-            p, f, n, u = ribbon(line, (.0048 / scale ** .7) * np.sin(np.pi * np.clip(s * .82 + .18, 0, 1)) ** .7 + .0006, .0022 * (1 - s) + .0006, sides)
+            p, f, n, u = ribbon(line, (.0028 / scale ** .85) * np.sin(np.pi * np.clip(s * .82 + .18, 0, 1)) ** .7 + .0006, .0022 * (1 - s) + .0006, sides)
             kit.add("hair", p, f, n, near_bones(np.repeat(line[:1], len(p), 0), ["neck1", "neck2", "neck3"], 5), u, rng.random())
         for i in range(int(70 * scale)):  # 前髪
             s = np.linspace(0, 1, seg); y = rng.uniform(-.026, .026)
@@ -272,12 +271,12 @@ def main():
             kit.add("hair", p, f, n, pack(np.array([INDEX["head"]]), np.ones((len(p), 1))), u * .5, rng.random())
         bend = np.array([(-.845, 0, 1.445), (-.92, 0, 1.445), (-1.01, 0, 1.37), (-1.08, 0, 1.20), (-1.115, 0, 1.02), (-1.125, 0, .84), (-1.12, 0, .60)])
         at = np.linspace(0, 1, 7)
-        for i in range(int(640 * scale)):  # 尾
+        for i in range(int(1400 * scale)):  # 尾
             a, start, end = rng.uniform(0, 2 * np.pi), rng.uniform(0, .20) ** 1.0, rng.uniform(.62, 1.0)
             s = np.linspace(start, end, seg + 2); r = (.020 + .070 * np.sin(np.pi * np.clip(s * .9, 0, 1)) ** 1.1 + .055 * np.clip(s - .45, 0, 1) * rng.uniform(0, 1.6)) * rng.uniform(.25, 1) ** .5
             line = np.c_[[np.interp(s, at, bend[:, k]) for k in range(3)]].T + np.c_[np.cos(a) * r * .75, np.sin(a) * r, .0 * s]
             q = (s - start) / (end - start)
-            p, f, n, u = ribbon(line, (.0062 / scale ** .7) * np.sin(np.pi * np.clip(q * .84 + .16, 0, 1)) ** .7 + .0008, .0028 * (1 - q) + .0008, sides)
+            p, f, n, u = ribbon(line, (.0034 / scale ** .85) * np.sin(np.pi * np.clip(q * .84 + .16, 0, 1)) ** .7 + .0008, .0028 * (1 - q) + .0008, sides)
             kit.add("hair", p, f, n, near_bones(p, ["tail1", "tail2", "tail3", "tail4"], 4), u, rng.random())
         dock, f, n, u = ribbon(bend[:4] - [[-.02, 0, 0], [0] * 3, [0] * 3, [0] * 3], [.040, .034, .026, .012], [.036, .032, .024, .012], 10)
         kit.add("hair", dock, f, n, near_bones(dock, ["croup", "tail1", "tail2"], 4), u, .5)
@@ -352,7 +351,7 @@ def main():
             a = np.linspace(0, 2 * np.pi, 16 if seg > 12 else 8)
             p, f, n, u = ribbon(np.array(rider.fit((.165, .266 * k, 1.352))) + np.c_[0 * a, np.cos(a) * .052, np.sin(a) * .045], .012, .004, sides, normal=np.c_[0 * a, np.cos(a), np.sin(a)])
             kit.add("metal", p, f, n, pack(np.array([INDEX["foot" + "LR"[k < 0]]]), np.ones((len(p), 1))), u, 0)
-            line = np.array(rider.fit((.640, .058 * k, 1.752))) + np.array([-.66, .10 * k, -.07]) * s  # 鞭。使う側だけを画面で見せる（v が左右）
+            line = np.array(rider.fit((.640, .058 * k, 1.752))) + np.array([-.61, .25 * k, -.05]) * s  # 鞭。使う側だけを画面で見せる（v が左右）
             p, f, n, u = ribbon(line, .0075 - .003 * s[:, 0] + .008 * (s[:, 0] > .9), .0065 - .003 * s[:, 0], sides)
             kit.add("whip", p, f, n, pack(np.array([INDEX["hand" + "LR"[k < 0]]]), np.ones((len(p), 1))), u, k)
         ring = [(.245, .25 * np.sin(a), 1.15 - .34 * np.cos(a)) for a in np.linspace(-2.2, 2.2, 24)]
@@ -401,7 +400,7 @@ def main():
             kit.add("cup", q, f if k > 0 else f[:, ::-1], d.reshape(-1, 3), head(q))
         moving.append(kit.write(name, sum(len(x[0]) for x in moving)))
     flesh(body, (cp, cf, cage), moving)
-    (OUT / "rig.json").write_text(json.dumps({"parts": list(PART), "bones": [[n, INDEX.get(q, -1), *np.round(a, 4).tolist()] for n, q, a, _ in BONES], "eye": np.round(horse.EYE, 4).tolist(), "tip": {b[0]: np.round(b[3], 4).tolist() for b in BONES if b[0].startswith(("hoof", "hhoof", "cannon", "hcannon"))}}, separators=(",", ":")))
+    (OUT / "rig.json").write_text(json.dumps({"parts": list(PART), "bones": [[n, INDEX.get(q, -1), *np.round(a, 4).tolist()] for n, q, a, _ in BONES], "eye": np.round(horse.EYE, 4).tolist(), "arm": [np.round(x, 4).tolist() for x in (rider.SHOULDER, rider.ELBOW, rider.HAND)], "tip": {b[0]: np.round(b[3], 4).tolist() for b in BONES if b[0].startswith(("hoof", "hhoof", "cannon", "hcannon"))}}, separators=(",", ":")))
 
 
 if __name__ == "__main__":

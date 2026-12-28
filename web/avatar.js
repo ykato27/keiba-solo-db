@@ -12,7 +12,7 @@ export const texture = (name, color) => new Promise((ok, ng) => new T.TextureLoa
 
 function shape(buf) {
   const [k, f] = new Uint32Array(buf, 0, 2); let at = 8; const take = (A, n) => { const v = new A(buf, at, n); at += v.byteLength; return v; };
-  const p = take(Int16Array, k * 3), u = take(Int16Array, k * 2), i = take(Uint16Array, f * 3), m = take(Uint16Array, k), n = take(Int8Array, k * 4), b = take(Uint8Array, k * 4), w = take(Uint8Array, k * 4), s = take(Uint8Array, k);
+  const i = take(Uint32Array, f * 3), p = take(Int16Array, k * 3), u = take(Int16Array, k * 2), m = take(Uint16Array, k), n = take(Int8Array, k * 4), b = take(Uint8Array, k * 4), w = take(Uint8Array, k * 4), s = take(Uint8Array, k);
   return { p, u, i, m, n, b, w, s };
 }
 // 走るときの筋肉の動き。点ごとに、骨で動かした位置からのずれ、表面の向き、陰りを、24こま分持つ（avatar/build.py の flesh）
@@ -60,7 +60,7 @@ void horseSkin(out vec3 P, out vec3 N){
   vec3 q = vec3(m.x * p.x - m.y * p.z + m.z, p.y, m.y * p.x + m.x * p.z + m.w); n = normalize(vec3(m.x * n.x - m.y * n.z, n.y, m.y * n.x + m.x * n.z));
   if (part == 1) { float u = aUv.x, k = aUv.y * 40., a = iMove.y, w = sin(uTime * (3. + 7. * a) + k + p.x * 5. + float(slot) * 1.7), tail = step(p.x, -.5);
     q += u * u * vec3(-.13 * a * (1. - tail) - .02, (.018 + .03 * a) * w + a * .03 * (1. - tail), a * (.07 + .05 * sin(iMove.x * 6.283 + k)) * (1. - tail) + .012 * w * a);
-    vec3 eye = cameraPosition - iPos.xyz; q += n * min(.007, uPix * length(eye)) * (1. - .5 * u); q.z -= u * u * (.02 + .03 * fract(float(slot) * .618)) * a; // 遠くても細い線が途切れないように、画素の幅まで太らせる
+    vec3 eye = cameraPosition - iPos.xyz; q += n * min(.007, uPix * length(eye)) * (1. - .85 * u); q.z -= u * u * (.02 + .03 * fract(float(slot) * .618)) * a; // 遠くても細い線が途切れないように、画素の幅まで太らせる
     q.y += tail * u * .05 * sin(uTime * (1.1 + 5. * a) - u * 2.5 + float(slot)); q.z += tail * u * u * a * .10 * sin(iMove.x * 6.283 - u * 2.2 + .6); }
   if (part == 6) q += n * iMove.y * .013 * sin(uTime * 34. + p.x * 22. + p.y * 9. + float(slot)) * smoothstep(.95, .1, aUv.x);
   if (part == 3) q += n * iMove.y * .012 * smoothstep(.16, .42, abs(aUv.y)) * (.5 + .5 * sin(uTime * 23. + p.x * 14. + aUv.y * 18. + float(slot)));
@@ -71,7 +71,7 @@ void horseSkin(out vec3 P, out vec3 N){
   P = vec3(c * v.x + s * v.z, v.y, -s * v.x + c * v.z) + iPos.xyz; N = vec3(c * o.x + s * o.z, o.y, -s * o.x + c * o.z) * vMir; // 左右を裏返すと面の表裏も入れ替わるので、向きをそろえる
 }`;
 const FRAG = `
-uniform sampler2D uLook, uCoat, uCloth; uniform float uTime, uMark, uEyes; uniform vec3 uMud; uniform float uSolid; varying vec3 vRest, vRestN; varying vec2 vPat; varying float vAO; flat varying int vPart, vSlot; flat varying float vMir, vMud;
+uniform sampler2D uLook, uCoat, uCloth; uniform float uTime, uMark, uEyes; uniform vec3 uMud, uArm[3]; uniform float uSolid; varying vec3 vRest, vRestN; varying vec2 vPat; varying float vAO; flat varying int vPart, vSlot; flat varying float vMir, vMud;
 #define LOOK(r) texelFetch(uLook, ivec2(vSlot, r), 0)
 float gRough, gMetal, gBump, gSheen;
 float edge(float d){ float w = max(fwidth(d), 1e-5); return 1. - smoothstep(-w * .7, w * .7, d); }
@@ -106,6 +106,9 @@ vec3 coatColor(vec3 p, vec3 n){
   float wraps = LOOK(14).w; if (wraps > .5 && (p.x < 0. || wraps > 1.5) && p.z < .49 && p.z > .23 - .02 * step(p.x, 0.)) { float turn = sin(p.z * 190. + atan(n.y, n.x) * 1.); c = vec3(.80, .80, .78) * (.90 + .08 * turn); gRough = .85; gSheen = 0.; gBump = .0006 * turn; }
   if (p.z < .088) { float on = smoothstep(.088, .082, p.z); c = mix(c, (s > .01 ? vec3(.36, .27, .19) : vec3(.045, .036, .032)) * (.75 + .5 * texture2D(uCoat, vec2(p.z * .4, atan(n.y, n.x) * .8)).r), on); gRough = mix(gRough, .38, on); gSheen *= 1. - on; }
   return c; }
+// 胴と袖の柄の座標。画素ごとに求めるので、つなぎ目でも乱れない
+vec2 bodyAt(vec3 p){ vec3 a = vec3(-.1383, 0., 1.8488), d = vec3(.3453, 0., 1.9232) - a; float l = length(d); d /= l; vec3 q = p - a; return vec2(dot(q, d) / l, atan(p.y, dot(q, vec3(-d.z, 0., d.x))) / 3.14159265); }
+vec2 armAt(vec3 p){ float side = p.y > 0. ? 1. : -1.; vec3 q = vec3(p.x, abs(p.y), p.z), s = uArm[0], e = uArm[1], h = uArm[2], d1 = e - s, d2 = h - e; float A = length(d1), B = length(d2); d1 /= A; d2 /= B; float t1 = clamp(dot(q - s, d1), 0., A), t2 = clamp(dot(q - e, d2), 0., B); bool up = distance(q, s + d1 * t1) < distance(q, e + d2 * t2); vec3 d = up ? d1 : d2, a = up ? s : e, o = normalize(vec3(0., 1., 0.) - d * d.y); return vec2((up ? t1 : A + t2) / (A + B), atan(dot(q - a, cross(d, o)), dot(q - a, o)) / 3.14159265 * side); }
 vec3 paint(){
   if (vPart == 0 && gl_FrontFacing != (vMir > 0.)) discard; // 曲げた所で皮膚が折れ重なった裏側は、描かない
   vec3 p = vRest, n = normalize(vRestN); gRough = .6; gMetal = 0.; gBump = 0.; gSheen = 0.; vec4 a, b; float d;
@@ -115,8 +118,8 @@ vec3 paint(){
   if (vPart == 3) { a = LOOK(14); float side = step(0., vPat.y), U = clamp(vPat.x, 0., 1.), V = clamp((abs(vPat.y) - .08) / .38, 0., 1.); U = clamp(U * 1.113 + mix(.262, .135, step(.69, V)), 0., 1.); vec2 cell = vec2(mod(float(vSlot), ${COLS}.), floor(float(vSlot) / ${COLS}.)), uv = (cell + vec2(mix(U, 1. - U, side), V) * .96 + .02) / ${COLS}., k = vec2(1.113, 1. / .38) / ${COLS}.; vec3 c = textureGrad(uCloth, vec2(uv.x, 1. - uv.y), dFdx(vPat) * k, dFdy(vPat) * k).rgb; float w = sin(p.x * 1500.) * sin(vPat.y * 1500.); gRough = .85; gBump = w * .00008; float hem = .915 + .045 * smoothstep(.1, .4, abs(vPat.y)); c = mix(c, vec3(.80, .80, .77), smoothstep(-.004, .004, vPat.x - hem)); return c * (.97 + .03 * w); }
   if (vPart == 4) { b = LOOK(3); vec3 g = hair(p, n, 5.); gBump = g.r * .0004; gRough = .42; float type = b.w; vec3 c = vec3(.026, .015, .011); if (p.x > 1.) c = type > 1.5 ? vec3(.72, .70, .66) : type > .5 ? vec3(.015) : c; else if (p.z > 1.36) c = vec3(.016, .013, .012); else { gRough = .8; c = mix(vec3(.020), vec3(.62, .61, .57), smoothstep(.024, .027, abs(p.x - .245))); } return c * (.7 + .5 * g.r); }
   if (vPart == 5) { gMetal = 1.; gRough = .22; return vec3(.82, .82, .80); }
-  if (vPart == 6 || vPart == 7) { bool arm = vPart == 7; a = LOOK(arm ? 11 : 9); b = LOOK(arm ? 12 : 10); float u = vPat.x, v = vPat.y; vec3 g = hair(p + vec3(0., 0., uTime * .0), n, .9); d = motif(int(a.w + .5), arm ? u : clamp((u - .08) / .86, 0., 1.), v, arm ? .5 : 1.); vec3 c = mix(a.rgb, b.rgb, a.w > .5 ? edge(d) : 0.);
-    float fold = sin(p.x * 46. + p.y * 21. + sin(p.z * 17.) * 2.) * .5 + sin(p.z * 60. - p.x * 25. + sin(p.y * 23.) * 2.) * .5; gBump = fold * .0024; gRough = .52; gSheen = .5; if (arm && u > .955) c *= .6; return c * (.95 + .07 * fold); }
+  if (vPart == 6 || vPart == 7) { bool arm = vPart == 7; a = LOOK(arm ? 11 : 9); b = LOOK(arm ? 12 : 10); vec2 at = arm ? armAt(p) : bodyAt(p); float u = at.x, v = at.y; d = motif(int(a.w + .5), arm ? u : clamp((u - .08) / .86, 0., 1.), v, arm ? .5 : 1.); vec3 c = mix(a.rgb, b.rgb, a.w > .5 ? edge(d) : 0.);
+    float fold = sin(p.x * 46. + p.y * 21. + sin(p.z * 17.) * 2.) * .5 + sin(p.z * 60. - p.x * 25. + sin(p.y * 23.) * 2.) * .5; float bend = arm ? smoothstep(.12, .02, abs(u - .47)) : smoothstep(.30, .05, u) + smoothstep(.75, .95, u) * .7; gBump = fold * .0022 + bend * .0030 * sin(u * (arm ? 74. : 60.) + sin(v * 11.) * 1.7); gRough = .52; gSheen = .5; if (arm && u > .955) c *= .6; return c * (.95 + .07 * fold); }
   if (vPart == 8) { vec3 g = hair(p, n, 1.2); float knee = smoothstep(.16, .03, distance(p.xz, vec2(.17, 1.62))), hip = smoothstep(.20, .05, distance(p.xz, vec2(-.02, 1.76))), a = dot(p.xz, vec2(.52, -.85)), b = dot(p.xz, vec2(.85, .52)); float fold = (sin(a * 150. + sin(b * 40. + p.y * 30.) * 1.6) * knee + sin(b * 120. + sin(a * 34. + p.y * 26.) * 1.8) * hip) * .6 + sin(p.x * 26. + p.z * 41. + sin(p.y * 31.) * 2.) * .35; gBump = fold * .0021; gRough = .70; return vec3(.86, .86, .85) * (.95 + .06 * fold); }
   if (vPart == 9) { gRough = .5; vec3 c = vec3(.60, .335, .22); vec3 q = (p - vec3(.15, 0., 1.5)) / .93 + vec3(.15, 0., 1.5); c = mix(c, vec3(.34, .10, .08), smoothstep(.010, .003, abs(q.z - 1.923)) * step(.505, q.x) * .85); c *= 1. - .35 * smoothstep(.02, .0, abs(q.z - 1.893)) * step(.48, q.x); return c; }
   if (vPart == 10) { vec3 c = LOOK(13).rgb; gRough = .30; float seam = min(abs(p.y), abs(abs(p.y) - .062)); gBump = -.0009 * smoothstep(.003, .0, seam); return c * (1. - .15 * smoothstep(.0025, .0, seam)); }
@@ -135,7 +138,7 @@ function materials(uniforms) {
   coat.onBeforeCompile = (s) => { Object.assign(s.uniforms, uniforms);
     s.vertexShader = add(s.vertexShader, VERT, { "#include <beginnormal_vertex>": "vec3 hP, objectNormal; horseSkin(hP, objectNormal);", "#include <begin_vertex>": "vec3 transformed = hP;" });
     s.fragmentShader = add(s.fragmentShader, FRAG, { "#include <color_fragment>": "diffuseColor.rgb = paint(); if (vMud > .01) { float m = .75 * hair(vRest, normalize(vRestN), 4.3).g + .75 * hair(vRest, normalize(vRestN), 13.).g, face = smoothstep(-.4, .9, normalize(vRestN).x) * .5 + smoothstep(1.3, .5, vRest.z) * .45; float on = smoothstep(1.16, 1.00, m * .62 + vMud * (.22 + face * .75) + .28); diffuseColor.rgb = mix(diffuseColor.rgb, uMud, (1. - on) * .86); gRough = mix(gRough, .6, 1. - on); gSheen *= on; }", "#include <roughnessmap_fragment>": "float roughnessFactor = gRough;", "#include <metalnessmap_fragment>": "float metalnessFactor = gMetal;", "#include <aomap_fragment>": "reflectedLight.indirectDiffuse *= vAO; reflectedLight.indirectSpecular *= vAO * vAO; reflectedLight.directDiffuse *= mix(1., vAO, .35);", "#include <normal_fragment_maps>": "normal = bumped(-vViewPosition, normal, gBump, faceDirection);",
-      "#include <lights_fragment_end>": "#include <lights_fragment_end>\n float rim = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 4.); reflectedLight.indirectSpecular += gSheen * rim * .03 * mix(vec3(.35, .42, .5), diffuseColor.rgb * 2., .5); reflectedLight.directSpecular *= 1. - gSheen * .45; reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, reflectedLight.indirectSpecular * (.22 + diffuseColor.rgb * 3.), gSheen); // 空の映り込みは毛の色に染まり、輪郭が灰色に浮かない\n reflectedLight.indirectSpecular *= 1.;", "#include <dithering_fragment>": "#include <dithering_fragment>\n if (uMark > .5) gl_FragColor = vec4(1., 0., 1., 1.); else gl_FragColor.a = uSolid;" }); };
+      "#include <lights_fragment_end>": "#include <lights_fragment_end>\n float rim = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 4.); reflectedLight.indirectSpecular += gSheen * rim * .03 * mix(vec3(.35, .42, .5), diffuseColor.rgb * 2., .5); reflectedLight.directSpecular *= 1. - gSheen * .45; reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, reflectedLight.indirectSpecular * (.22 + diffuseColor.rgb * 3.), gSheen); // 空の映り込みは毛の色に染まり、輪郭が灰色に浮かない\n ", "#include <dithering_fragment>": "#include <dithering_fragment>\n if (uMark > .5) gl_FragColor = vec4(1., 0., 1., 1.); else gl_FragColor.a = uSolid;" }); };
   depth.onBeforeCompile = (s) => { Object.assign(s.uniforms, uniforms); s.vertexShader = add(s.vertexShader, VERT, { "#include <begin_vertex>": "vec3 hP, hN; horseSkin(hP, hN); vec3 transformed = hP;" }); };
   return { coat, depth };
 }
@@ -147,7 +150,7 @@ export class Herd {
   constructor(assets, count) {
     this.count = count; this.at = Array.from({ length: count }, () => ({ x: 0, y: 0, z: 0, yaw: 0, phase: 0, amp: 0, roll: 0, pitch: 0, drive: 0, whip: 0, up: 0, hand: 1, mud: 0, size: 1, lead: 1, hide: false }));
     this.look = new T.DataTexture(new Float32Array(count * ROWS * 4), count, ROWS, T.RGBAFormat, T.FloatType); this.board = document.createElement("canvas"); this.board.width = this.board.height = CELL * COLS; this.cloth = new T.CanvasTexture(this.board); this.cloth.colorSpace = T.SRGBColorSpace; this.cloth.anisotropy = 8;
-    this.uniforms = { uAnim: { value: assets.anim }, uLook: { value: this.look }, uCoat: { value: assets.coat }, uCloth: { value: this.cloth }, uShift: { value: assets.flesh.shift }, uFace: { value: assets.flesh.face }, uRows: { value: assets.flesh.rows }, uTime: { value: 0 }, uMark: { value: 0 }, uMud: { value: new T.Color(.16, .13, .10) }, uEyes: { value: -1 }, uPix: { value: 0 }, uSolid: { value: 1 } };
+    this.uniforms = { uAnim: { value: assets.anim }, uLook: { value: this.look }, uCoat: { value: assets.coat }, uCloth: { value: this.cloth }, uShift: { value: assets.flesh.shift }, uFace: { value: assets.flesh.face }, uRows: { value: assets.flesh.rows }, uTime: { value: 0 }, uMark: { value: 0 }, uMud: { value: new T.Color(.16, .13, .10) }, uEyes: { value: -1 }, uArm: { value: assets.rig.arm.map((a) => new T.Vector3(...a)) }, uPix: { value: 0 }, uSolid: { value: 1 } };
     const { coat, depth } = materials(this.uniforms); this.material = coat;
     this.level = ["near", "mid", "far"].map((k) => { const s = assets[k], g = new T.InstancedBufferGeometry(), attr = (n, a, size, unit) => g.setAttribute(n, new T.BufferAttribute(a, size, unit));
       attr("position", s.p, 3, true); attr("aUv", s.u, 2, true); attr("normal", s.n, 4, true); attr("aBone", s.b, 4, false); attr("aWeight", s.w, 4, true); attr("aPart", s.s, 1, false); attr("aFlesh", s.m, 1, false); g.setIndex(new T.BufferAttribute(s.i, 1));

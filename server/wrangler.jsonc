@@ -9,9 +9,9 @@
   "ratelimits": [{ "name": "LOGIN_LIMIT", "namespace_id": "8801", "simple": { "limit": 8, "period": 60 } }],
   // 更新を始める時刻（世界標準時）。日本時間の17:45（当日の結果）、20:15（翌日の予想）、8:40（当日の予想）
   "triggers": { "crons": ["45 8 * * *", "15 11 * * *", "40 23 * * *"] },
-  // 直前オッズの記録（raceday.js）。1日分がたまったら、毎日の更新と同じ保存場所（keiba-state）に置く
-  "durable_objects": { "bindings": [{ "name": "RACEDAY", "class_name": "RaceDay" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RaceDay"] }],
+  // 直前オッズの記録（中央は raceday.js、地方は narday.js）。1日分がたまったら、毎日の更新と同じ保存場所（keiba-state）に置く
+  "durable_objects": { "bindings": [{ "name": "RACEDAY", "class_name": "RaceDay" }, { "name": "NARDAY", "class_name": "NarDay" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RaceDay"] }, { "tag": "v2", "new_sqlite_classes": ["NarDay"] }],
   "kv_namespaces": [{ "binding": "STATE", "id": "39f461b368b541f3b04542dd4eb80883" }]
   // WORDS と SECRET は scripts/set-words.mjs が秘密の値として登録する。HOOK（更新を始めるURL）も同じ。ここには書かない。
 }

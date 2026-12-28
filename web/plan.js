@@ -35,8 +35,8 @@ export function board(odds, cal, mine = null, real = {}, edge = null) {
   const fixed = mine ? sum(mine.filter((v) => v != null)) : 0, free = mine ? sum(start.filter((_, i) => mine[i] == null)) : 1;
   const own = mine?.some((v) => v != null) && fixed < 1 && (free > 0 || Math.abs(fixed - 1) < 1e-9);
   const p = own ? start.map((v, i) => mine[i] ?? v / free * (1 - fixed)) : start, my = own || edge ? table(p, cal) : base;
-  const fair = (t, k) => real[t + k] || (t === "win" ? odds[+k] : RATE[t] / base.prob[t].get(k)); // 平均の計算に使う配当
-  const pay = (t, k) => real[t + k] || (t === "win" ? odds[+k] : Math.max(1, Math.floor(cal.bias[t] * RATE[t] / base.prob[t].get(k) * 10) / 10)); // 画面に出す見込み
+  const rate = cal.rate || RATE, fair = (t, k) => real[t + k] || (t === "win" ? odds[+k] : rate[t] / base.prob[t].get(k)); // 平均の計算に使う配当
+  const pay = (t, k) => real[t + k] || (t === "win" ? odds[+k] : Math.max(1, Math.floor(cal.bias[t] * rate[t] / base.prob[t].get(k) * 10) / 10)); // 画面に出す見込み
   const sigma = (t, k) => (t === "win" || real[t + k] ? 0 : cal.sigma[t]); // 見込みと実際のばらつき
   return { cal, n: odds.length, odds, market, start, model: !!edge, p, own, out: my.out, at: my.at, prob: my.prob, pay, fair, sigma, real, rank: p.map((_, i) => i).sort((a, b) => p[b] - p[a] || odds[a] - odds[b]) };
 }

@@ -32,6 +32,7 @@ import pandas as pd
 
 from keiba import backfill, download, export, forecast, learn, parse, snapshot, table, upcoming, update, videos
 from keiba.jraen import FetchBlocked
+from keiba.nar import daily
 from keiba.paths import DATA_DIR, RAW_DIR, ROOT
 
 SPACE = "39f461b368b541f3b04542dd4eb80883"  # KV の番号。秘密の値ではない
@@ -41,6 +42,7 @@ GROUPS = {  # 変わる頻度ごとに、まとめて置く
     "forecasts": ["predictions"],
     "models": ["models"],
     "live": ["live"],  # 直前オッズの記録（server/raceday.js）
+    "nar": ["nar/site", "nar/live", "nar/web"],  # 地方競馬（keiba/nar/daily.py）
     "pages": ["pages"],  # 画面用に書き出したもの
     "still": ["improve4_dev.parquet", "looks.json", "stable.key", "web"],
 }
@@ -200,9 +202,21 @@ def publish(changed: set | None) -> None:
         for path in (DATA_DIR / folder).glob("*.json"):
             shutil.copy(path, export.WEB_DATA / path.name)
     export.main(changed)
+    for path in (DATA_DIR / "nar" / "web").glob("*.json"):
+        shutil.copy(path, export.WEB_DATA / path.name)
     shell("node", "scripts/forward.mjs")  # 発走前に出した予想と買い目の採点
     shutil.rmtree(DATA_DIR / "pages", ignore_errors=True)
-    shutil.copytree(export.WEB_DATA, DATA_DIR / "pages")
+    shutil.copytree(export.WEB_DATA, DATA_DIR / "pages", ignore=shutil.ignore_patterns("nar-*"))  # 地方の分は nar/web に持つ
+
+
+def local(store, manifest: dict, now: datetime) -> bool:
+    """地方競馬の朝の更新。ここで失敗しても、中央の更新は続ける。次の朝にやり直す。"""
+    try:
+        return daily.update(store, manifest, now)
+    except Exception as e:
+        print(f"地方の更新に失敗した: {type(e).__name__}: {e}", flush=True)
+        manifest["nar"]["day"] = f"{now:%Y-%m-%d}"
+        return False
 
 
 def study(store, manifest: dict, todo: str | None, now: datetime) -> None:
@@ -236,11 +250,13 @@ def run(store, dry: bool) -> int:
     films = videos.update(old, f"{now - timedelta(days=14):%Y%m%d}")
     films = old if films is None else films
     filmed = {r[:8] for r in {**old, **films} if old.get(r) != films.get(r)}  # 映像が付いた日と、消えた日
-    if not (results or day or again or filmed or todo):
+    away = not dry and daily.due(manifest, now)
+    if not (results or day or again or filmed or todo or away):
         print("変わったことはない")
         return status
     for keys in manifest["groups"].values():
         unpack(fetch(store, keys), DATA_DIR)
+    asked, away = away, away and local(store, manifest, now)
     try:
         take_results(client, results, now)
         if day and not take_cards(client, day):
@@ -248,7 +264,9 @@ def run(store, dry: bool) -> int:
     except FetchBlocked as e:  # 途中で拒否されたら、取得はそこでやめ、いまある分だけで続ける
         print(f"取得を拒否された: {e}", flush=True)
         results, day, status = [], None, 2
-    if not (results or day or again or filmed):
+    if not (results or day or again or filmed or away):
+        if asked:
+            save(store, manifest, [])
         study(store, manifest, todo, now)
         return status
     export.FILMS.write_text(json.dumps(films, ensure_ascii=False))
@@ -265,11 +283,11 @@ def run(store, dry: bool) -> int:
         manifest.setdefault("raw", {})[d] = upload(store, pack(sorted((RAW_DIR / d).glob("*")), DATA_DIR))
     manifest["films"] = films
     manifest["waiting"] = True  # 公開まで終わらなければ、次の回に公開からやり直す
-    save(store, manifest, [*(["tables"] if results else []), *(["forecasts"] if day else []), *(["live"] if live else [])])
+    save(store, manifest, [*(["tables"] if results else []), *(["forecasts"] if day else []), *(["live"] if live else []), *(["nar"] if away else [])])
     publish(changed)
     shell("npm", "run", "deploy")
     manifest |= {"waiting": False, "commit": commit or manifest.get("commit")}
-    save(store, manifest, ["pages"])
+    save(store, manifest, ["pages", *(["nar"] if away else [])])  # 地方は、採点の控え（scored.json）が増えている
     print(f"公開した。結果 {results}、予想 {day}", flush=True)
     study(store, manifest, todo, now)
     return status
@@ -320,13 +338,13 @@ def send(store, first: bool = False) -> None:
         if manifest.get("until", "") > held:
             raise SystemExit(f"Cloudflareの方が新しい（{manifest['until']}）。先に bring で手元へ写し、表を作り直す")
         manifest["trained"] = sorted(p.name for p in (base / "models").iterdir())
-        save(store, manifest | {"until": held, "waiting": True}, [g for g in GROUPS if g not in ("pages", "live")], base)
+        save(store, manifest | {"until": held, "waiting": True}, [g for g in GROUPS if g not in ("pages", "live", "nar")], base)
         print(f"送った。{held} までの結果、モデル {quarter} ほか")
 
 
 def bring(store) -> None:
     manifest = load(store)
-    for name in ("forecasts", "live"):
+    for name in ("forecasts", "live", "nar"):
         if keys := manifest["groups"].get(name):
             unpack(fetch(store, keys), DATA_DIR)
     for day, keys in manifest.get("raw", {}).items():

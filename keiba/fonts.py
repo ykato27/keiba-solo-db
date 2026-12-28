@@ -31,7 +31,7 @@ def main() -> None:
     base = Path(sys.argv[1])
     head = next(base.rglob("noto-serif-jp-japanese-600-normal.woff2"))
     number = next(base.rglob("jetbrains-mono-latin-600-normal.woff2"))
-    files = [*WEB.glob("*.js"), WEB / "index.html", ROOT / "keiba" / "export.py", ROOT / "keiba" / "parse.py"]
+    files = [*WEB.glob("*.js"), WEB / "index.html", ROOT / "keiba" / "export.py", ROOT / "keiba" / "parse.py", ROOT / "keiba" / "nar" / "parse.py"]
     text = "".join(f.read_text() for f in files)
     kana = "".join(map(chr, [*range(0x20, 0x7F), *range(0x3041, 0x3097), *range(0x30A1, 0x30FD)]))
     (WEB / "fonts").mkdir(exist_ok=True)

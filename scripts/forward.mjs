@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { RULE, calm, decide, flowOf } from "../web/stake.js";
+import { chance } from "../web/pools.js";
 import { spread } from "./score.mjs";
 
 const ENOUGH = 300, SURE = 20, WIDE = .3, ORDER = ["t05", "t10"]; // 採点に使う記録。5分前がなければ10分前
@@ -22,6 +23,19 @@ export function pair(cards, live, b) {
   return out;
 }
 
+// 地方の1日分。確率は、同じ時刻に取った全券種の売れ方から出す（web/pools.js）
+export function pairLocal(cards, live, cal) {
+  const out = [];
+  for (const r of cards) {
+    const log = live.log[r.id], shot = ORDER.map((s) => log?.find((q) => q.slot === s)).find(Boolean); if (!shot?.share || !r.pay?.win) continue;
+    const no = r.horses.map((h) => h.no).filter((n) => shot.win[n]); if (no.length < 5) continue;
+    const odds = no.map((n) => shot.win[n]), won = no.map((n) => (r.pay.win[n] || 0) / 100), w = won.findIndex((v) => v > 0); if (w < 0) continue;
+    const market = base(odds, cal.b), p = chance(no, shot.win, shot.share, cal.w), early = log.find((q) => q.slot === "t30");
+    out.push({ id: r.id, d: r.date, no, odds, final: null, edge: p.map((v, i) => Math.log(v / market[i])), market, flow: early ? flowOf(no.map((n) => early.win[n]), odds) : null, won, w });
+  }
+  return out;
+}
+
 // オッズの下落の効き方 g を選ぶ。勝ち馬の対数尤度に、0へ寄せる力を足したものの頂点（ニュートン法）
 export function fitFlow(races, s) {
   let g = 0; const use = races.filter((r) => r.flow);
@@ -35,9 +49,9 @@ export function fitFlow(races, s) {
 
 // races は日付順。prior は、開発期間での s ごとの当てはまり（experiments/shrink_dev.json）
 export function score(races, prior) {
-  const like = [...prior.like], rule = { ...RULE }, days = {}, picks = [], past = [], turns = []; let xx = 0, xy = 0, gain = 0, sure = 1, flow = false, g = 0, lead = 0, best = 1;
+  const like = [...prior.like], rule = { ...RULE }, days = {}, picks = [], past = [], turns = []; let xx = 0, xy = 0, seen = 0, gain = 0, sure = 1, flow = false, g = 0, lead = 0, best = 1;
   const choose = () => { // 前の日までの記録だけで、次の日に使う値を決める
-    rule.s = prior.grid[like.indexOf(Math.max(...like))]; if (past.length >= ENOUGH) rule.a = +Math.min(1, Math.max(0, -xy / xx)).toFixed(3); g = +fitFlow(past, rule.s).toFixed(3); rule.g = flow ? g : 0;
+    rule.s = prior.grid[like.indexOf(Math.max(...like))]; if (seen >= ENOUGH) rule.a = +Math.min(1, Math.max(0, -xy / xx)).toFixed(3); g = +fitFlow(past, rule.s).toFixed(3); rule.g = flow ? g : 0;
   };
   for (const day of [...new Set(races.map((r) => r.d))].sort()) {
     choose(); const today = races.filter((r) => r.d === day); days[day] = [0, 0];
@@ -45,12 +59,12 @@ export function score(races, prior) {
       gain += Math.log(calm(r.market, r.edge, 1)[r.w] / r.market[r.w]);
       if (r.flow) lead += (flow ? -1 : 1) * Math.log(calm(r.market, r.edge, rule.s, r.flow, g)[r.w] / calm(r.market, r.edge, rule.s)[r.w]); // いま使っていない方が、どれだけ上か
       const bets = decide(r, 1e5, rule).picks; let grown = 1;
-      for (const p of bets) { const x = Math.min(.1 / bets.length, p.full); days[day][0] += 100; days[day][1] += Math.round(100 * r.won[p.i]); grown += x * (r.won[p.i] - 1); picks.push({ id: r.id, no: r.no[p.i], odds: r.odds[p.i], final: r.final[p.i], back: Math.round(100 * r.won[p.i]) }); }
+      for (const p of bets) { const x = Math.min(.1 / bets.length, p.full); days[day][0] += 100; days[day][1] += Math.round(100 * r.won[p.i]); grown += x * (r.won[p.i] - 1); picks.push({ id: r.id, no: r.no[p.i], odds: r.odds[p.i], final: r.final?.[p.i] ?? null, back: Math.round(100 * r.won[p.i]) }); }
       sure *= grown; best = Math.max(best, sure); // 回収率が100%以下なら、この積が20に届くことはほとんどない
     }
     for (const r of today) { // ここから先は、次の日のための記録
       past.push(r); prior.grid.forEach((s, i) => (like[i] += Math.log(calm(r.market, r.edge, s)[r.w])));
-      r.edge.forEach((e, i) => { if (e > 0 && r.odds[i] <= RULE.odds[1]) { const x = e * rule.s; xx += x * x; xy += x * Math.log(r.final[i] / r.odds[i]); } });
+      if (r.final) seen++; if (r.final) r.edge.forEach((e, i) => { if (e > 0 && r.odds[i] <= RULE.odds[1]) { const x = e * rule.s; xx += x * x; xy += x * Math.log(r.final[i] / r.odds[i]); } });
     }
     if (lead >= Math.log(SURE)) { flow = !flow; lead = 0; turns.push({ day, to: flow ? "flow" : "now" }); } // 差がはっきりしたら入れ替える
   }
@@ -62,8 +76,11 @@ export function score(races, prior) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), ".."), DATA = process.env.KEIBA_DATA_DIR || path.join(os.homedir(), "data", "keiba-solo-db"), WEB = path.join(ROOT, "web", "data"), read = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
-  const folder = path.join(DATA, "live"), days = fs.existsSync(folder) ? fs.readdirSync(folder).filter((f) => /^\d{4}-\d\d-\d\d\.json$/.test(f)).sort() : [], b = read(path.join(ROOT, "web", "cal.json")).b;
-  const races = days.flatMap((f) => { const card = path.join(WEB, `day-${f}`); return fs.existsSync(card) ? pair(read(card), read(path.join(folder, f)), b) : []; });
-  const out = score(races, read(path.join(ROOT, "experiments", "shrink_dev.json"))); fs.writeFileSync(path.join(WEB, "forward.json"), JSON.stringify(out));
-  console.log(`発走前の予想の採点 ${out.races}レース、買い${out.bets}点、s ${out.rule.s}、a ${out.rule.a}、改良案の比 ${out.trial.ratio}`);
+  const gather = (folder, file, make) => (fs.existsSync(folder) ? fs.readdirSync(folder) : []).filter((f) => /^\d{4}-\d\d-\d\d\.json$/.test(f)).sort().flatMap((f) => { const card = path.join(WEB, file + f); return fs.existsSync(card) ? make(read(card), read(path.join(folder, f))) : []; });
+  const b = read(path.join(ROOT, "web", "cal.json")).b, cal = read(path.join(ROOT, "web", "nar.json")), prior = (name) => read(path.join(ROOT, "experiments", `${name}.json`));
+  // 地方の画面用のデータは30日で消えるので、採点に使う形にしたものを貯めておく
+  const stock = path.join(DATA, "nar", "live", "scored.json"), kept = fs.existsSync(stock) ? read(stock) : [], had = new Set(kept.map((r) => r.id)), fresh = gather(path.join(DATA, "nar", "live"), "nar-", (c, l) => pairLocal(c, l, cal)).filter((r) => !had.has(r.id)), local = [...kept, ...fresh].sort((x, y) => (x.id < y.id ? -1 : 1));
+  if (fresh.length) fs.writeFileSync(stock, JSON.stringify(local));
+  const out = { ...score(gather(path.join(DATA, "live"), "day-", (c, l) => pair(c, l, b)), prior("shrink_dev")), nar: score(local, prior("shrink_nar")) }; fs.writeFileSync(path.join(WEB, "forward.json"), JSON.stringify(out));
+  for (const [name, o] of [["中央", out], ["地方", out.nar]]) console.log(`発走前の判定の採点（${name}） ${o.races}レース、買い${o.bets}点、s ${o.rule.s}、a ${o.rule.a}、改良案の比 ${o.trial.ratio}`);
 }

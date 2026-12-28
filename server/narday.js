@@ -5,12 +5,13 @@
 // - オッズの時刻は書かれていないので、取った時刻を残す。値は2分ごとの更新なので、最大で2分ほど古い。
 import { KEEP_DAYS, MIN, due, jst, postAt } from "./raceday.js";
 import { unzip } from "./zip.js";
+import { shares } from "../web/pools.js";
 
 const SOURCE = "https://www.keiba.go.jp/KeibaWeb/DataDownload/OddsDataDownload?type=daily", AGENT = "horse-racing-results-research/1.0 (automated; sequential; 2min interval)";
 export const GAP = 125e3;
 // keiba/nar/parse.py と同じ番号
 export const CODE = { 門別: "36", 盛岡: "40", 水沢: "41", 浦和: "42", 船橋: "43", 大井: "44", 川崎: "45", 金沢: "46", 笠松: "47", 名古屋: "48", 園田: "50", 姫路: "51", 高知: "54", 佐賀: "55" };
-const BET = { 馬複: "quinella", 馬単: "exacta", ワイド: "wide", "３連複": "trio", "３連単": "trifecta" }, ORDERED = new Set(["exacta", "trifecta"]);
+const BET = { 複勝: "place", 馬複: "quinella", 馬単: "exacta", ワイド: "wide", "３連複": "trio", "３連単": "trifecta" }, ORDERED = new Set(["exacta", "trifecta"]);
 
 // 全場のオッズのうち、want のレースだけを読む。{ レースの番号: { win: {馬番: オッズ}, pool: {券種: {"1-2": オッズ}} } }
 export function parseDay(csv, day, want) {
@@ -40,14 +41,16 @@ export class NarDay {
   async alarm() {
     const plan = await this.plan();
     if (!plan) { if (+jst(this.now()).slice(11, 13) < 12) await this.box.setAlarm(this.now() + 15 * MIN); return; } // 出馬表がまだなら、昼まで見直す
-    const log = await this.log(plan), now = due(plan, log, this.now()).filter((t) => t.start <= this.now()), last = (await this.box.get("last")) || 0;
-    if (now.length && this.now() - last >= GAP) {
+    const log = await this.log(plan), now = due(plan, log, this.now()).filter((t) => t.start <= this.now()), last = (await this.box.get("last")) || 0, first = !(await this.box.get(`now:${plan.day}`));
+    if ((now.length || first) && this.now() - last >= GAP) { // 朝の1回目は、全レースの途中のオッズを画面に出すために取る
       await this.box.put("last", this.now());
       try {
         const r = await this.net(SOURCE, { headers: { "User-Agent": AGENT }, signal: AbortSignal.timeout(60000) });
         if (r.status === 403 || r.status === 429) return this.finish(plan, log, `取得を拒否された（${r.status}）`);
         if (!r.ok) throw new Error(`取得できない（${r.status}）`);
-        const got = parseDay(await unzip(new Uint8Array(await r.arrayBuffer()), (n) => n.endsWith("odds.csv")), plan.day, new Set(now.map((t) => t.id)));
+        const ahead = new Set(plan.races.filter((q) => q.post > this.now()).map((q) => q.id)), got = parseDay(await unzip(new Uint8Array(await r.arrayBuffer()), (n) => n.endsWith("odds.csv")), plan.day, ahead);
+        const seen = (await this.box.get(`now:${plan.day}`)) || {}; for (const [id, q] of Object.entries(got)) { q.share = shares(q.win, q.pool); if (Object.keys(q.win).length) seen[id] = { at: this.now(), win: q.win, share: q.share }; }
+        await this.box.put(`now:${plan.day}`, seen);
         for (const t of now) if (got[t.id] && Object.keys(got[t.id].win).length) { (log[t.id] ||= []).push({ slot: t.slot, at: this.now(), ...got[t.id] }); await this.box.put(`shot:${plan.day}:${t.id}`, log[t.id]); }
       } catch (e) { console.log(`地方のオッズ ${e.message}`); }
     }
@@ -56,16 +59,16 @@ export class NarDay {
   }
 
   async finish(plan, log, stopped = null) {
-    await this.env.STATE.put(`nar-odds/${plan.day}`, JSON.stringify({ day: plan.day, posts: Object.fromEntries(plan.races.map((r) => [r.id, r.post])), log, ...(stopped ? { stopped } : {}) }));
-    const limit = jst(this.now() - KEEP_DAYS * 24 * 60 * MIN).slice(0, 10); for (const k of (await this.box.list({ prefix: "shot:" })).keys()) if (k.split(":")[1] < limit) await this.box.delete(k);
+    await this.env.STATE.put(`nar-odds/${plan.day}`, JSON.stringify({ day: plan.day, posts: Object.fromEntries(plan.races.map((r) => [r.id, r.post])), log, ...(stopped ? { stopped } : {}) }), { expirationTtl: 30 * 86400 }); // 1日分が数MBになるので、30日で消す。採点に使う分は、朝の更新が小さくして残す
+    const limit = jst(this.now() - KEEP_DAYS * 24 * 60 * MIN).slice(0, 10); for (const prefix of ["shot:", "now:"]) for (const k of (await this.box.list({ prefix })).keys()) if (k.split(":")[1] < limit) await this.box.delete(k);
   }
 
-  // /start は朝の合図、/<日付> は全レースの単勝、/<日付>/<レースの番号> は1レースの全券種
+  // /start は朝の合図、/<日付> は全レースの最新の単勝と、ほかの券種の売れ方、/<日付>/<レースの番号> は1レースの全券種
   async fetch(request) {
     const [, day, id] = new URL(request.url).pathname.split("/");
     if (day === "start") { if (!(await this.box.getAlarm())) await this.box.setAlarm(this.now() + 1000); return new Response(null, { status: 204 }); }
     if (!/^\d{4}-\d\d-\d\d$/.test(day)) return Response.json({ races: {} });
     if (id) return Response.json({ day, shots: (await this.box.get(`shot:${day}:${id}`)) || [] });
-    const time = (ms) => jst(ms).slice(11, 16); return Response.json({ day, races: Object.fromEntries(Object.entries(await this.log({ day })).map(([k, shots]) => [k, shots.map((s) => ({ slot: s.slot, asOf: time(s.at), odds: s.win }))])) });
+    const now = (await this.box.get(`now:${day}`)) || {}; return Response.json({ day, races: Object.fromEntries(Object.entries(now).map(([k, q]) => [k, { asOf: jst(q.at).slice(11, 16), odds: q.win, share: q.share }])) });
   }
 }

@@ -37,7 +37,7 @@ def world(tmp_path, monkeypatch):
     base.mkdir(), data.mkdir()
     for names in cloud.GROUPS.values():
         for name in names:
-            (base / name).write_text("前") if "." in name else (base / name).mkdir()
+            (base / name).write_text("前") if "." in name else (base / name).mkdir(parents=True)
     store, done = Memory(), []
     cloud.save(store, {"groups": {}, "until": "20261220", "commit": "a"}, list(cloud.GROUPS), base)
     monkeypatch.setattr(cloud, "DATA_DIR", data)
@@ -118,6 +118,26 @@ def test_学習の依頼に失敗しても_毎日の更新は終わる(world):
     assert at(2026, 12, 26, 17, 45) == 0
     assert done[-1] == "公開" and cloud.load(store)["until"] == "20261226" and cloud.load(store)["learning"]["tries"] == 1
     assert at(2026, 12, 26, 18, 0) == 0 and done == [], "学習だけの回では、公開しない"
+
+
+def test_地方の更新が失敗しても_中央は続き_その日は取り直さない(world):
+    store, done, at, patch = world
+    store.put("manifest", json.dumps(cloud.load(store) | {"nar": {}}).encode())
+
+    def broken(*a):
+        raise ValueError("形が変わった")
+
+    patch.setattr(cloud.daily, "update", broken)
+    assert at(2026, 12, 27, 8, 40) == 0
+    assert ("出馬表", "20261227") in done and done[-1] == "公開" and cloud.load(store)["nar"]["day"] == "2026-12-27"
+
+
+def test_中央の開催がない朝も_地方の分だけを公開する(world):
+    store, done, at, patch = world
+    store.put("manifest", json.dumps(cloud.load(store) | {"nar": {}}).encode())
+    patch.setattr(cloud.daily, "update", lambda store, manifest, now: manifest["nar"].update(day=f"{now:%Y-%m-%d}") or True)
+    assert at(2026, 12, 23, 8, 40) == 0 and done == [("書き出し", set()), "公開"]
+    assert at(2026, 12, 23, 9, 0) == 0 and done == [], "同じ日にもう一度は取らない"
 
 
 def test_公開で失敗したら_次の回に_全部を書き出し直して公開する(world):

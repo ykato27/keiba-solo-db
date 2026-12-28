@@ -1,0 +1,67 @@
+{
+ "period": [
+  "2026-04-01",
+  "2026-09-30"
+ ],
+ "races": 7115,
+ "bets": {
+  "win": {
+   "bets": 2407,
+   "hits": 269,
+   "roi": 0.9923,
+   "ci": [
+    0.8378,
+    1.1653
+   ],
+   "roi_without_top10": 0.8156,
+   "expected": 1.1679
+  },
+  "quinella": {
+   "bets": 430,
+   "hits": 8,
+   "roi": 0.5672,
+   "ci": [
+    0.1639,
+    1.0384
+   ],
+   "roi_without_top10": 0.0,
+   "expected": 1.1243
+  },
+  "wide": {
+   "bets": 2831,
+   "hits": 126,
+   "roi": 0.6786,
+   "ci": [
+    0.5102,
+    0.86
+   ],
+   "roi_without_top10": 0.5402,
+   "expected": 1.1624
+  },
+  "exacta": {
+   "bets": 194,
+   "hits": 7,
+   "roi": 0.9082,
+   "ci": [
+    0.2963,
+    1.6247
+   ],
+   "roi_without_top10": 0.0,
+   "expected": 1.1034
+  },
+  "trio": {
+   "bets": 1,
+   "hits": 0,
+   "roi": 0.0,
+   "ci": [
+    0.0,
+    0.0
+   ],
+   "roi_without_top10": 0.0,
+   "expected": 1.0626
+  },
+  "trifecta": {
+   "bets": 0
+  }
+ }
+}

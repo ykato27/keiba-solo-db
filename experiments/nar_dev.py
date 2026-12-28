@@ -28,10 +28,14 @@ def softmax(s):
     return e / e.sum()
 
 
-def load(until: str) -> list[dict]:
-    """1レースごとに、単勝の支持率、ほかの券種から見た支持率、能力モデルの確率、着順、組み合わせのオッズ。"""
+def load(until: str, ability: bool = True) -> list[dict]:
+    """1レースごとに、単勝の支持率、ほかの券種から見た支持率、能力モデルの確率、着順、組み合わせのオッズ。ability=False なら、能力モデルの予想を読まない。"""
     runners = pd.read_parquet(OUT / "runners.parquet", columns=["race_id", "horse_no", "odds", "finish_pos", "scratched"])
-    score = pd.concat([pd.read_parquet(p) for p in sorted(OUT.glob("ability_2*.parquet"))])
+    if ability:
+        score = pd.concat([pd.read_parquet(p) for p in sorted(OUT.glob("ability_2*.parquet"))])
+    else:
+        score = runners.loc[~runners["scratched"] & (runners["race_id"].str[:6] >= PLAN["periods"]["table_month"].replace("-", "")), ["race_id", "horse_no"]].assign(score=0.0)
+        score["date"] = pd.to_datetime(score["race_id"].str[:8]).dt.strftime("%Y-%m-%d")
     score = score[score["date"] <= until]
     base = score.merge(runners, on=["race_id", "horse_no"])
     out = []

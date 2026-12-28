@@ -56,7 +56,15 @@ async function member(request, env, words, now) {
   return same(mark, await sign(env.SECRET, `session:${name}:${until}:${words[name]}`));
 }
 
+// 時刻の合図（wrangler.jsonc の crons）で、更新の処理を始めさせる。処理そのものは Workers Builds の中で動く（keiba/cloud.py）
+async function wake(env) {
+  if (!env.HOOK) throw new Error("HOOK が未設定のため、更新を始められない");
+  const response = await fetch(env.HOOK, { method: "POST" });
+  if (!response.ok) throw new Error(`更新を始められない（${response.status}）`);
+}
+
 export default {
+  async scheduled(_event, env) { await wake(env); },
   async fetch(request, env) {
     const words = config(env), url = new URL(request.url), now = Date.now();
     if (!words) return reply(503, "合言葉が未設定のため、表示を止めています。");

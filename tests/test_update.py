@@ -1,12 +1,12 @@
 """更新の順番を間違えて、欠けた結果や、最後の確認用に残した期間を使ってしまわないことを確かめる。"""
 
 import json
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import pandas as pd
 import pytest
 
-from keiba import download, export, forecast, snapshot, upcoming, update
+from keiba import download, export, forecast, upcoming, update
 from keiba.jraen import JraenClient
 
 
@@ -63,16 +63,6 @@ def test_四半期のモデルがなければ_それより前のいちばん新�
         forecast.folder_for("2026-05-01", "202605010501")
 
 
-def test_予想は_前夜と朝の記録が終わったあとに出す():
-    """記録の途中で予想すると、後半のレースが抜けるか、古いオッズのまま残る。"""
-    ymd = "20261227"
-    slots = snapshot.slots(ymd, None)
-    eve, morning = update.times(ymd)
-    longest = timedelta(seconds=36 * 5)  # 3場36レースを1件ずつ
-    assert eve >= slots["eve"][0] + longest and morning >= slots["morning"][0] + longest
-    assert morning + timedelta(minutes=10) < datetime(2026, 12, 27, 9, 40), "第1レースに間に合わない"
-
-
 def test_年明けでも_前の年の最後の開催日の結果を取る(monkeypatch, tmp_path):
     """取りこぼすと、結果のない開催日が残っているとして、1月の予想がずっと出なくなる。"""
     calendar = {2026: ["20261226", "20261227"], 2027: []}
@@ -85,15 +75,6 @@ def test_年明けでも_前の年の最後の開催日の結果を取る(monkey
     now = datetime(2027, 1, 4, 19, 0)
     update.results(*update.connect(update.years(now)), now)
     assert got == ["20261226", "20261227"]
-
-
-def test_明日が開催日でなくても_今日の結果は取る(monkeypatch):
-    done = []
-    monkeypatch.setattr(update, "connect", lambda y: (None, []))
-    monkeypatch.setattr(update, "results", lambda *a: done.append("結果") or True)
-    monkeypatch.setattr(update, "refresh", lambda deploy: done.append(f"画面{deploy}"))
-    update.auto(True)
-    assert done == ["結果", "画面True"], "新しい結果は、その日のうちに画面へ載せる"
 
 
 @pytest.mark.parametrize("page, cancelled", [

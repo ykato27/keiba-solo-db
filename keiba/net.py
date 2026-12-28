@@ -13,11 +13,10 @@ import numpy as np
 import torch
 from torch import nn
 
-from keiba import model
+from keiba.light import apply_scale, arrays
 
 D = "cuda" if torch.cuda.is_available() else "cpu"
 EPOCHS, BATCH, PATIENCE = 40, 256, 6
-MAX = 18
 
 
 class MeanNet(nn.Module):
@@ -55,23 +54,13 @@ NETS = {"mean": MeanNet, "attention": AttentionNet}
 
 def pack(X, offset, finish, ids):
     """レース × 最大18頭 の形にする。同着で1着が1頭でないレースは学習に使わない。"""
-    starts = model.group_index(ids)
-    sizes = np.diff(np.append(starts, len(ids)))
-    race, slot = np.repeat(np.arange(len(starts)), sizes), np.arange(len(ids)) - np.repeat(starts, sizes)
-    x = np.zeros((len(starts), MAX, X.shape[1]), np.float32)
-    off, mask, won = np.zeros((len(starts), MAX), np.float32), np.zeros((len(starts), MAX), np.float32), np.zeros((len(starts), MAX), np.float32)
-    x[race, slot], off[race, slot], mask[race, slot], won[race, slot] = X, offset, 1, finish == 1
-    return [torch.as_tensor(a, device=D) for a in (x, off, mask, won)], (race, slot), torch.as_tensor(won.sum(1) == 1, device=D)
+    data, at = arrays(X, offset, finish, ids)
+    return [torch.as_tensor(a, device=D) for a in data], at, torch.as_tensor(data[3].sum(1) == 1, device=D)
 
 
 def scaler(X):
     """学習期間だけで求めた平均と幅、欠けが1%を超える列。"""
     return np.nanmean(X, 0), np.nanstd(X, 0) + 1e-6, np.isnan(X).mean(0) > 0.01
-
-
-def apply_scale(X, mean, std, flags):
-    """欠けた値は0にし、欠けた印を列に足す。"""
-    return np.concatenate([np.nan_to_num(np.clip((X - mean) / std, -5, 5)), np.isnan(X)[:, flags].astype(np.float32)], 1).astype(np.float32)
 
 
 def chance(net, data, race, slot):

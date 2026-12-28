@@ -16,7 +16,7 @@ JRAの公開結果と単勝オッズから馬ごとの勝率を予想し、買�
 - **実績**: 全5,784レースを同じ決まりで買った場合の回収率を見る
 - **収支**: 1か月の上限と、買った記録を端末の中に残す
 
-結果の取り込みと、これから走るレースの予想は、自動更新（[`docs/DEPLOY.md`](docs/DEPLOY.md)）が毎晩行います。残っている課題は [Issues](https://github.com/ykato27/keiba-solo-db/issues) にあります。
+結果の取り込みと、これから走るレースの予想は、Cloudflareの中で毎日自動で行います（[`docs/DEPLOY.md`](docs/DEPLOY.md)）。残っている課題は [Issues](https://github.com/ykato27/keiba-solo-db/issues) にあります。
 
 ## 検証の結果
 

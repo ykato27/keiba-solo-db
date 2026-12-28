@@ -1,6 +1,6 @@
 # 公開の手順
 
-画面とデータを Cloudflare Workers の無料プランで配ります。学習は行わず、書き出したファイルだけを載せます。
+画面とデータを Cloudflare Workers の無料プランで配ります。毎日の予想の計算もCloudflareの中で行い、モデルの学習だけを Colab で行います。
 
 ## URL
 
@@ -16,38 +16,66 @@
 - JRAのデータを含むので、合言葉のある人にだけ見せます。`server/wrangler.jsonc` の `run_worker_first` を外すと、合言葉なしでデータが見えます。
 - 合言葉が登録されていなければ、`server/worker.js` は何も見せずに503を返します。
 
-## 載せる
+## 毎日の更新
+
+Cloudflareの中で動くので、Macの電源は関係ありません。無料プランの範囲で動きます。
+
+| 日本時間 | すること |
+|---|---|
+| 17:45 | その日の結果を取り込み、画面に載せる |
+| 20:15 | 翌日が開催日なら、出馬表と単勝オッズを取り、予想を載せる。17:45に取れなかった結果も取り直す |
+| 8:40 | 開催日なら、朝のオッズで予想を出し直す |
+
+1. 時刻になると、本体の Worker が Workers Builds（Cloudflareの中の実行環境）を起こします。時刻は `server/wrangler.jsonc` の `crons` で決めています。
+2. `scripts/cloud.sh` が `keiba/cloud.py` を動かします。過去の成績・モデル・予想は、非公開の保存場所（Cloudflare KV の keiba-state）にあります。
+3. 載せるものがあるときだけ公開します。開催のない日は、日程を見て終わります。
+
+- 途中で止まったときは、次の回に続きから直します。
+- 取得を拒否されたとき（403・429）は、そこで取得をやめ、失敗として記録します。名乗りや経路を変えて続けません。
+- 動いた記録は、Cloudflareの画面の Workers & Pages → kaidoki-keiba → Deployments → View build history で見られます。
+- `main` に push したときも、同じ処理で公開されます。
+
+### 最初の1回の設定
+
+1. Cloudflareの Workers & Pages → kaidoki-keiba → Settings → Builds で、GitHubの `ykato27/keiba-solo-db` をつなぎます。ブランチは `main`、Build command は空、Deploy command は `bash scripts/cloud.sh` にします。main 以外のブランチのビルドは切ります。
+2. 同じ画面の Deploy Hooks で、`main` を動かすURLを作ります。このURLを知っている人は誰でも更新を始められるので、ほかの場所に書きません。
+3. URLを Worker に登録します。聞かれたら、作ったURLを貼り付けます。
+
+```bash
+npx wrangler secret put HOOK --config server/wrangler.jsonc
+```
+
+### 四半期ごとにすること
+
+次の四半期のモデルを学習したら（`colab/README.md`）、手元のデータを送ります。間に合わなければ、直前の四半期のモデルで続きます。
+学習の前に、Cloudflareが取り込んだ原本を手元へ写し、表を作り直します。
+
+```bash
+uv run python -m keiba.cloud bring
+```
+
+```bash
+uv run python -m keiba.update results
+```
+
+```bash
+uv run python -m keiba.cloud send
+```
+
+## 手元から載せる
+
+画面だけを急いで直すときに使います。手元のデータが古いと、画面のデータも古い状態に戻るので、先に上の `bring` と `results` を動かします。
 
 ```bash
 npm test
 ```
 
 ```bash
-uv run python -m keiba.update predict 20261227
-```
-
-実績の画面の数字も作り直すときは、続けて `node scripts/record.mjs` を動かします。
-
-```bash
 npm run deploy
 ```
 
 載せたあと、ログインしていない状態で、公開先の `/` と `/data/index.json` を開き、どちらも401になることを確かめます。
-前の版に戻すときは `npx wrangler rollback --config server/wrangler.jsonc` を使います。
-
-## 毎晩、自動で更新する
-
-```bash
-sed "s|REPO|$PWD|; s|HOME/data|$HOME/data|g" scripts/raceday.plist > ~/Library/LaunchAgents/local.keiba.raceday.plist && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.keiba.raceday.plist
-```
-
-毎晩19時に動きます。
-
-1. 終わった開催日の結果を取り込み、その時点のモデルで予想を付けて、画面に載せます（約6分）。新しい結果がない日は何もしません。
-2. 明日が開催日なら、発走前オッズの記録、予想、画面の公開を、翌日の最終レースまで続けます。予想は前夜20時15分と当日の朝8時55分に出します。
-
-途中で止まったときは、次の晩に続きから直します。四半期が変わる前に、次の四半期のモデルを学習しておきます（`colab/README.md`）。間に合わなければ、直前の四半期のモデルで続けます。
-Macのふたを閉じている間と電源が切れている間は動きません。止めるときは `launchctl bootout gui/$(id -u)/local.keiba.raceday` を使います。
+前の版に戻すときは `npx wrangler rollback --config server/wrangler.jsonc` を使います。実績の画面の数字も作り直すときは、公開の前に `node scripts/record.mjs` を動かします。
 
 ## 合言葉を決める・変える
 

@@ -1,9 +1,8 @@
-"""開催日の予想を1回で更新する。結果の取得、表への変換、予想、画面用の書き出しまでを順に行う。
+"""手元で、結果の取得、表への変換、予想、画面用の書き出しまでを順に行う。毎日の更新は、Cloudflareの中で動く cloud.py が受け持つ。
 
 使い方:
     uv run python -m keiba.update results              # 終わった開催日の結果を取り、予想を付けて画面用に書き出す
     uv run python -m keiba.update predict 20261227     # 保存済みの発走前のページから予想し、画面用に書き出す
-    uv run python -m keiba.update auto --deploy        # 明日が開催日なら、上の2つと記録、画面の公開までを翌日の最終レースまで続ける
 
 予想の前に、発走前のページを snapshot.py で保存しておく。取得は1件ずつ、3秒以上空ける（jraen.py）。
 """
@@ -12,14 +11,12 @@ import argparse
 import json
 import subprocess
 import sys
-import time
 from datetime import datetime, timedelta
 
 from keiba import backfill, download, export, parse, table, upcoming
 from keiba.jraen import FetchBlocked, JraenClient
 from keiba.paths import RAW_DIR, ROOT
 
-READY = ((-1, 20, 15), (0, 8, 55))  # 予想を出す時刻（前日か当日, 時, 分）。前夜と朝の記録（snapshot.py）が終わったあと
 CLOSED = timedelta(hours=17, minutes=30)  # 最終レースの払戻が出そろう時刻の目安
 
 
@@ -68,20 +65,14 @@ def results(client: JraenClient, days: list[str], now: datetime) -> bool:
     return True
 
 
-def publish(deploy: bool) -> None:
-    export.main()
-    if deploy:
-        subprocess.run(["npm", "run", "deploy"], cwd=ROOT, check=True)
-
-
-def refresh(deploy: bool) -> None:
+def refresh() -> None:
     """取り込んだ結果を表と予想に反映し、画面に載せる。予想のない終わったレースには、その時点のモデルの予想を付ける。
 
     表の作り直しはメモリを多く使うので、別の処理で動かし、終わったら手放す。
     """
     for step in (table, backfill):
         subprocess.run([sys.executable, "-m", step.__name__], cwd=ROOT, check=True)
-    publish(deploy)
+    export.main()
 
 
 def web_is_fresh() -> bool:
@@ -92,44 +83,16 @@ def web_is_fresh() -> bool:
     return bool(shown and held) and max(d["date"] for d in shown if not d.get("ahead")) >= upcoming.dashed(held[-1])
 
 
-def times(day: str) -> list[datetime]:
-    base = datetime.strptime(day, "%Y%m%d")
-    return [base + timedelta(days=d, hours=h, minutes=m) for d, h, m in READY]
-
-
-def auto(deploy: bool) -> None:
-    now = datetime.now()
-    client, days = connect(years(now))
-    if results(client, days, now) or not web_is_fresh():
-        refresh(deploy)  # 明日が開催日でなくても、今日までの結果を画面に載せる
-    day = f"{now + timedelta(days=1):%Y%m%d}"
-    if day not in days:
-        return print(f"{day} は開催がない")
-    recorder = subprocess.Popen([sys.executable, "-u", "-m", "keiba.snapshot", "--days", day], cwd=ROOT)
-    for at in times(day):
-        while (left := (at - datetime.now()).total_seconds()) > 0:
-            time.sleep(min(left, 30))
-        if recorder.poll() is not None:
-            raise SystemExit("発走前のページの記録が止まっている")
-        upcoming.save(day)
-        publish(deploy)
-    recorder.wait()
-
-
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("step", choices=["results", "predict", "auto"])
+    parser.add_argument("step", choices=["results", "predict"])
     parser.add_argument("day", nargs="?", help="YYYYMMDD（predict のとき）")
-    parser.add_argument("--deploy", action="store_true", help="画面も公開する")
     args = parser.parse_args()
     if args.step != "predict":
         try:
-            if args.step == "auto":
-                auto(args.deploy)
-            else:
-                now = datetime.now()
-                if results(*connect(years(now)), now) or not web_is_fresh():
-                    refresh(args.deploy)
+            now = datetime.now()
+            if results(*connect(years(now)), now) or not web_is_fresh():
+                refresh()
         except FetchBlocked as e:
             print(f"拒否されたため中止: {e}", flush=True)
             return 2

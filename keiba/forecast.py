@@ -10,7 +10,7 @@ import lightgbm as lgb
 import numpy as np
 import pandas as pd
 
-from keiba import model
+from keiba import light, model
 from keiba.paths import DATA_DIR, ROOT
 
 MODELS = DATA_DIR / "models"
@@ -40,7 +40,9 @@ def blend(market: np.ndarray, parts: list[np.ndarray], starts: np.ndarray) -> np
 
 
 def nets(folder: Path, spec: dict, X, offset, ids) -> np.ndarray:
-    """ニューラルネットの予想。理由は net.py に書いたとおり、別の処理で動かす。"""
+    """ニューラルネットの予想。numpy 用に直した重みがあれば、それで計算する。なければ、net.py に書いた理由で別の処理で動かす。"""
+    if (folder / "nets.npz").exists():
+        return light.predict(folder, spec, X, offset, ids)
     with TemporaryDirectory() as tmp:
         given, answer = Path(tmp) / "in.npz", Path(tmp) / "out.npy"
         np.savez(given, folder=str(folder), spec=json.dumps(spec), X=X, offset=offset, ids=ids.astype(str))

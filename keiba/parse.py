@@ -187,21 +187,37 @@ def parse_file(path: Path) -> dict:
         return {"error": f"{ymd}/{stem}: {type(e).__name__}: {e}"}
 
 
-def build() -> dict[str, pd.DataFrame]:
-    paths = sorted(RAW_DIR.glob("*/*.html.gz"))
+def read(paths: list[Path]) -> tuple[dict[str, pd.DataFrame], list[str]]:
+    """原本を、レース・出走馬・払戻の3つの表にする。読めなかった原本は、理由を返す。"""
     with ProcessPoolExecutor() as pool:
         results = list(pool.map(parse_file, paths, chunksize=32))
-    errors = [r["error"] for r in results if "error" in r]
     good = [r for r in results if "error" not in r]
-    tables = {
+    return {
         "races": pd.DataFrame([r["race"] for r in good]),
         "runners": pd.DataFrame([x for r in good for x in r["runners"]]),
         "payouts": pd.DataFrame([x for r in good for x in r["payouts"]]),
-    }
+    }, [r["error"] for r in results if "error" in r]
+
+
+def add(paths: list[Path]) -> None:
+    """保存済みの表に、新しい原本の分だけを足す。過去の原本が手元になくても使える。"""
+    fresh, errors = read(paths)
+    if errors:
+        raise ValueError(f"読めない原本がある: {errors[:5]}")
+    ids = set(fresh["races"]["race_id"])
+    for name, frame in fresh.items():
+        old = pd.read_parquet(DATA_DIR / f"{name}.parquet")
+        both = pd.concat([old[~old["race_id"].isin(ids)], frame[old.columns].astype(old.dtypes)], ignore_index=True)
+        both.to_parquet(DATA_DIR / f"{name}.parquet", index=False)
+
+
+def build() -> dict[str, pd.DataFrame]:
+    paths = sorted(RAW_DIR.glob("*/*.html.gz"))
+    tables, errors = read(paths)
     for name, frame in tables.items():
         frame.to_parquet(DATA_DIR / f"{name}.parquet", index=False)
     (DATA_DIR / "parse_errors.json").write_text(json.dumps(errors, ensure_ascii=False, indent=1))
-    print(f"原本{len(paths)}件 解析{len(good)}件 失敗{len(errors)}件 {errors[:5]}")
+    print(f"原本{len(paths)}件 解析{len(tables["races"])}件 失敗{len(errors)}件 {errors[:5]}")
     return tables
 
 

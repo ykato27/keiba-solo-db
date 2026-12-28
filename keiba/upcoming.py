@@ -83,7 +83,10 @@ def predict(ymd: str, until: str | None = None) -> tuple[pd.DataFrame, pd.DataFr
 
 
 def save(day: str, until: str | None = None) -> None:
-    races, runners, pred = predict(day, until)
+    keep(day, *predict(day, until))
+
+
+def keep(day: str, races: pd.DataFrame, runners: pd.DataFrame, pred: pd.DataFrame) -> None:
     folder = OUT / day
     folder.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d%H%M")

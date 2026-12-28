@@ -30,15 +30,15 @@ def _laps(race_id: str) -> tuple:
 
 
 def load_laps(race_ids: list[str]) -> dict:
+    """レースごとのラップ。読んだことのないレースだけ、原本から読む。"""
     path = DATA_DIR / "laps.parquet"
-    if path.exists():
-        saved = pd.read_parquet(path)
-        if set(race_ids) <= set(saved["race_id"]):
-            return {k: list(v) for k, v in zip(saved["race_id"], saved["laps"])}
-    with ProcessPoolExecutor(8) as pool:
-        rows = list(pool.map(_laps, race_ids, chunksize=200))
-    pd.DataFrame(rows, columns=["race_id", "laps"]).to_parquet(path, index=False)
-    return dict(rows)
+    saved = pd.read_parquet(path) if path.exists() else pd.DataFrame(columns=["race_id", "laps"])
+    known = {k: list(v) for k, v in zip(saved["race_id"], saved["laps"])}
+    if new := [r for r in race_ids if r not in known]:
+        with ProcessPoolExecutor() as pool:
+            known |= dict(pool.map(_laps, new, chunksize=200))
+        pd.DataFrame(list(known.items()), columns=["race_id", "laps"]).to_parquet(path, index=False)
+    return known
 
 
 def grade(race: dict) -> int:

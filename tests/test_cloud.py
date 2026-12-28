@@ -1,0 +1,159 @@
+"""Cloudflareでの更新が、途中で止まっても前の状態を壊さず、余計な公開もしないことを確かめる。"""
+
+import json
+import subprocess
+import sys
+from datetime import datetime
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from keiba import cloud, light
+from keiba.jraen import FetchBlocked
+
+
+class Memory:
+    def __init__(self):
+        self.kept = {}
+
+    def get(self, key):
+        return self.kept[key]
+
+    def put(self, key, value):
+        assert len(value) <= 25 * 1024 * 1024
+        self.kept[key] = value
+
+    def delete(self, key):
+        del self.kept[key]
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    """12/20までの結果を持つ保存場所と、通信も計算もしない部品。done に、行ったことが順に残る。"""
+    base, data = tmp_path / "base", tmp_path / "data"
+    base.mkdir(), data.mkdir()
+    for names in cloud.GROUPS.values():
+        for name in names:
+            (base / name).write_text("前") if "." in name else (base / name).mkdir()
+    store, done = Memory(), []
+    cloud.save(store, {"groups": {}, "until": "20261220", "commit": "a"}, list(cloud.GROUPS), base)
+    monkeypatch.setattr(cloud, "DATA_DIR", data)
+    monkeypatch.setattr(cloud, "RAW_DIR", data / "jraen")
+    monkeypatch.setenv("WORKERS_CI_COMMIT_SHA", "a")
+    monkeypatch.setattr(cloud.update, "connect", lambda years: (None, ["20261220", "20261226", "20261227"]))
+    monkeypatch.setattr(cloud, "take_results", lambda c, days, now: done.append(("結果", days)) if days else None)
+    monkeypatch.setattr(cloud, "take_cards", lambda c, day: done.append(("出馬表", day)) or True)
+    monkeypatch.setattr(cloud, "predict", lambda day, results: (data / "races.parquet").write_text("後") if results else None)
+    monkeypatch.setattr(cloud, "publish", lambda changed: done.append(("書き出し", changed)))
+    monkeypatch.setattr(cloud, "shell", lambda *a: done.append("公開"))
+
+    def at(*when):
+        monkeypatch.setattr(cloud, "datetime", type("Clock", (datetime,), {"now": classmethod(lambda cls, tz=None: datetime(*when))}))
+        done.clear()
+        return cloud.run(store, False)
+
+    return store, done, at, monkeypatch
+
+
+def test_変わったことがなければ_公開しない(world):
+    store, done, at, _ = world
+    before = dict(store.kept)
+    assert at(2026, 12, 22, 20, 15) == 0 and done == [] and store.kept == before
+
+
+def test_夕方は結果_夜は翌日の予想を載せ_同じことを繰り返さない(world):
+    store, done, at, _ = world
+    at(2026, 12, 26, 17, 45)
+    assert done == [("結果", ["20261226"]), ("書き出し", None), "公開"] or done == [("結果", ["20261226"]), ("書き出し", {"2026-12-26"}), "公開"]
+    at(2026, 12, 26, 18, 0)
+    assert done == []
+    at(2026, 12, 26, 20, 15)
+    assert done == [("出馬表", "20261227"), ("書き出し", {"2026-12-27"}), "公開"]
+    at(2026, 12, 27, 8, 40)
+    assert ("出馬表", "20261227") in done and done[-1] == "公開"
+
+
+def test_公開で失敗したら_次の回に_全部を書き出し直して公開する(world):
+    store, done, at, patch = world
+
+    def broken(*a):
+        raise RuntimeError("公開できない")
+
+    patch.setattr(cloud, "shell", broken)
+    with pytest.raises(RuntimeError):
+        at(2026, 12, 26, 17, 45)
+    assert cloud.load(store)["until"] == "20261226", "取り込んだ結果は残す"
+    patch.setattr(cloud, "shell", lambda *a: done.append("公開"))
+    at(2026, 12, 26, 18, 0)
+    assert done == [("書き出し", None), "公開"]
+    assert not cloud.load(store)["waiting"]
+
+
+def test_コードが変わったときは_結果がなくても公開する(world):
+    _, done, at, patch = world
+    patch.setenv("WORKERS_CI_COMMIT_SHA", "b")
+    at(2026, 12, 22, 12, 0)
+    assert done == [("書き出し", None), "公開"]
+    at(2026, 12, 22, 12, 30)
+    assert done == []
+
+
+def test_取得を拒否されたら_保存した結果を進めず_失敗として終わる(world):
+    store, done, at, patch = world
+
+    def refuse(*a):
+        raise FetchBlocked("403")
+
+    patch.setattr(cloud, "take_results", refuse)
+    assert at(2026, 12, 26, 17, 45) == 2
+    assert done == [] and cloud.load(store)["until"] == "20261220"
+
+
+def test_保存は_大きな中身を分けて置き_使わなくなった分だけ消す(tmp_path, monkeypatch):
+    monkeypatch.setattr(cloud, "PART", 1000)
+    monkeypatch.setattr(cloud, "GROUPS", {"tables": ["a.bin"], "still": ["b.bin"]})
+    (tmp_path / "a.bin").write_bytes(np.random.default_rng(1).bytes(5000))
+    (tmp_path / "b.bin").write_bytes(b"b")
+    store = Memory()
+    first = json.loads(json.dumps(cloud.save(store, {"groups": {}}, ["tables", "still"], tmp_path)))
+    assert len(first["groups"]["tables"]) >= 5
+    (tmp_path / "a.bin").write_bytes(np.random.default_rng(2).bytes(500))
+    second = cloud.save(store, cloud.load(store), ["tables"], tmp_path)
+    assert set(store.kept) == {"manifest", *second["groups"]["tables"], *first["groups"]["still"]}
+    out = tmp_path / "out"
+    out.mkdir()
+    cloud.unpack(cloud.fetch(store, second["groups"]["tables"]), out)
+    assert (out / "a.bin").read_bytes() == (tmp_path / "a.bin").read_bytes()
+
+
+@pytest.mark.parametrize("when, day", [((2026, 12, 26, 20, 15), "20261227"), ((2026, 12, 27, 8, 40), "20261227"), ((2026, 12, 27, 12, 0), None), ((2026, 12, 31, 20, 15), "20270101")])
+def test_予想を出す日(when, day):
+    assert cloud.target(datetime(*when)) == day
+
+
+TORCH = """
+import sys, numpy as np, torch
+from pathlib import Path
+from keiba import light, net
+at = Path(sys.argv[1]); g = np.load(at / "in.npz"); mean, std, flags = net.scaler(g["X"])
+np.savez(at / "scale.npz", mean=mean, std=std, flags=flags); torch.manual_seed(5)
+nets = {f"{k}_1": net.NETS[k](g["X"].shape[1] + int(flags.sum())) for k in net.NETS}
+for one in nets.values():
+    for p in one.parameters():
+        torch.nn.init.normal_(p, std=.3)  # 最後の層は0で始まるので、乱数を入れて違いが出るようにする
+torch.save({k: v.state_dict() for k, v in nets.items()}, at / "nets.pt"); light.convert(at)
+np.save(at / "torch.npy", net.predict(at, {"kinds": list(net.NETS), "seeds": [1]}, g["X"], g["offset"], g["ids"]))
+"""
+
+
+def test_numpyだけの計算が_torchと一致する(tmp_path):
+    rng, n = np.random.default_rng(3), 40
+    X = rng.normal(size=(n, 12)).astype(np.float32)
+    X[rng.random(X.shape) < .1] = np.nan
+    ids, offset = np.repeat(["a", "b", "c"], [18, 9, 13]), rng.normal(size=n)
+    np.savez(tmp_path / "in.npz", X=X, offset=offset, ids=ids)
+    subprocess.run([sys.executable, "-c", TORCH, tmp_path], check=True, cwd=cloud.ROOT)  # torch と LightGBM を同じ処理に入れると落ちる
+    ours = light.predict(tmp_path, {"kinds": ["mean", "attention"], "seeds": [1]}, X, offset, ids)
+    assert np.abs(np.stack(ours) - np.load(tmp_path / "torch.npy")).max() < 1e-5
+    assert np.allclose(pd.Series(ours[0]).groupby(ids).sum(), 1)

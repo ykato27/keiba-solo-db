@@ -17,7 +17,16 @@ SINCE = "2026-01-01"  # これより前は、検証した期間の予想（impro
 
 
 def main() -> None:
-    frame = pd.read_parquet(table.CACHE)
+    add(pd.read_parquet(table.CACHE))
+
+
+def missing(races: pd.DataFrame) -> set:
+    """予想をまだ作っていない、終わったレース。"""
+    done = set(pd.read_parquet(OUT, columns=["race_id"])["race_id"]) if OUT.exists() else set()
+    return set(races.loc[races["date"] >= SINCE, "race_id"]) - done
+
+
+def add(frame: pd.DataFrame) -> None:
     frame = frame[frame["date"] >= SINCE].reset_index(drop=True)
     done = pd.read_parquet(OUT) if OUT.exists() else pd.DataFrame(columns=["race_id"])
     frame = frame[~frame["race_id"].isin(set(done["race_id"]))]

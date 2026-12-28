@@ -1,0 +1,287 @@
+"""Cloudflareの中で、結果の取り込み・予想・公開までを1回で行う（Workers Builds が、時刻の合図と、GitHubへのpushで動かす）。
+
+- 過去の成績・モデル・予想は、Cloudflare KV（非公開の保存場所）に置く。動くたびに取り出し、変わったものだけを戻す。
+- 新しい結果も、これから走るレースも、コードの変更もなければ、何もせずに終わる。
+- 取得の決まりは download.py と同じ（1件ずつ、3秒以上空ける。403 / 429 なら止める）。
+
+使い方:
+    python -m keiba.cloud run                # Cloudflareで動く処理。手元で試すときは --dry を付けると、保存と公開をしない
+    uv run python -m keiba.cloud send        # 手元のデータ一式を送る。最初の1回と、モデルを学習し直したとき
+    uv run python -m keiba.cloud bring       # Cloudflareが取り込んだ原本と予想を、手元へ写す
+"""
+
+import argparse
+import gzip
+import hashlib
+import io
+import json
+import os
+import secrets
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import pandas as pd
+
+from keiba import backfill, download, export, forecast, parse, snapshot, table, upcoming, update
+from keiba.jraen import FetchBlocked
+from keiba.paths import DATA_DIR, RAW_DIR, ROOT
+
+SPACE = "39f461b368b541f3b04542dd4eb80883"  # KV の番号。秘密の値ではない
+PART = 24 * 1024 * 1024  # KV に入る1件の大きさは25MBまで
+GROUPS = {  # 変わる頻度ごとに、まとめて置く
+    "tables": ["races.parquet", "runners.parquet", "payouts.parquet", "laps.parquet", "predictions_past.parquet"],
+    "forecasts": ["predictions"],
+    "models": ["models"],
+    "pages": ["pages"],  # 画面用に書き出したもの
+    "still": ["improve4_dev.parquet", "looks.json", "stable.key", "web"],
+}
+
+
+class Store:
+    """KV の読み書き。wrangler を通すので、手元でもCloudflareでも、そのときのログインで動く。"""
+
+    def _run(self, *args: str, **more) -> subprocess.CompletedProcess:
+        return subprocess.run(["npx", "wrangler", "kv", "key", *args, "--namespace-id", SPACE, "--remote"], cwd=ROOT, check=True, stdout=subprocess.PIPE, **more)
+
+    def get(self, key: str) -> bytes:
+        return self._run("get", key).stdout
+
+    def put(self, key: str, value: bytes) -> None:
+        with tempfile.NamedTemporaryFile() as f:
+            f.write(value)
+            f.flush()
+            self._run("put", key, "--path", f.name)
+
+    def delete(self, key: str) -> None:
+        self._run("delete", key)
+
+
+def files(names: list[str], base: Path) -> list[Path]:
+    found = [base / n for n in names]
+    return sorted(p for f in found for p in (f.rglob("*") if f.is_dir() else [f]) if p.is_file() and p.name not in (".DS_Store", "nets.pt"))
+
+
+def pack(paths: list[Path], base: Path) -> bytes:
+    """中身が同じなら、いつ作っても同じバイト列になる。"""
+    out = io.BytesIO()
+    with gzip.GzipFile(fileobj=out, mode="wb", compresslevel=6, mtime=0) as zipped, tarfile.open(fileobj=zipped, mode="w") as tar:
+        for path in paths:
+            info = tarfile.TarInfo(str(path.relative_to(base)))
+            info.size = path.stat().st_size
+            tar.addfile(info, io.BytesIO(path.read_bytes()))
+    return out.getvalue()
+
+
+def unpack(blob: bytes, base: Path) -> None:
+    with tarfile.open(fileobj=io.BytesIO(blob)) as tar:
+        tar.extractall(base, filter="data")
+
+
+def upload(store, blob: bytes) -> list[str]:
+    """中身から決まる名前で置く。途中で止まっても、前の一式は壊れない。"""
+    mark = hashlib.sha256(blob).hexdigest()[:24]
+    keys = [f"blob/{mark}/{i}" for i in range(-(-len(blob) // PART))]
+    for i, key in enumerate(keys):
+        store.put(key, blob[i * PART:(i + 1) * PART])
+    return keys
+
+
+def fetch(store, keys: list[str]) -> bytes:
+    blob = b"".join(store.get(k) for k in keys)
+    if hashlib.sha256(blob).hexdigest()[:24] != keys[0].split("/")[1]:
+        raise SystemExit("保存した一式が壊れている")
+    return blob
+
+
+def load(store) -> dict:
+    return json.loads(store.get("manifest"))
+
+
+def save(store, manifest: dict, groups: list[str], base: Path = DATA_DIR) -> dict:
+    """groups を送り、最後に目録を差し替える。使わなくなった分は、そのあとで消す。"""
+    old = [k for g in groups for k in manifest["groups"].get(g, [])]
+    for g in groups:
+        blob = pack(files(GROUPS[g], base), base)
+        if manifest["groups"].get(g, ["blob//0"])[0].split("/")[1] != hashlib.sha256(blob).hexdigest()[:24]:
+            manifest["groups"][g] = upload(store, blob)
+            print(f"{g} を保存 {len(blob) / 1e6:.1f}MB", flush=True)
+    store.put("manifest", json.dumps(manifest).encode())
+    used = {k for keys in manifest["groups"].values() for k in keys}
+    for key in old:
+        if key not in used:
+            store.delete(key)
+    return manifest
+
+
+def target(now: datetime) -> str | None:
+    """予想を出す開催日。夜は翌日、朝は当日。オッズが載っていない時間帯は出さない。"""
+    if now.hour >= snapshot.EVE_HOUR:
+        return f"{now + timedelta(days=1):%Y%m%d}"
+    return f"{now:%Y%m%d}" if (6, 0) <= (now.hour, now.minute) <= (9, 30) else None
+
+
+def take_results(client, wanted: list[str], now: datetime) -> None:
+    """結果を表に足す。取れないレースがあれば、何も足さずに止まる。
+
+    途中で中止になったレースは、いつまでも取れない。2日たっても取れないものは、中止とみなして先へ進む。
+    """
+    for day in wanted:
+        saved, bad = download.fetch_day(client, day)
+        print(f"{day} 保存{saved} 失敗{bad}", flush=True)
+        if bad and (not saved or now < datetime.strptime(day, "%Y%m%d") + timedelta(days=2)):
+            raise SystemExit(f"取れなかったレースが{bad}件ある。次の回にやり直す")
+    if paths := sorted(p for d in wanted for p in (RAW_DIR / d).glob("*.html.gz")):
+        parse.add(paths)
+
+
+def take_cards(client, day: str) -> bool:
+    """出馬表と、いまの単勝オッズを取る。"""
+    recorder = snapshot.Recorder(client)
+    refs = recorder.refs(day)
+    for ref in refs:
+        recorder.fetch(ref, "eve" if datetime.now() < datetime.strptime(day, "%Y%m%d") else "morning")
+    print(f"{day} の出馬表 {recorder.saved}/{len(refs)}", flush=True)
+    return recorder.saved > 0
+
+
+def predict(day: str | None, results: bool) -> None:
+    """表の作り直しは重いので、終わったレースの予想と、これから走るレースの予想を、1回の計算で済ませる。"""
+    past = table.load()
+    card = upcoming.entries(upcoming.latest_cards(day), past[0]) if day else None
+    if card and card[0].empty:
+        card = None
+    if not card and not results:
+        return
+    ids = set(card[0]["race_id"]) if card else set()
+    frame = table.build(*past, card, only=ids | (backfill.missing(past[0]) if results else set()))
+    if results:
+        backfill.add(frame[~frame["race_id"].isin(ids)])
+    if card:
+        rows = frame[frame["race_id"].isin(ids)].reset_index(drop=True)
+        upcoming.keep(day, *card, forecast.predict(rows, forecast.folder_for(upcoming.dashed(day), min(ids))))
+
+
+def shell(*args: str) -> None:
+    subprocess.run(args, cwd=ROOT, check=True)
+
+
+def publish(changed: set | None) -> None:
+    """画面用に書き出す。changed は書き直す開催日で、None なら全部。
+
+    実績とペースは、過去の検証から作った動かない数字なので、保存してあるものを使う。
+    """
+    export.WEB_DATA.mkdir(parents=True, exist_ok=True)
+    for folder in ("pages", "web"):
+        for path in (DATA_DIR / folder).glob("*.json"):
+            shutil.copy(path, export.WEB_DATA / path.name)
+    export.main(changed)
+    shutil.rmtree(DATA_DIR / "pages", ignore_errors=True)
+    shutil.copytree(export.WEB_DATA, DATA_DIR / "pages")
+
+
+def run(store, dry: bool) -> int:
+    now, commit = datetime.now(), os.environ.get("WORKERS_CI_COMMIT_SHA", "")
+    manifest = load(store)
+    again = manifest.get("waiting") or (bool(commit) and commit != manifest.get("commit"))  # 前回の公開が終わっていないか、コードが変わった
+    results: list[str] = []
+    day, status, client = None, 0, None
+    try:
+        client, days = update.connect(update.years(now))
+        results = [d for d in update.finished(days, now) if d > manifest["until"]]
+        day = target(now)
+        day = day if day in days and day > (results or [manifest["until"]])[-1] else None
+    except FetchBlocked as e:
+        print(f"取得を拒否された: {e}", flush=True)
+        status = 2
+    if not (results or day or again):
+        print("変わったことはない")
+        return status
+    for keys in manifest["groups"].values():
+        unpack(fetch(store, keys), DATA_DIR)
+    try:
+        take_results(client, results, now)
+        if day and not take_cards(client, day):
+            day = None
+    except FetchBlocked as e:  # 途中で拒否されたら、取得はそこでやめ、いまある分だけで続ける
+        print(f"取得を拒否された: {e}", flush=True)
+        results, day, status = [], None, 2
+    if not (results or day or again):
+        return status
+    predict(day, bool(results))
+    changed = None if again or not manifest["groups"].get("pages") else {upcoming.dashed(d) for d in [*results, *([day] if day else [])]}
+    if dry:
+        publish(changed)
+        return status
+    if results:
+        manifest["until"] = results[-1]
+    for d in results:  # 原本は、手元へ写すために残す
+        manifest.setdefault("raw", {})[d] = upload(store, pack(sorted((RAW_DIR / d).glob("*")), DATA_DIR))
+    manifest["waiting"] = True  # 公開まで終わらなければ、次の回に公開からやり直す
+    save(store, manifest, [*(["tables"] if results else []), *(["forecasts"] if day else [])])
+    publish(changed)
+    shell("npm", "run", "deploy")
+    save(store, manifest | {"waiting": False, "commit": commit or manifest.get("commit")}, ["pages"])
+    print(f"公開した。結果 {results}、予想 {day}", flush=True)
+    return status
+
+
+def send(store, first: bool = False) -> None:
+    """手元のデータ一式を送る。馬主の番号を作る鍵（stable.key）は送らず、Cloudflare側の鍵を別に持つ。"""
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        for name in GROUPS["tables"] + ["looks.json"]:
+            shutil.copy(DATA_DIR / name, base / name)
+        shutil.copytree(DATA_DIR / "predictions", base / "predictions")
+        quarter = forecast.quarter_of(f"{datetime.now():%Y-%m-%d}")
+        for folder in sorted(forecast.MODELS.glob("20*Q*"))[-3:]:
+            if not (folder / "nets.npz").exists():
+                subprocess.run([sys.executable, "-m", "keiba.light", folder.name], cwd=ROOT, check=True)
+            shutil.copytree(folder, base / "models" / folder.name)
+        pred = pd.read_parquet(export.PRED, columns=["race_id", "horse_no", "p_market", export.MODEL])
+        pred[pred[export.MODEL].notna()].to_parquet(base / "improve4_dev.parquet", index=False)
+        (base / "web").mkdir()
+        for name in ("record.json", "pace.json"):
+            shutil.copy(export.WEB_DATA / name, base / "web" / name)
+        if first:
+            manifest = {"groups": {}}
+            (base / "stable.key").write_bytes(secrets.token_bytes(32))
+        else:  # 読めないときは止まる。初めてとみなして続けると、いまの状態を消してしまう
+            manifest = load(store)
+            with tarfile.open(fileobj=io.BytesIO(fetch(store, manifest["groups"]["still"]))) as tar:
+                (base / "stable.key").write_bytes(tar.extractfile("stable.key").read())
+        held = max(p.parent.name for p in RAW_DIR.glob("2*/*.html.gz"))
+        if manifest.get("until", "") > held:
+            raise SystemExit(f"Cloudflareの方が新しい（{manifest['until']}）。先に bring で手元へ写し、表を作り直す")
+        save(store, manifest | {"until": held, "waiting": True}, [g for g in GROUPS if g != "pages"], base)
+        print(f"送った。{held} までの結果、モデル {quarter} ほか")
+
+
+def bring(store) -> None:
+    manifest = load(store)
+    unpack(fetch(store, manifest["groups"]["forecasts"]), DATA_DIR)
+    for day, keys in manifest.get("raw", {}).items():
+        if not (RAW_DIR / day / "index.json").exists():
+            unpack(fetch(store, keys), DATA_DIR)
+            print(f"{day} の原本を写した")
+    parse.build()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("step", choices=["run", "send", "bring"])
+    parser.add_argument("--dry", action="store_true", help="保存と公開をしない")
+    parser.add_argument("--first", action="store_true", help="send で、保存場所が空のときに付ける")
+    args = parser.parse_args()
+    if args.step == "run":
+        return run(Store(), args.dry)
+    send(Store(), args.first) if args.step == "send" else bring(Store())
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

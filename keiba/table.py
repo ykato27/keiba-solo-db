@@ -3,6 +3,7 @@
 使い方: uv run python -m keiba.table（取得済みの全レースの表を features.parquet に保存する）
 """
 
+import os
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
@@ -40,6 +41,12 @@ def market_power(frame: pd.DataFrame, past: np.ndarray) -> float:
     return float(w[1])
 
 
+def _only(ids, func, *args) -> pd.DataFrame:
+    """計算は全レースで行い、使うレースの行だけを返す。"""
+    frame = func(*args)
+    return frame if ids is None else frame[frame["race_id"].isin(ids)].reset_index(drop=True)
+
+
 def _base(races, runners, card):
     return ratings.attach(prepare(races, runners, card), races, runners)
 
@@ -52,8 +59,8 @@ def load() -> tuple:
     return races, runners, payouts, extra.load_laps(races["race_id"].tolist()), scratches
 
 
-def build(races, runners, payouts, laps, scratches, card: tuple | None = None) -> pd.DataFrame:
-    """card は（レース, 出走馬）の表。結果の列は空でよい。
+def build(races, runners, payouts, laps, scratches, card: tuple | None = None, only: set | None = None) -> pd.DataFrame:
+    """card は（レース, 出走馬）の表。結果の列は空でよい。only を渡すと、そのレースの行だけを返す（値は全レースを返すときと同じ）。
 
     結果の出ていない日を2日ぶん渡すと、1日目の馬が全頭負けたものとして2日目の計算に入る。
     そのため、渡せるのは、最後に結果が出た日より後の1日だけにする。
@@ -66,9 +73,9 @@ def build(races, runners, payouts, laps, scratches, card: tuple | None = None) -
         ids = tuple(races_["race_id"])
         races, runners = (pd.concat([a, b.reindex(columns=a.columns)], ignore_index=True)
                           for a, b in ((races, races_), (runners, runners_)))
-    with ProcessPoolExecutor(4) as pool:
-        parts = [pool.submit(_base, races, runners, ids), pool.submit(surprise.build, races, runners), pool.submit(ridge.build, races, runners),
-                 pool.submit(extra.build, races, runners, payouts, laps, scratches)]
+    with ProcessPoolExecutor(int(os.environ.get("KEIBA_WORKERS", 4))) as pool:  # 1つで最大4GBほど使う
+        parts = [pool.submit(_only, only, _base, races, runners, ids), pool.submit(_only, only, surprise.build, races, runners), pool.submit(_only, only, ridge.build, races, runners),
+                 pool.submit(_only, only, extra.build, races, runners, payouts, laps, scratches)]
         frame, *rest = (p.result() for p in parts)
     for part in rest:
         frame = frame.merge(part, on=KEYS, how="left", validate="1:1", indicator=True)

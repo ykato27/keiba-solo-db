@@ -147,7 +147,8 @@ def write(name: str, value) -> None:
     (WEB_DATA / f"{name}.json").write_text(json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
 
 
-def main() -> None:
+def main(only: set | None = None) -> None:
+    """only に開催日（YYYY-MM-DD）を渡すと、その日だけを書き直し、ほかの日と名レースは、いまあるものを残す。"""
     races, runners, payouts, ahead, horses = load()
     entries, history = dict(tuple(runners.groupby("race_id"))), dict(tuple(runners.groupby("horse_id")))
     entries |= dict(tuple(horses.groupby("race_id")))
@@ -172,7 +173,7 @@ def main() -> None:
     known = pd.concat([races["date"], ahead["date"]])
     shown = known[(known.between(SHOW_FROM, END) | known.index.isin(kept)) & known.index.isin(set(entries))]
     days = sorted(shown.unique(), reverse=True)
-    for date in days:
+    for date in days if only is None else [d for d in days if d in only]:
         found, info = cards(sorted(shown.index[shown == date]))
         write(f"day-{date}", found)
         write(f"horses-{date}", info)
@@ -180,6 +181,8 @@ def main() -> None:
         if old.stem.split("-", 1)[1] not in days:
             old.unlink()
     write("index", {"days": [{"date": d, **({"ahead": True} if d in set(ahead["date"]) else {})} for d in days]})
+    if only is not None:
+        return print(f"{sorted(only)} を書き直した。全{len(days)}開催日")
 
     videos = json.loads((ROOT / "keiba" / "classics.json").read_text())
     found, info = cards(videos)

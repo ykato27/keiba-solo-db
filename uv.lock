@@ -299,6 +299,7 @@ wheels = [
 name = "keiba-solo-db"
 version = "2.0.0"
 source = { virtual = "." }
+default-groups = ["dev", "learn"]
 dependencies = [
     { name = "beautifulsoup4" },
     { name = "lightgbm" },
@@ -309,13 +310,15 @@ dependencies = [
     { name = "pyyaml" },
     { name = "requests" },
     { name = "scipy" },
-    { name = "torch" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "pytest" },
     { name = "pytest-xdist" },
+]
+learn = [
+    { name = "torch" },
 ]
 
 [package.metadata]
@@ -329,7 +332,6 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "requests", specifier = ">=2.31.0" },
     { name = "scipy", specifier = ">=1.11" },
-    { name = "torch", specifier = ">=2.16.0" },
 ]
 
 [package.metadata.requires-dev]
@@ -337,6 +339,7 @@ dev = [
     { name = "pytest", specifier = ">=7.4.0" },
     { name = "pytest-xdist", specifier = ">=3.9.0" },
 ]
+learn = [{ name = "torch", specifier = ">=2.16.0" }]
 
 [[package]]
 name = "lightgbm"

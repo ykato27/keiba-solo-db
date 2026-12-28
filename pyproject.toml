@@ -14,16 +14,17 @@ dependencies = [
     "pyyaml>=6.0",
     "requests>=2.31.0",
     "scipy>=1.11",
-    "torch>=2.16.0",
 ]
 
 [dependency-groups]
+learn = ["torch>=2.16.0"]  # 学習したモデルを直すときと、その検査だけに使う。Cloudflareには入れない
 dev = [
     "pytest>=7.4.0",
     "pytest-xdist>=3.9.0",
 ]
 
 [tool.uv]
+default-groups = ["dev", "learn"]
 package = false
 
 [tool.pytest.ini_options]

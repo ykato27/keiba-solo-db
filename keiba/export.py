@@ -1,10 +1,11 @@
 """画面が読むJSONを web/data に書き出す。JRAのデータを含むので、Gitには入れず、合言葉のある人にだけ見せる。
 
-- index.json / day-*.json / horses-*.json: 予想を残した開催日（upcoming.py。発走前でも載せる）と、2025年12月の全レース
+- index.json / day-*.json / horses-*.json: 2025年12月から今日までの全レース。発走前の予想（upcoming.py）があれば、それを優先する
 - classic.json / classic-horses.json: 映像のある名レース（一覧は classics.json）
 - 実績の集計用の record_input.json は手元のデータの置き場に作り、scripts/record.mjs が読む
 
-2026年は最後の確認用に残してあるので、12月20日までのレースは予想も成績も載せない（各馬の過去の戦績には使う）。馬主と生産者は個人名が多いので載せない。
+2026年1月1日〜12月20日は、最後の確認に1回だけ使うために残してある。1レースずつの予想と結果は載せるが、まとめた成績は計算しない
+（record_input.json に入れない）。馬主と生産者は個人名が多いので載せない。
 使い方: uv run python -m keiba.export && node scripts/record.mjs
 """
 
@@ -23,7 +24,8 @@ from keiba.upcoming import OUT as FORECASTS
 WEB_DATA = ROOT / "web" / "data"
 PRED, MODEL = DATA_DIR / "improve4_dev.parquet", "more"  # 検証した期間の予想（experiments/improve4.py）
 SHOW_FROM, END = "2025-12-01", "2025-12-31"
-SEALED = ("2026-01-01", "2026-12-20")  # 採点していない期間
+PAST = DATA_DIR / "predictions_past.parquet"  # 終わったレースの予想（keiba/backfill.py）
+CLASSICS = ("SATSUKI SHO", "OKA SHO", "YUSHUN HIMBA", "KIKUKA SHO")
 RUNS = 10
 LOOKS = DATA_DIR / "looks.json"  # 毛色と勝負服（keiba/looks.py）
 KEY = DATA_DIR / "stable.key"  # 馬主の番号を作る鍵。なくすと、仮の勝負服の色が変わるだけ
@@ -48,7 +50,7 @@ def forecasts() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         for out, frame in ((runners, pd.DataFrame(card["runners"])), (pred, pd.read_parquet(path.with_suffix(".parquet")))):
             out.append(frame[frame["race_id"].isin(set(r["race_id"]))])
     if not races:
-        return pd.DataFrame(columns=["race_id", "date"]), pd.DataFrame(columns=["race_id"]), pd.DataFrame(columns=["race_id", "horse_no", "edge"])
+        return pd.DataFrame(columns=["race_id", "date"]), pd.DataFrame(columns=["race_id", "horse_no"]), pd.DataFrame(columns=["race_id", "horse_no", "edge"])
     return tuple(pd.concat(x, ignore_index=True) for x in (races, runners, pred))
 
 
@@ -65,15 +67,18 @@ def load() -> tuple:
     # オッズを入れ直しても計算し直せるよう、確率そのものではなく、オッズの評価とのずれを渡す
     pred["edge"] = np.log(pred[MODEL] / pred["p_market"])
     ahead, horses, fresh = forecasts()
-    if ahead["date"].between(*SEALED).any() or races.loc[races.index.isin(set(pred["race_id"])), "date"].max() > END:
-        raise SystemExit("最後の確認用に残した期間の予想は載せない")
-    pred = pd.concat([pred, fresh]) if len(fresh) else pred
+    if races.loc[races.index.isin(set(pred["race_id"])), "date"].max() > END:
+        raise SystemExit("集計に使う期間の外の予想が混ざっている")
+    early = set(ahead["race_id"])  # 発走より前に予想を出したレース
+    past = pd.read_parquet(PAST) if PAST.exists() else pred.iloc[:0]
+    pred = pd.concat([p for p in (pred, past[~past["race_id"].isin(early)], fresh) if len(p)])
     pred["edge"] = pred["edge"].round(4)
     runners = runners.merge(pred[["race_id", "horse_no", "edge"]], on=table.KEYS, how="left").sort_values(table.KEYS)
     ahead = ahead[~ahead["race_id"].isin(races.index)].set_index("race_id")  # 結果が出たレースは、結果の表の方を使う
     horses = horses[horses["race_id"].isin(ahead.index)].merge(pred[["race_id", "horse_no", "edge"]], on=table.KEYS, how="left")
     payouts = pd.read_parquet(DATA_DIR / "payouts.parquet")
     payouts = payouts[payouts["race_id"].isin(races.index) & (payouts["bet"] != "bracket")]
+    races["early"] = races.index.isin(early)
     return races, runners, payouts, ahead, horses
 
 
@@ -120,13 +125,21 @@ def horse_info(row, race: pd.Series, runs: list) -> dict:
     }
 
 
+def cloth(title) -> str:
+    """ゼッケンの色を決める、レースの格。"""
+    title = str(title or "").upper()
+    if "(G1)" in title:
+        return "ダービー" if "TOKYO YUSHUN" in title and "HIMBA" not in title else "クラシック" if any(k in title for k in CLASSICS) else "G1"
+    return "G2" if "(G2)" in title else "G3" if "(G3)" in title else "特別" if title.strip() else "一般"
+
+
 def card(race_id: str, race: pd.Series, entries: pd.DataFrame, pay: dict) -> dict:
     horses = [{"no": int(r.horse_no), "frame": int(r.frame_no), "name": r.horse_name, "sexAge": f"{SEX[r.sex]}{r.age}", "carried": float(r.carried),
                "jockey": r.jockey, "odds": float(r.odds), **({"finish": int(r.finish_pos)} if pd.notna(getattr(r, "finish_pos", None)) else {}), **({"edge": r.edge} if pd.notna(r.edge) else {})}
               for r in entries.itertuples()]
     ahead = {"asOf": race["as_of"], "asOfDay": race["as_of_day"], "goingFrom": race["going_from"] if isinstance(race["going_from"], str) else None} if "as_of" in race else {}
     return {"id": race_id, "date": race["date"], "course": race["course"], "no": int(race["race_no"]), "time": race["post_time"],
-            "distance": int(race["distance"]), "surface": surface(race["surface"]), "going": GOING[race["going"]], "horses": horses, "pay": pay, **ahead}
+            "distance": int(race["distance"]), "surface": surface(race["surface"]), "going": GOING[race["going"]], "horses": horses, "pay": pay, "cloth": cloth(race["title"]), **({"early": True} if race.get("early") else {}), **ahead}
 
 
 def write(name: str, value) -> None:
@@ -154,7 +167,7 @@ def main() -> None:
         return found, info
 
     WEB_DATA.mkdir(parents=True, exist_ok=True)
-    kept = set(runners.loc[runners["edge"].notna() & (runners["date"] > END), "race_id"]) | set(ahead.index)  # 発走前の予想があるレース
+    kept = set(runners.loc[runners["edge"].notna() & (runners["date"] > END), "race_id"]) | set(ahead.index)  # 予想があるレース
     known = pd.concat([races["date"], ahead["date"]])
     shown = known[(known.between(SHOW_FROM, END) | known.index.isin(kept)) & known.index.isin(set(entries))]
     days = sorted(shown.unique(), reverse=True)

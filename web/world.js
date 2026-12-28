@@ -85,7 +85,6 @@ function rails(scene, course, P, lane) {
   if (C.loops.outer) { const far = ([x, y]) => inner.every(([a, b]) => (a - x) ** 2 + (b - y) ** 2 > 30 ** 2); const line = resample(C.loops.outer.line, 2, true), first = line.findIndex((p) => !far(p)); let run = []; for (let i = 0; i <= line.length; i++) { const p = line[(first + i) % line.length]; if (i < line.length && far(p)) run.push(p); else { if (run.length > 8) add(run, false); run = []; } } }
   scene.add(mesh(pipe(bars, high, 1.08, .075, .085, 8), white, true));
   const g = new T.CylinderGeometry(.034, .040, 1.06, 6), o = new T.InstancedMesh(g, teal, posts.length); posts.forEach(([x, y], i) => o.setMatrixAt(i, M.makeTranslation(x, high(x, y) + .52, -y))); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; scene.add(o);
-  for (const [x, y, w, d, , h] of list) { const s = x * stand.u[0] - y * stand.u[1], t = x * stand.n[0] - y * stand.n[1], k = Math.hypot(w, d) / 2; if (h > 7 && Math.hypot(s, t) < 620) stand.blocks.push([s - k, s + k, t - k, t + k, -5, high(x, y) + h - stand.base + 1]); } // 中継のカメラが、建物越しの場所を避けるため
 }
 
 // ---- 標識・ゴール・発馬機 -------------------------------------------------------

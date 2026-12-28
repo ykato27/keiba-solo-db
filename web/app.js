@@ -21,11 +21,12 @@ function setBudget(v) { // 馬券は100円単位なので、端数は切り捨�
 
 // ---- レースの一覧 -----------------------------------------------------------
 const feel = (r) => { const s = r.horses.map((h) => 1 / h.odds), top = Math.max(...s) / s.reduce((a, b) => a + b, 0); return top >= .42 ? "堅め" : top < .24 ? "混戦" : ""; };
+const dayName = (s) => { const t = new Date(`${s}T00:00`); return `${t.getMonth() + 1}月${t.getDate()}日（${"日月火水木金土"[t.getDay()]}）`; }, months = (days) => Object.entries(Object.groupBy(days, (d) => `${+d.date.slice(0, 4)}年${+d.date.slice(5, 7)}月`));
 function listView(days, day, cards, now) {
-  const at = days.indexOf(day), t = new Date(`${day.date}T00:00`), courses = [...new Set(cards.map((r) => r.course))];
+  const at = days.indexOf(day), courses = [...new Set(cards.map((r) => r.course))];
   if (!courses.includes(place)) place = now?.course ?? courses[0];
   const step = (d, label, p) => (d ? `<a href="#race-${d.date}" aria-label="${label}">${icon(p)}</a>` : `<span aria-hidden="true">${icon(p)}</span>`);
-  return `<div class="day"><h1>${n(t.getMonth() + 1)}月${n(t.getDate())}日（${"日月火水木金土"[t.getDay()]}）</h1><div class="step">${step(days[at + 1], "前の開催日", "M15 5l-7 7 7 7")}${step(days[at - 1], "次の開催日", "M9 5l7 7-7 7")}</div></div>
+  return `<div class="day"><h1><label><span class="sr">開催日</span><select data-day>${months(days).map(([m, list]) => `<optgroup label="${m}">${list.map((d) => `<option value="${d.date}" ${d === day ? "selected" : ""}>${dayName(d.date)}${d.ahead ? "　これから" : ""}</option>`).join("")}</optgroup>`).join("")}</select></label></h1><div class="step">${step(days[at + 1], "前の開催日", "M15 5l-7 7 7 7")}${step(days[at - 1], "次の開催日", "M9 5l7 7-7 7")}</div></div>
   <div class="seg" role="group" aria-label="競馬場">${courses.map((c) => `<button data-place="${esc(c)}" aria-pressed="${c === place}">${esc(c)}</button>`).join("")}</div>
   <ol class="races">${cards.filter((r) => r.course === place).map((r) => `<li><a href="#race-${day.date}-${r.id}" ${r === now ? 'aria-current="true"' : ""}><span class="n no">${r.no}</span><span class="n t">${esc(r.time)}</span><span class="dist ${r.surface === "芝" ? "" : "dirt"}">${r.surface}${n(r.distance)}m</span><span class="feel">${all[r.id]?.cart.length ? "買い目あり" : Object.keys(all[r.id]?.marks || {}).length ? "印あり" : feel(r)}</span></a></li>`).join("")}</ol>`;
 }
@@ -210,7 +211,7 @@ function raceView(x, view) {
   const body = view === "build" ? buildView(x) : view === "card" ? cardView(x) : view === "run" ? runView(x) : view?.startsWith("d") ? dressView(x, +view.slice(1)) : view ? horseView(x, +view.slice(1)) : `<div class="cols"><div>${autoView(x)}</div><div>${sideHorses(x)}</div></div>`;
   const scene = r.video && (!view || view === "build") ? `<div id="real">${duel(x)}</div>` : "";
   return `${head}<nav class="views" aria-label="レースの表示">${[["auto", "おすすめ", ""], ["build", "自分で組む", "-build"], ["card", "出馬表", "-card"], ["run", "走らせる", "-run"]].map(([k, name, h]) => `<a href="${x.base}${h}" ${k === tab ? 'aria-current="page"' : ""}>${name}</a>`).join("")}</nav>
-  ${r.video || tab === "card" || tab === "run" ? "" : `<p class="sub ended">${r.asOf ? `${new Date(`${r.date}T${r.time.padStart(5, "0")}`) < new Date() ? `発走時刻を過ぎました。結果はまだ取り込んでいません。オッズは${day2(r.asOfDay)} ${esc(r.asOf)}の時点の値です。` : `オッズは${day2(r.asOfDay)} ${esc(r.asOf)}の時点の値です。買う前に「単勝オッズを直す」で最新の値に直してください。`}馬場は${r.goingFrom ? `${day2(r.goingFrom)}と同じ${esc(r.going)}` : "良"}、天気は晴れとして予想しました。` : day.date > "2026" ? "終わったレースです。予想は発走前に出したもので、結果は使っていません。" : "終わったレースです。予想には、前日までの成績と確定オッズだけを使い、結果は使っていません。"}</p>`}<p class="sub" role="status">${message}</p>${x.over ? `<p class="bad" style="margin-bottom:12px">自分の勝率の合計が100%以上になっているため、入れた勝率を使わずに計算しています。</p>` : mine ? `<p class="sub mineon">自分の勝率を${mine}頭に入れて計算しています。<button class="btn line small" data-unmine>入れた勝率を消す</button></p>` : ""}${scene}${body}`;
+  ${r.video || tab === "card" || tab === "run" ? "" : `<p class="sub ended">${r.asOf ? `${new Date(`${r.date}T${r.time.padStart(5, "0")}`) < new Date() ? `発走時刻を過ぎました。結果はまだ取り込んでいません。オッズは${day2(r.asOfDay)} ${esc(r.asOf)}の時点の値です。` : `オッズは${day2(r.asOfDay)} ${esc(r.asOf)}の時点の値です。買う前に「単勝オッズを直す」で最新の値に直してください。`}馬場は${r.goingFrom ? `${day2(r.goingFrom)}と同じ${esc(r.going)}` : "良"}、天気は晴れとして予想しました。` : r.early ? "終わったレースです。予想は発走前に出したもので、結果は使っていません。" : "終わったレースです。予想には、前日までの成績と確定オッズだけを使い、結果は使っていません。"}</p>`}<p class="sub" role="status">${message}</p>${x.over ? `<p class="bad" style="margin-bottom:12px">自分の勝率の合計が100%以上になっているため、入れた勝率を使わずに計算しています。</p>` : mine ? `<p class="sub mineon">自分の勝率を${mine}頭に入れて計算しています。<button class="btn line small" data-unmine>入れた勝率を消す</button></p>` : ""}${scene}${body}`;
 }
 
 // ---- 切り替えと操作 -------------------------------------------------------------
@@ -244,7 +245,7 @@ addEventListener("hashchange", (e) => { const race = (u) => u.split("#")[1]?.spl
 
 function pack(legs) { return legs.map((l) => ({ t: l.t, way: l.way, tickets: l.tickets.map((t) => ({ t: t.t, stake: t.stake, nos: horsesOf(X, t.key).map((h) => h.no) })) })); }
 main.addEventListener("change", (e) => {
-  const t = e.target, d = t.dataset, m = X?.m; if ("follow" in d) return runFollow(t.value); message = "";
+  const t = e.target, d = t.dataset, m = X?.m; if ("follow" in d) return runFollow(t.value); if ("day" in d) { location.hash = `race-${t.value}`; return; } message = "";
   if (t.name === "aim") { want.aim = +t.value; type = null; return again("[name=aim]:checked"); }
   if (t.id === "cover") { want.cover = t.checked; type = null; return again("#cover"); }
   if (t.id === "budget") { setBudget(+t.value); type = null; return again("#budget"); }

@@ -97,7 +97,7 @@ class Body:
             if a["bulge"]:
                 L0, L = (np.linalg.norm(np.diff(q, axis=0), axis=1).sum() for q in (a["rows"][:, :3], p))
                 belly = np.sin(np.linspace(.12, np.pi - .12, len(r)))[:, None]
-                r *= 1 + belly * a["bulge"] * (np.clip(L0 / L, .7, 1.45) ** .5 - 1)
+                r *= 1 + belly * a["bulge"] * np.clip((L0 / L) ** .5 - 1, -.10, .13)
             t = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1) + 1e-6)]
             q = PchipInterpolator(t, np.c_[p, r])(np.linspace(0, t[-1], a["fine"] + 1))
             out.append((ten(q[:-1]), ten(q[1:]), a["k"], a["cut"], a["power"], a["lean"]))

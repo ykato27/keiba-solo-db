@@ -20,6 +20,19 @@ def quarter_of(date: str) -> str:
     return str(pd.Period(date, "Q"))
 
 
+def folder_for(date: str, first_race: str) -> Path:
+    """その日に使うモデル。その四半期のものがなければ、それより前のいちばん新しいもので続ける。
+
+    学習はColabで人が動かすので、間に合わないことがある。1つ前の四半期のモデルは、直近3か月の結果を学んでいないだけで、使える。
+    """
+    ready = [f for f in sorted(MODELS.glob("20*Q*")) if f.name <= quarter_of(date) and (f / "meta.json").exists() and json.loads((f / "meta.json").read_text())["last_race"] < first_race]
+    if not ready:
+        raise SystemExit(f"{date} に使えるモデルがない。colab/run.py で学習する")
+    if ready[-1].name != quarter_of(date):
+        print(f"注意: {quarter_of(date)} のモデルがないので、{ready[-1].name} のモデルを使う", flush=True)
+    return ready[-1]
+
+
 def blend(market: np.ndarray, parts: list[np.ndarray], starts: np.ndarray) -> np.ndarray:
     """市場確率に、各予想の市場とのずれを同じ重みで足す。"""
     lm = np.log(market)

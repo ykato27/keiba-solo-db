@@ -55,7 +55,7 @@ export const strideAt = (v) => STRIDE * Math.pow(clamp(v, 3, 20) / 16.7, .62);
 // 1回ぶんのレース。0.1秒ごとの、進んだ距離 x・内からの幅 y・脚の動き phase を持つ
 export function run(ready, seed) {
   const r = seeded(seed), { distance: D, surface, horses } = ready, n = horses.length, { early, late, u, order } = decide(ready, r), best = u[order[0]];
-  const [near, far] = surface === "芝" ? [.135, .012] : [.215, .007], gap = u.map((v) => near * Math.pow(best - v, 1.22) * (1 + far * (best - v) ** 2)) /* 2019〜2025年の、勝ち馬との差の分布に合わせた */, hot = clamp((ready.front - .2) * 1.6 + normal(r) * .35, -1, 1);
+  const [near, far] = surface === "芝" ? [.135, .012] : [.215, .007], most = (g) => (g < 5 ? g : 5 + 3.5 * (1 - Math.exp((5 - g) / 3.5))), gap = u.map((v) => most(near * Math.pow(best - v, 1.22) * (1 + far * (best - v) ** 2))) /* 2019〜2025年の、勝ち馬との差の分布に合わせた */, hot = clamp((ready.front - .2) * 1.6 + normal(r) * .35, -1, 1);
   const total = ready.time * (1 + .005 * normal(r)), k = Math.ceil(D / 200), laps = ready.laps?.length === k ? ready.laps : Array.from({ length: k }, (_, i) => (i ? 12.2 : (D - 200 * (k - 1)) / 200 * 12.2 + 1)), tilt = laps.map((v, i) => v * (1 - .018 * hot * (1 - 2 * (i + .5) / k))), sum = tilt.reduce((a, b) => a + b, 0);
   const first = D - 200 * (k - 1), ts = [0], xs = [0]; tilt.forEach((v, i) => { ts.push(ts[i] + v / sum * total); xs.push(i ? xs[i] + 200 : first); });
   // 発走直後は止まった状態から加速する

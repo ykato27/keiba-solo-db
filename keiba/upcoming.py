@@ -77,10 +77,7 @@ def predict(ymd: str, until: str | None = None) -> tuple[pd.DataFrame, pd.DataFr
     if races.empty:
         raise SystemExit(f"{ymd} の発走前のページがない")
     frame = table.build(*past, (races, runners))
-    quarter = forecast.quarter_of(dashed(ymd))
-    folder = forecast.MODELS / quarter
-    if not (folder / "meta.json").exists():
-        raise SystemExit(f"{quarter} のモデルがない。colab/run.py で学習する")
+    folder = forecast.folder_for(dashed(ymd), races["race_id"].min())
     frame = frame[frame["race_id"].isin(set(races["race_id"]))].reset_index(drop=True)
     return races, runners, forecast.predict(frame, folder)
 

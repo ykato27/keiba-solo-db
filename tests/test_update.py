@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 import pandas as pd
 import pytest
 
-from keiba import download, export, snapshot, upcoming, update
+from keiba import download, export, forecast, snapshot, upcoming, update
 from keiba.jraen import JraenClient
 
 
@@ -28,23 +28,39 @@ def test_一部しか取れていない日は_取り直しの対象になる(tmp
     assert not update.incomplete("20261226")
 
 
-def test_最後の確認用に残した期間の予想は_画面に載せない(tmp_path, monkeypatch):
-    """2026-01-01〜12-20の予想と結果が並ぶと、1回だけの確認が済んだのと同じになる。"""
+def test_2026年の予想は画面に載せても_成績の集計に混ぜない(tmp_path, monkeypatch):
+    """2026-01-01〜12-20は、最後の確認に1回だけ使うために残してある。集計に入ると、確認の前に答えを見たことになる。"""
     monkeypatch.setattr(export, "DATA_DIR", tmp_path)
-    monkeypatch.setattr(export, "PRED", tmp_path / "pred.parquet")
-    races = pd.DataFrame({"race_id": ["202512280601"], "date": ["2025-12-28"], "jump": [False]})
-    runners = pd.DataFrame({"race_id": ["202512280601"], "horse_no": [1], "finish_pos": [1.0], "odds": [2.0], "time_s": [70.0]})
-    races.to_parquet(tmp_path / "races.parquet")
-    runners.to_parquet(tmp_path / "runners.parquet")
-    pd.DataFrame({"race_id": ["202512280601"], "bet": ["win"], "combo": ["1"], "payout": [200]}).to_parquet(tmp_path / "payouts.parquet")
-    pd.DataFrame({"race_id": ["202512280601"], "horse_no": [1], "p_market": [.5], "more": [.5]}).to_parquet(tmp_path / "pred.parquet")
-    card = lambda day: tuple(pd.DataFrame({"race_id": [f"{day.replace('-', '')}0601"], "horse_no": [1], **extra}) for extra in ({"date": [day]}, {"odds": [2.0]}, {"edge": [0.1]}))  # noqa: E731
-    monkeypatch.setattr(export, "forecasts", lambda: card("2026-12-20"))
-    with pytest.raises(SystemExit, match="最後の確認"):
-        export.load()
-    monkeypatch.setattr(export, "forecasts", lambda: card("2026-12-27"))
-    ahead = export.load()[3]
-    assert ahead.index.tolist() == ["202612270601"]
+    for name in ("PRED", "PAST", "WEB_DATA"):
+        monkeypatch.setattr(export, name, tmp_path / {"PRED": "pred.parquet", "PAST": "past.parquet", "WEB_DATA": "web"}[name])
+    monkeypatch.setattr(export, "KEY", tmp_path / "key")
+    monkeypatch.setattr(export, "LOOKS", tmp_path / "none")
+    monkeypatch.setattr(export, "FORECASTS", tmp_path / "forecasts")
+    monkeypatch.setattr(export, "ROOT", tmp_path)
+    (tmp_path / "keiba").mkdir()
+    (tmp_path / "keiba" / "classics.json").write_text("{}")
+    ids, dates = ["202512280601", "202606070501"], ["2025-12-28", "2026-06-07"]
+    pd.DataFrame({"race_id": ids, "date": dates, "jump": False, "title": ["", "THE YASUDA KINEN (G1)"], "course": "東京", "race_no": 1, "post_time": "15:40", "distance": 1600, "surface": "turf", "going": "Firm"}).to_parquet(tmp_path / "races.parquet")
+    pd.DataFrame({"race_id": ids, "horse_id": ["a", "b"], "horse_no": 1, "frame_no": 1, "horse_name": "X", "sex": "C", "age": 4, "carried": 58.0, "jockey": "J", "trainer": "T", "owner": "O", "sire": "S", "dam": "D", "damsire": "E", "popularity": 1, "corner3": 1.0, "corner4": 1.0, "finish_pos": 1.0, "odds": 2.0, "time_s": 95.0}).to_parquet(tmp_path / "runners.parquet")
+    pd.DataFrame({"race_id": ids, "bet": "win", "combo": "1", "payout": 200}).to_parquet(tmp_path / "payouts.parquet")
+    pd.DataFrame({"race_id": ids[:1], "horse_no": [1], "p_market": [.5], "more": [.5]}).to_parquet(tmp_path / "pred.parquet")
+    pd.DataFrame({"race_id": ids[1:], "horse_no": [1], "p_market": [.5], "edge": [.1], "model": ["2026Q2"]}).to_parquet(tmp_path / "past.parquet")
+    export.main()
+    assert [d["date"] for d in json.loads((tmp_path / "web" / "index.json").read_text())["days"]] == ["2026-06-07", "2025-12-28"]
+    shown = json.loads((tmp_path / "web" / "day-2026-06-07.json").read_text())[0]
+    assert shown["horses"][0]["edge"] == .1 and shown["cloth"] == "G1" and "early" not in shown
+    assert [r["d"] for r in json.loads((tmp_path / "record_input.json").read_text())] == ["2025-12-28"]
+
+
+def test_四半期のモデルがなければ_それより前のいちばん新しいモデルを使う(tmp_path, monkeypatch):
+    monkeypatch.setattr(forecast, "MODELS", tmp_path)
+    for q, last in (("2026Q3", "202606280612"), ("2026Q4", "202609270612")):
+        (tmp_path / q).mkdir()
+        (tmp_path / q / "meta.json").write_text(json.dumps({"last_race": last}))
+    assert forecast.folder_for("2027-01-05", "202701050601").name == "2026Q4"
+    assert forecast.folder_for("2026-08-01", "202608010401").name == "2026Q3", "あとの四半期のモデルは使わない"
+    with pytest.raises(SystemExit):
+        forecast.folder_for("2026-05-01", "202605010501")
 
 
 def test_予想は_前夜と朝の記録が終わったあとに出す():
@@ -74,9 +90,10 @@ def test_年明けでも_前の年の最後の開催日の結果を取る(monkey
 def test_明日が開催日でなくても_今日の結果は取る(monkeypatch):
     done = []
     monkeypatch.setattr(update, "connect", lambda y: (None, []))
-    monkeypatch.setattr(update, "results", lambda *a: done.append(1))
-    update.auto(False)
-    assert done == [1]
+    monkeypatch.setattr(update, "results", lambda *a: done.append("結果") or True)
+    monkeypatch.setattr(update, "refresh", lambda deploy: done.append(f"画面{deploy}"))
+    update.auto(True)
+    assert done == ["結果", "画面True"], "新しい結果は、その日のうちに画面へ載せる"
 
 
 @pytest.mark.parametrize("page, cancelled", [

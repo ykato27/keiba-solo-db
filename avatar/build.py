@@ -259,7 +259,7 @@ def main():
             kit.add("hair", p, f, n, near_bones(np.repeat(line[:1], len(p), 0), ["neck1", "neck2", "neck3"], 5), u, rng.random())
         for i in range(int(70 * scale)):  # 前髪
             s = np.linspace(0, 1, seg); y = rng.uniform(-.026, .026)
-            line = np.array([1.172, y * .5, 1.985]) + np.c_[.105 * s + .035 * np.sin(s * 3), y * 1.1 * s, .024 * np.sin(np.pi * s) - .15 * rng.uniform(.75, 1.15) * s ** 1.15]
+            line = np.array([1.165, y * .5, 1.990]) + np.c_[-(.03 + .10 * rng.random()) * s, y * 1.4 * s, .050 * np.sin(np.pi * s * .8) * rng.uniform(.6, 1.2) - .012 * s]  # 風で後ろへなびく
             p, f, n, u = ribbon(line, (.0060 / scale ** .7) * np.sin(np.pi * np.clip(s * .8 + .2, 0, 1)) ** .7 + .0008, .003 * (1 - s) + .0008, sides)
             kit.add("hair", p, f, n, pack(np.array([INDEX["head"]]), np.ones((len(p), 1))), u * .5, rng.random())
         bend = np.array([(-.845, 0, 1.445), (-.92, 0, 1.445), (-1.01, 0, 1.37), (-1.08, 0, 1.20), (-1.115, 0, 1.02), (-1.125, 0, .84), (-1.12, 0, .62)])
@@ -284,7 +284,7 @@ def main():
         far = np.zeros(len(o)); np.maximum.at(far, i, np.linalg.norm(hit - start[i], axis=1))
         far = far.reshape(nx, nt)
         from scipy.ndimage import gaussian_filter
-        far = gaussian_filter(far, (1.2, 1.0), mode="nearest") + .010
+        far = gaussian_filter(far, (1.2, 1.0), mode="nearest") + .011 + .010 * np.abs(np.linspace(-1, 1, nt)) ** 3
         p = start + ray * far.reshape(-1, 1)
         g = p.reshape(nx, nt, 3)
         n = np.cross(np.gradient(g, axis=1), np.gradient(g, axis=0)); n /= np.linalg.norm(n, axis=2, keepdims=True)
@@ -323,7 +323,7 @@ def main():
             kit.add("metal", p, f, n, head(p), u, 0)
             s = np.linspace(0, 1, 10 if seg > 12 else 4)[:, None]
             hand = np.array([.640, .047 * k, 1.722])
-            line = c * (1 - s) + hand * s - np.c_[0 * s, 0 * s, .035 * np.sin(np.pi * s)] + np.c_[0 * s, .045 * k * np.sin(np.pi * s), 0 * s]
+            line = c * (1 - s) + hand * s - np.c_[0 * s, 0 * s, .035 * np.sin(np.pi * s)] + np.c_[0 * s, .100 * k * np.sin(np.pi * s) ** .8 * (.55 + .45 * s), 0 * s]
             p, f, n, u = ribbon(line, .008, .0025, 4)
             kit.add("rein", p, f, n, pack(np.array([INDEX["head"], INDEX["hand" + "LR"[k < 0]]]), np.c_[1 - u, u]), u, 0)
             # 鐙革と鐙

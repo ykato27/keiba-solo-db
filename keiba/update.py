@@ -1,7 +1,7 @@
 """開催日の予想を1回で更新する。結果の取得、表への変換、予想、画面用の書き出しまでを順に行う。
 
 使い方:
-    uv run python -m keiba.update results              # 終わった開催日の結果を取り、表にする
+    uv run python -m keiba.update results              # 終わった開催日の結果を取り、予想を付けて画面用に書き出す
     uv run python -m keiba.update predict 20261227     # 保存済みの発走前のページから予想し、画面用に書き出す
     uv run python -m keiba.update auto --deploy        # 明日が開催日なら、上の2つと記録、画面の公開までを翌日の最終レースまで続ける
 
@@ -15,7 +15,7 @@ import sys
 import time
 from datetime import datetime, timedelta
 
-from keiba import download, export, parse, upcoming
+from keiba import backfill, download, export, parse, table, upcoming
 from keiba.jraen import FetchBlocked, JraenClient
 from keiba.paths import RAW_DIR, ROOT
 
@@ -52,10 +52,12 @@ def years(now: datetime) -> set[int]:
     return {(now - timedelta(days=31)).year, now.year, (now + timedelta(days=1)).year}
 
 
-def results(client: JraenClient, days: list[str], now: datetime) -> None:
+def results(client: JraenClient, days: list[str], now: datetime) -> bool:
+    """新しい結果を取り込んだら True"""
     wanted, failed = [d for d in finished(days, now) if incomplete(d)], 0
     if not wanted:
-        return print("新しい結果はない")
+        print("新しい結果はない")
+        return False
     for day in wanted:
         saved, bad = download.fetch_day(client, day)
         failed += bad
@@ -63,6 +65,31 @@ def results(client: JraenClient, days: list[str], now: datetime) -> None:
     parse.build()
     if failed:
         raise SystemExit(f"取れなかったレースが{failed}件ある。もう一度動かす")
+    return True
+
+
+def publish(deploy: bool) -> None:
+    export.main()
+    if deploy:
+        subprocess.run(["npm", "run", "deploy"], cwd=ROOT, check=True)
+
+
+def refresh(deploy: bool) -> None:
+    """取り込んだ結果を表と予想に反映し、画面に載せる。予想のない終わったレースには、その時点のモデルの予想を付ける。
+
+    表の作り直しはメモリを多く使うので、別の処理で動かし、終わったら手放す。
+    """
+    for step in (table, backfill):
+        subprocess.run([sys.executable, "-m", step.__name__], cwd=ROOT, check=True)
+    publish(deploy)
+
+
+def web_is_fresh() -> bool:
+    """最後に取り込んだ結果が、画面用のデータに入っているか。前回が途中で止まっていたら、続きから直す。"""
+    index = export.WEB_DATA / "index.json"
+    shown = json.loads(index.read_text())["days"] if index.exists() else []
+    held = sorted(p.parent.name for p in RAW_DIR.glob("2*/*.html.gz"))
+    return bool(shown and held) and max(d["date"] for d in shown if not d.get("ahead")) >= upcoming.dashed(held[-1])
 
 
 def times(day: str) -> list[datetime]:
@@ -73,7 +100,8 @@ def times(day: str) -> list[datetime]:
 def auto(deploy: bool) -> None:
     now = datetime.now()
     client, days = connect(years(now))
-    results(client, days, now)  # 明日が開催日でなくても、今日までの結果は取っておく
+    if results(client, days, now) or not web_is_fresh():
+        refresh(deploy)  # 明日が開催日でなくても、今日までの結果を画面に載せる
     day = f"{now + timedelta(days=1):%Y%m%d}"
     if day not in days:
         return print(f"{day} は開催がない")
@@ -84,9 +112,7 @@ def auto(deploy: bool) -> None:
         if recorder.poll() is not None:
             raise SystemExit("発走前のページの記録が止まっている")
         upcoming.save(day)
-        export.main()
-        if deploy:
-            subprocess.run(["npm", "run", "deploy"], cwd=ROOT, check=True)
+        publish(deploy)
     recorder.wait()
 
 
@@ -94,7 +120,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("step", choices=["results", "predict", "auto"])
     parser.add_argument("day", nargs="?", help="YYYYMMDD（predict のとき）")
-    parser.add_argument("--deploy", action="store_true", help="画面も公開する（auto のとき）")
+    parser.add_argument("--deploy", action="store_true", help="画面も公開する")
     args = parser.parse_args()
     if args.step != "predict":
         try:
@@ -102,7 +128,8 @@ def main() -> int:
                 auto(args.deploy)
             else:
                 now = datetime.now()
-                results(*connect(years(now)), now)
+                if results(*connect(years(now)), now) or not web_is_fresh():
+                    refresh(args.deploy)
         except FetchBlocked as e:
             print(f"拒否されたため中止: {e}", flush=True)
             return 2

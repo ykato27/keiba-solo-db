@@ -55,7 +55,7 @@ for n in ("root", "croup", "loin", "chest", "neck1", "neck2", "neck3", "head"):
     ang[n] = seen[n].copy()
 lift = -.075 + (rise - rise.mean()) * .8
 for i, (base, amp) in enumerate(((8, 3), (6, 4), (6, 5), (6, 6))):  # 尾は後ろへ流れる
-    ang[f"tail{i + 1}"] = -rad(base + (18, 22, 20, 14)[i] + wave(.25 + .10 * i, amp))
+    ang[f"tail{i + 1}"] = -rad(base + (18, 22, 20, 14)[i] + wave(.25 + .10 * i, amp)) - (ang["croup"] * .75 if i == 0 else 0)
 
 
 def pose(a=None, up=None, extra=None):

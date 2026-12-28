@@ -30,5 +30,5 @@ test("騎手の姿は馬ではなく騎手に付き、女性騎手は名前で�
 });
 test("写真の記録（seen.json）は、選べる値だけでできている", () => {
   const dyes = ["なし", ...Object.keys(COLORS)], ok = { coat: Object.keys(COATS), face: Object.keys(FACES), eye: ["黒", "青"], mane: Object.keys(MANES), mask: Object.keys(MASKS), brow: Object.keys(BROWS), wrap: Object.keys(WRAPS), tail: Object.keys(TAILS), net: dyes, collar: Object.keys(COLLARS) };
-  for (const [name, v] of Object.entries(JSON.parse(fs.readFileSync(new URL("./seen.json", import.meta.url))))) { assert.match(v.on, /^20\d\d-\d\d/, name); assert.match(v.src, /^https:\/\/(commons\.wikimedia\.org|x\.com|www\.nikkansports\.com)\//, name); for (const [k, c] of Object.entries(v.look)) k === "socks" ? assert.ok(c.length === 4 && c.every((n) => n >= 0 && n < .6), name) : assert.ok((ok[k] ?? dyes).includes(c), `${name} の ${k}: ${c}`); }
+  for (const [name, v] of Object.entries(JSON.parse(fs.readFileSync(new URL("./seen.json", import.meta.url))))) { assert.match(v.on, /^20\d\d(-\d\d)?$/, name); assert.match(v.src, /^https:\/\/(commons\.wikimedia\.org|x\.com|www\.nikkansports\.com)\//, name); for (const [k, c] of Object.entries(v.look)) k === "socks" ? assert.ok(c.length === 4 && c.every((n) => n >= 0 && n < .6), name) : assert.ok((ok[k] ?? dyes).includes(c), `${name} の ${k}: ${c}`); }
 });

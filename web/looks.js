@@ -40,7 +40,7 @@ const code = (s) => [...String(s)].reduce((a, c) => Math.imul(a ^ c.charCodeAt(0
 // 毛色の割合は、毛色が分かった1,214頭の内訳に合わせる
 const SPREAD = [["鹿毛", 47], ["黒鹿毛", 20], ["栗毛", 18], ["青鹿毛", 8], ["芦毛", 6], ["青毛", 1]];
 // 何も着けていない馬
-const BARE = { face: "なし", eye: "黒", socks: [0, 0, 0, 0], mane: "自然", maneColor: "白", mask: "なし", maskColor: "白", earColor: "白", roll: "なし", cups: "なし", cheek: "なし", net: "なし", bridle: "黒", brow: "頭絡と同じ", browColor: "白", tongue: "なし", collar: "なし", collarColor: "黒", girth: "黒", sash: "なし", wrap: "バンテージ", line: "なし", fore: "なし", hind: "なし", tail: "なし", tailColor: "赤", tailInk: "白" };
+const BARE = { face: "なし", eye: "黒", socks: [0, 0, 0, 0], mane: "自然", maneColor: "白", mask: "なし", maskColor: "白", earColor: "白", roll: "なし", cups: "なし", cheek: "なし", net: "なし", bridle: "黒", brow: "頭絡と同じ", browColor: "白", tongue: "なし", collar: "なし", collarColor: "黒", girth: "黒", sash: "なし", wrap: "バンテージ", line: "なし", line2: "なし", fore: "なし", hind: "なし", tail: "なし", tailColor: "赤", tailInk: "白" };
 // 写真も記録もない馬の白斑・馬具は、名前から仮に決める。割合は、競馬場で見かける目安
 const TRIM = (n) => { const at = (k, m) => (n >>> k) % m, dye = ["白", "黒", "黄", "赤", "青", "水色", "桃"]; const front = at(3, 9), hind = at(7, 7), sock = [.12, .16, .22, .30], cloth = pick(["白", "白", "黒", "黄"], at(14, 4));
   return { ...BARE, face: at(0, 100) < 26 ? "星" : at(0, 100) < 44 ? "流星" : at(0, 100) < 50 ? "大流星" : at(0, 100) < 55 ? "鼻白" : "なし", socks: [front === 0 ? sock[at(11, 3)] : 0, front === 1 ? sock[at(13, 3)] : 0, hind < 2 ? sock[at(15, 4)] : 0, hind === 1 || hind === 2 ? sock[at(17, 4)] : 0],

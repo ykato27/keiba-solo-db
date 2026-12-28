@@ -1,13 +1,11 @@
-// 「走らせる」と「着せ替え」の画面。3Dの部品は、開いたときにだけ読み込む。
+// 「走らせる」の画面と、一覧に出す馬の絵。3Dの部品は、開いたときにだけ読み込む。
 import { esc, pct, n, cap, load, store } from "./util.js";
-import { COLORS, COATS, FACES, BODY, SLEEVE, natural, dressed } from "./looks.js";
+import { webgl, saved, lookOf, touched, splitCap, infoOf } from "./dress.js";
 import { Sound, groundOf } from "./sound.js";
 import { lean, styleOf, prepare, run, paceWord, clock, margin, setting } from "./sim.js";
 
-const closet = store("looks", {}), saved = () => closet.read(), lookOf = (h, all = saved()) => dressed(h, all[h.name]);
 const GOINGS = ["良", "稍重", "重", "不良"], VIEWS = { tv: "中継", side: "並走", rider: "騎手の目線", front: "正面", sky: "空から" }, pathD = { play: "M8 5l11 7-11 7z", pause: "M8 5v14M16 5v14", full: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", on: "M4 10v4h3l5 4V6L7 10zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11", off: "M4 10v4h3l5 4V6L7 10zM16 10l5 5M21 10l-5 5" };
 const ico = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${pathD[k]}"/></svg>`, small = (v) => pct(v, v > 0 && v < .1 ? 1 : 0);
-const webgl = () => { try { return !!document.createElement("canvas").getContext("webgl2"); } catch { return false; } };
 const seg = (name, list, now, label) => `<div class="seg" role="group" aria-label="${label}">${list.map(([k, v]) => `<button data-${name}="${k}" aria-pressed="${k === now}">${v}</button>`).join("")}</div>`;
 let show = null, going = null, camera = "tv", rate = 1; // いま開いているレースの再現
 
@@ -20,7 +18,7 @@ function wake() { // ブラウザの決まりで、押した操作の中でし�
 document.addEventListener("visibilitychange", () => { if (sound) document.hidden || !loud ? sound.ctx.suspend() : show && sound.ctx.resume(); });
 
 // ---- 走らせる ---------------------------------------------------------------
-const field = (x) => { const g = going ?? x.r.going; return { id: x.r.id, date: x.r.date, time: x.r.time, cloth: x.r.cloth ?? (x.r.video ? "G1" : "一般"), big: !!x.r.video, title: x.r.name || `${x.r.course}${x.r.no}R`, course: x.r.course, surface: x.r.surface, distance: x.r.distance, going: g, horses: x.hs.map((h, i) => ({ ...h, p: x.b.p[i], lean: lean(h.runs), big: !!x.r.video })) }; };
+const field = (x) => { const g = going ?? x.r.going; return { id: x.r.id, date: x.r.date, time: x.r.time, cloth: x.r.cloth ?? (x.r.video ? "G1" : "一般"), big: !!x.r.video, title: x.r.name || `${x.r.course}${x.r.no}R`, course: x.r.course, surface: x.r.surface, distance: x.r.distance, going: g, horses: x.hs.map((h, i) => ({ ...h, p: x.b.p[i], lean: lean(h.runs), big: !!x.r.video, split: splitCap(h, x.hs) })) }; };
 export function runView(x) {
   const race = field(x), all = saved();
   return `<div class="run"><div class="stage" data-run><canvas tabindex="-1" aria-label="${esc(race.title)}を3Dで走らせる映像" role="img"></canvas><div class="hud" hidden><p class="n" data-left></p><p class="n" data-clock></p></div><ol class="live" hidden aria-label="いまの順位"></ol><div class="tags" aria-hidden="true"></div>${window.AudioContext ? `<div class="mute"><button data-sound>${soundFace()}</button><input type="range" data-volume min="0" max="100" step="5" value="${volume}" aria-label="音量" ${loud ? "" : "hidden"}></div>` : ""}<p class="wait" role="status">馬を用意しています</p><button class="btn go" data-go hidden>${ico("play")}スタート</button></div>
@@ -28,7 +26,7 @@ export function runView(x) {
   <div class="runset"><div><p class="lab">カメラ</p>${seg("cam", Object.entries(VIEWS), camera, "カメラ")}</div><div><p class="lab">馬場</p>${seg("going", GOINGS.map((g) => [g, g]), race.going, "馬場の状態")}</div><div><p class="lab">速さ</p>${seg("rate", [[1, "1倍"], [2, "2倍"], [4, "4倍"]], rate, "再生の速さ")}</div>
     <label class="lab">追いかける馬<select data-follow><option value="">先頭の集団</option>${race.horses.map((h, i) => `<option value="${i}">${h.no}番 ${esc(h.name)}</option>`).join("")}</select></label></div>
   <section><h2 data-head>出走馬</h2><p class="sub" data-say role="status">勝つ確率は予想と同じです。走らせるたびに、位置取りと結果が変わります。</p>
-  <table class="data field"><thead><tr><th class="right" data-rank>枠番</th><th>馬</th><th>脚質</th><th class="right" data-gap>勝つ確率</th><th><span class="sr">見た目</span></th></tr></thead><tbody>${race.horses.map((h, i) => `<tr data-row="${i}"><td class="right n" data-rank>${h.frame}</td><td><span class="who">${cap(h)}<span>${esc(h.name)}</span></span></td><td>${styleOf(h.lean)}</td><td class="right n" data-gap>${small(h.p)}</td><td class="right"><a href="${x.base}-d${h.no}">${all[h.name] ? "着せ替え済み" : "着せ替える"}</a></td></tr>`).join("")}</tbody></table>
+  <table class="data field"><thead><tr><th class="right" data-rank>枠番</th><th>馬</th><th>脚質</th><th class="right" data-gap>勝つ確率</th><th><span class="sr">見た目</span></th></tr></thead><tbody>${race.horses.map((h, i) => `<tr data-row="${i}"><td class="right n" data-rank>${h.frame}</td><td><span class="who">${cap(h)}<span>${esc(h.name)}</span></span></td><td>${styleOf(h.lean)}</td><td class="right n" data-gap>${small(h.p)}</td><td class="right"><a href="${x.base}-d${h.no}">${touched(h, all) ? "着せ替え済み" : "着せ替える"}</a></td></tr>`).join("")}</tbody></table>
   <details class="fold"><summary>展開の決め方</summary><div data-how></div></details></section></div>`;
 }
 function how(race, pace) {
@@ -40,7 +38,7 @@ export async function mountRun(x, root) {
   const my = (show = { id: x.r.id, ground: groundOf(x.r.surface, going ?? x.r.going) }); if (sound) sound.kind = my.ground; if (!webgl()) { wait.textContent = "この端末では3Dの映像を表示できません。"; return; }
   box.querySelector("[data-volume]")?.addEventListener("input", (e) => { volume = +e.target.value; ears.write({ on: loud, volume }); wake(); sound?.volume(volume); });
   try {
-    const [pace, { stage }] = await Promise.all([load("pace"), import("./race3d.js")]), race = field(x), all = saved(), looks = race.horses.map((h) => lookOf(h, all)), ready = prepare(race, pace), mine = race.horses.map((h, i) => (all[h.name] ? i : -1)).filter((i) => i >= 0);
+    const [pace, { stage }] = await Promise.all([load("pace"), import("./race3d.js")]), race = field(x), all = saved(), looks = race.horses.map((h) => lookOf(h, all)), ready = prepare(race, pace), mine = race.horses.map((h, i) => (touched(h, all) ? i : -1)).filter((i) => i >= 0);
     race.star = mine[0] ?? race.horses.reduce((a, h, i) => (h.p > race.horses[a].p ? i : a), 0); // 騎手の目線で乗る馬
     if (show !== my) return; $("[data-how]").innerHTML = how(race, pace);
     const tags = box.querySelector(".tags"), live = box.querySelector(".live"), hud = box.querySelector(".hud"), left = $("[data-left]"), time = $("[data-clock]"), toggle = $("[data-toggle]"); let game, follow = null, order = "", ended = false, seed = (Math.random() * 1e9) | 0, was = null;
@@ -59,34 +57,10 @@ export async function mountRun(x, root) {
   } catch (e) { if (show === my) wait.textContent = `3Dの映像を読み込めませんでした。${e.message}`; }
 }
 
-// ---- 着せ替え ---------------------------------------------------------------
-const swatch = (key, list, now, label, tone) => `<fieldset class="swatch"><legend class="lab">${label}</legend>${list.map((c) => `<label title="${c}"><input type="radio" name="${key}" value="${c}" ${c === now ? "checked" : ""}><i style="background:${tone(c)}"></i><span class="sr">${c}</span></label>`).join("")}<output>${esc(now)}</output></fieldset>`;
-const choose = (key, list, now, label) => `<label class="pickone">${label}<select name="${key}">${list.map((v) => `<option ${v === now ? "selected" : ""}>${v}</option>`).join("")}</select></label>`;
-const LEGS = ["左前", "右前", "左後", "右後"], SOCK = [["なし", 0], ["短い", .2], ["中くらい", .33], ["長い", .46]], cloth = Object.keys(COLORS), dye = (c) => COLORS[c];
-export function dressView(x, no) {
-  const h = x.hs[x.at.get(no)]; if (!h) return `<p class="empty">この馬は出走しません。</p>`; const k = lookOf(h), s = k.silk, note = [k.guess.coat && "毛色", k.guess.silk && "勝負服", "白斑と馬具"].filter(Boolean).join("・");
-  return `<div class="dress" data-dress="${h.no}"><div class="stand"><canvas tabindex="0" role="img" aria-label="${esc(h.name)}の3Dの姿。左右の矢印キーで回せます"></canvas><p class="wait" role="status">馬を用意しています</p><div class="row"><button class="btn line small" data-pose="run" aria-pressed="false">走らせる</button><button class="btn line small" data-pose="face" aria-pressed="false">顔を近くで見る</button></div></div>
-  <form><div class="who2">${cap(h)}<div><h2 style="font-size:1.375rem">${esc(h.name)}</h2><p class="sub">${note ? `${note}は記録が見つからず、仮の姿です。` : ""}選ぶとすぐ保存され、この馬が出るすべてのレースに反映されます。</p></div></div>
-  <h3>馬</h3>${swatch("coat", Object.keys(COATS), k.coat, "毛色", (c) => COATS[c][0])}<div class="picks">${choose("face", Object.keys(FACES), k.face, "顔の白斑")}${LEGS.map((l, i) => choose(`sock${i}`, SOCK.map((v) => v[0]), SOCK.reduce((a, b) => (Math.abs(b[1] - k.socks[i]) < Math.abs(a[1] - k.socks[i]) ? b : a))[0], `${l}脚の白`)).join("")}</div>
-  <h3>馬具</h3><div class="picks">${choose("mask", ["なし", "無地", "二色"], k.mask, "メンコ")}${choose("roll", ["なし", ...cloth], k.roll, "シャドーロール")}${choose("cups", ["なし", ...cloth], k.cups, "ブリンカー")}${choose("bridle", ["茶", "黒", "白"], k.bridle, "頭絡")}</div><div data-if="mask" ${k.mask === "なし" ? "hidden" : ""}>${swatch("maskColor", cloth, k.maskColor, "メンコの色", dye)}${swatch("earColor", cloth, k.earColor, "耳とふちの色", dye)}</div>
-  <h3>勝負服</h3>${swatch("silk.base", cloth, s.base, "地色", dye)}<div class="picks">${choose("silk.body", Object.keys(BODY), s.body, "胴の柄")}${choose("silk.sleeve", Object.keys(SLEEVE), s.sleeve, "袖の柄")}</div><div data-if="silk.body" ${s.body === "無地" ? "hidden" : ""}>${swatch("silk.ink", cloth, s.ink, "胴の柄の色", dye)}</div>${swatch("silk.arm", cloth, s.arm, "袖の色", dye)}<div data-if="silk.sleeve" ${s.sleeve === "無地" ? "hidden" : ""}>${swatch("silk.cuff", cloth, s.cuff, "袖の柄の色", dye)}</div>
-  <p class="row" style="margin-top:20px"><a class="btn" href="${x.base}-run">この姿でレースを走らせる</a><button type="button" class="btn line" data-undress ${k.own ? "" : "disabled"}>元の姿に戻す</button></p><p class="sub">帽子の色は枠番で決まります。</p></form></div>`;
-}
-export async function mountDress(x, root) {
-  const box = root.querySelector("[data-dress]"); if (!box) return; const h = x.hs[x.at.get(+box.dataset.dress)], canvas = box.querySelector("canvas"), wait = box.querySelector(".wait"), form = box.querySelector("form"), info = { no: h.no, frame: h.frame, name: h.name, big: !!x.r.video }; let view = null; const pose = { run: false, face: false };
-  form.addEventListener("submit", (e) => e.preventDefault());
-  form.addEventListener("change", (e) => { const { name, value } = e.target, all = saved(), mine = (all[h.name] ??= {}); e.stopPropagation(); if (/^sock/.test(name)) { mine.socks = [...lookOf(h).socks]; mine.socks[+name.slice(4)] = SOCK.find((v) => v[0] === value)[1]; } else if (name.startsWith("silk.")) (mine.silk ??= {})[name.slice(5)] = value; else mine[name] = value;
-    const ok = closet.write(all), part = box.querySelector(`[data-if="${name}"]`); if (part) part.hidden = ["なし", "無地"].includes(value) && !(name === "mask" && value === "無地"); const out = e.target.closest("fieldset")?.querySelector("output"); if (out) out.textContent = value; box.querySelector("[data-undress]").disabled = false; view?.dress(dressed(h, mine)); if (["face", "mask", "maskColor", "earColor", "roll", "cups", "bridle"].includes(name) && !pose.face) toggle("face", true); else if (/^(silk|sock|coat)/.test(name) && pose.face) toggle("face", false); wait.hidden = ok; if (!ok) wait.textContent = "この端末では着せ替えを保存できません。"; });
-  const toggle = (k, on) => { pose[k] = on; box.querySelector(`[data-pose="${k}"]`).setAttribute("aria-pressed", on); k === "run" ? view?.run(on) : view?.face(on); };
-  box.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.pose) { e.stopPropagation(); toggle(b.dataset.pose, !pose[b.dataset.pose]); } if ("undress" in b.dataset) { e.stopPropagation(); const all = saved(); delete all[h.name]; closet.write(all); box.closest("main").dispatchEvent(new CustomEvent("redraw")); } });
-  if (!webgl()) { wait.textContent = "この端末では3Dの姿を表示できません。"; return; }
-  try { const { viewer } = await import("./avatar.js"); if (!canvas.isConnected) return; view = await viewer(canvas, lookOf(h), info); wait.hidden = true; for (const k in pose) if (pose[k]) toggle(k, true); } catch (e) { wait.textContent = `3Dの姿を読み込めませんでした。${e.message}`; }
-}
-
 // 一覧と馬の詳細の絵。1度撮った絵は使い回す
 const album = new Map();
 export async function pictures(list) { // [{ canvas, h, race, phase }]
-  if (!list.length || !webgl()) return; const all = saved(), todo = []; for (const s of list) { const look = lookOf(s.h, all), key = JSON.stringify([s.race.surface, s.h.name, s.h.no, s.phase, look, s.canvas.clientWidth]), old = album.get(key); if (old) { s.canvas.width = old.width; s.canvas.height = old.height; s.canvas.getContext("2d").drawImage(old, 0, 0); } else todo.push({ canvas: s.canvas, look, key, race: s.race, phase: s.phase, info: { no: s.h.no, frame: s.h.frame, name: s.h.name, big: !!s.race.video } }); }
+  if (!list.length || !webgl()) return; const all = saved(), todo = []; for (const s of list) { const look = lookOf(s.h, all), key = JSON.stringify([s.race.surface, s.h.name, s.h.no, s.phase, look, s.canvas.clientWidth]), old = album.get(key); if (old) { s.canvas.width = old.width; s.canvas.height = old.height; s.canvas.getContext("2d").drawImage(old, 0, 0); } else todo.push({ canvas: s.canvas, look, key, race: s.race, phase: s.phase, info: infoOf(s.h, s.race, s.race.horses ?? []) }); }
   if (!todo.length) return; try { const { photograph } = await import("./poster.js"); if (!todo.some((s) => s.canvas.isConnected)) return; await photograph(todo); for (const s of todo) if (s.canvas.width) { const c = document.createElement("canvas"); c.width = s.canvas.width; c.height = s.canvas.height; c.getContext("2d").drawImage(s.canvas, 0, 0); album.set(s.key, c); } } catch { /* 絵がなくても、一覧は使える */ }
 }
 

@@ -2,7 +2,8 @@ import { board, propose, analyse, allot, expand, NAME, RATE, SIZE, ORDERED, AIMS
 import { RULE, decide, flowOf } from "./stake.js";
 import { chance } from "./pools.js";
 import { forest } from "./charts.js";
-import { runView, mountRun, dressView, mountDress, pictures, runClick, runFollow, leaveRun } from "./live.js";
+import { runView, mountRun, pictures, runClick, runFollow, leaveRun } from "./live.js";
+import { dressView, mountDress, seenReady } from "./dress.js";
 import { recordView, moneyView, guideView } from "./pages.js";
 import { esc, pct, yen, n, icon, cap, load, store, today, spent } from "./util.js";
 
@@ -251,6 +252,7 @@ function raceView(x, view) {
 // ---- 切り替えと操作 -------------------------------------------------------------
 let X = null;
 async function render(top) {
+  await seenReady;
   const next = location.hash.length > 1 ? null : (await load("index").catch(() => null))?.days[0], hash = location.hash.slice(1) || (inside && !(next?.ahead && next.date >= today()) ? "classic" : "race"), tab = hash.split("-")[0], [, date, id, view] = hash.match(/^(?:race|nar)(?:-(\d{4}-\d\d-\d\d)(?:-(\d+)(?:-(build|card|run|[hd]\d+))?)?)?$/) || [];
   if (AREA[tab]) area = tab;
   document.querySelectorAll("[data-tab]").forEach((a) => (a.dataset.tab === (tab === "nar" ? "race" : tab) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));

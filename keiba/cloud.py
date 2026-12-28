@@ -6,6 +6,7 @@
 
 使い方:
     python -m keiba.cloud run                # Cloudflareで動く処理。手元で試すときは --dry を付けると、保存と公開をしない
+    python -m keiba.cloud check              # 予行。計算が動くかを、保存も公開もせずに確かめる
     uv run python -m keiba.cloud send        # 手元のデータ一式を送る。最初の1回と、モデルを学習し直したとき
     uv run python -m keiba.cloud bring       # Cloudflareが取り込んだ原本と予想を、手元へ写す
 """
@@ -16,12 +17,14 @@ import hashlib
 import io
 import json
 import os
+import resource
 import secrets
 import shutil
 import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -230,6 +233,23 @@ def run(store, dry: bool) -> int:
     return status
 
 
+def check(store) -> None:
+    """予行。最後の開催日の1レースを取り直し、その日の予想を計算し直して、保存してある予想と比べる。保存も公開もしない。"""
+    begun, manifest = time.time(), load(store)
+    for keys in manifest["groups"].values():
+        unpack(fetch(store, keys), DATA_DIR)
+    client, days = update.connect(update.years(datetime.now()))
+    refs = client.fetch_race_refs(manifest["until"])
+    print(f"日程{len(days)}日、{manifest['until']} は{len(refs)}レース、結果のページ {download.valid(client.fetch_race_result_html(refs[0]))}", flush=True)
+    past = table.load()
+    ids = set(past[0].loc[past[0]["date"] == upcoming.dashed(manifest["until"]), "race_id"])
+    frame = table.build(*past, only=ids)
+    pred = forecast.predict(frame, forecast.folder_for(frame["date"].min(), min(ids)))
+    both = pred.merge(pd.read_parquet(backfill.OUT), on=table.KEYS, suffixes=("", "_kept"))
+    most = max(resource.getrusage(w).ru_maxrss for w in (resource.RUSAGE_SELF, resource.RUSAGE_CHILDREN)) / (1e9 if sys.platform == "darwin" else 1e6)  # 単位が、Macではバイト、LinuxではKB
+    print(f"{len(both)}/{len(pred)}頭 予想の差の最大{(both['edge'] - both['edge_kept']).abs().max():.1e} {time.time() - begun:.0f}秒 1つの処理のメモリ最大{most:.1f}GB", flush=True)
+
+
 def send(store, first: bool = False) -> None:
     """手元のデータ一式を送る。馬主の番号を作る鍵（stable.key）は送らず、Cloudflare側の鍵を別に持つ。"""
     with tempfile.TemporaryDirectory() as tmp:
@@ -273,13 +293,16 @@ def bring(store) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("step", choices=["run", "send", "bring"])
+    parser.add_argument("step", choices=["run", "check", "send", "bring"])
     parser.add_argument("--dry", action="store_true", help="保存と公開をしない")
     parser.add_argument("--first", action="store_true", help="send で、保存場所が空のときに付ける")
     args = parser.parse_args()
     if args.step == "run":
         return run(Store(), args.dry)
-    send(Store(), args.first) if args.step == "send" else bring(Store())
+    if args.step == "send":
+        send(Store(), args.first)
+    else:
+        {"check": check, "bring": bring}[args.step](Store())
     return 0
 
 

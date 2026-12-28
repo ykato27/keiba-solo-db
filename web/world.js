@@ -33,7 +33,7 @@ function groundMaterial(C, maps, { wet, month, turfRace }) {
       // 路肩。境目の土を少しだけ見せる
       c = mix(c, vec3(.17, .13, .09), (1. - smoothstep(.05, .30, abs(sd.g + .12))) * .55 * near);
       gWet = ${wet.toFixed(2)} * (.55 + .45 * smoothstep(.42, .62, vn(gP / vec2(6., 5.) + 9.) + (vn(gP * 1.9) - .5) * .16)); c *= mix(1., mix(.74, .46, gSand), ${wet.toFixed(2)}); diffuseColor.rgb = c;`)
-      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(.97, mix(.55, .22, gSand), gWet * gWet);")
+      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(.97, mix(.74, .22, gSand), gWet * gWet);")
       .replace("#include <normal_fragment_maps>", `float px2 = max(length(dFdx(gP)), length(dFdy(gP))), close = smoothstep(.12, .012, px2); vec3 b1 = texture2D(normalMap, gP / 2.6).xyz * 2. - 1., b2 = texture2D(normalMap, gP.yx / 7.3 + .37).xyz * 2. - 1.; vec2 tilt = (b1.xy * .8 + b2.yx * .45) * mix(.35, .62, gSand) * close * (1. - .85 * gWet * gWet); normal = normalize(normal + (viewMatrix * vec4(tilt.x, 0., -tilt.y, 0.)).xyz);`); };
   m.normalScale.set(1, 1); return m;
 }
@@ -75,8 +75,8 @@ function pipe(runs, high, h, rx, ry, sides = 8) {
 // 走る道をふさぐ部分を取り除き、残りを続きごとに分ける
 export function clearRuns(points, blocked, closed) { const runs = []; let now = []; for (const p of points) { if (blocked(p)) { if (now.length > 2) runs.push(now); now = []; } else now.push(p); } if (now.length > 2) runs.push(now); if (closed && runs.length === 1 && runs[0].length === points.length) runs[0].push(points[0]); return runs; }
 export function corridor(P, reach = 15.5) { // 走る道の帯。(x, y) がその中にあるか
-  const cell = 12, grid = new Map(), key = (a, b) => a * 4096 + b; for (let q = -P.distance - 14; q <= 230; q += 3) { const w = Math.min(reach, P.wide(q) - .8); for (let y = .35; y < w; y += 2.4) { const a = P.at(q, y), k = key(Math.floor(a.x / cell) + 2048, Math.floor(-a.z / cell) + 2048); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(a.x, -a.z); } }
-  return (x, y, near = 1.9) => { const i = Math.floor(x / cell) + 2048, j = Math.floor(y / cell) + 2048; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const v = grid.get(key(i + a, j + b)); if (v) for (let k = 0; k < v.length; k += 2) if ((v[k] - x) ** 2 + (v[k + 1] - y) ** 2 < near * near) return true; } return false; };
+  const cell = 12, grid = new Map(), key = (a, b) => a * 4096 + b; for (let q = -P.distance - 14; q <= 230; q += 3) { const w = Math.min(reach, P.wide(q) - .8); for (let y = 1.7; y < w; y += 2.4) { const a = P.at(q, y), k = key(Math.floor(a.x / cell) + 2048, Math.floor(-a.z / cell) + 2048); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(a.x, -a.z); } }
+  return (x, y, near = 1.45) => { const i = Math.floor(x / cell) + 2048, j = Math.floor(y / cell) + 2048; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const v = grid.get(key(i + a, j + b)); if (v) for (let k = 0; k < v.length; k += 2) if ((v[k] - x) ** 2 + (v[k + 1] - y) ** 2 < near * near) return true; } return false; };
 }
 
 function rails(scene, course, P, lane) {
@@ -113,7 +113,7 @@ export const STALL = 1.35, FIRST = 1.7; // 枠1つの幅と、1番の馬の内�
 
 // ---- 建物・観客・木 ------------------------------------------------------------
 // スタンドの高さと、色（壁、屋根）
-const STAND = { 東京: [46, "#b3a596", "#5b524b"], 中山: [40, "#c9cdc9", "#6b7478"], 京都: [34, "#cfd0cb", "#4f5a57"], 阪神: [40, "#d0cdc4", "#5d666a"], 中京: [31, "#cdd2d2", "#46627a"], 新潟: [33, "#d3d6d3", "#54707c"], 福島: [30, "#d0cfc8", "#67736f"], 小倉: [31, "#d5d2c8", "#55706d"], 札幌: [27, "#c8cbc6", "#4b5b50"], 函館: [26, "#d2d4cf", "#5a6b74"] };
+const STAND = { 東京: [46, "#b3a596", "#8c8178"], 中山: [40, "#c9cdc9", "#6b7478"], 京都: [34, "#cfd0cb", "#4f5a57"], 阪神: [40, "#d0cdc4", "#5d666a"], 中京: [31, "#cdd2d2", "#46627a"], 新潟: [33, "#d3d6d3", "#54707c"], 福島: [30, "#d0cfc8", "#67736f"], 小倉: [31, "#d5d2c8", "#55706d"], 札幌: [27, "#c8cbc6", "#4b5b50"], 函館: [26, "#d2d4cf", "#5a6b74"] };
 function stands(scene, course, P, race, r, low) {
   const { C, high } = course, [tall, wall, roof] = STAND[C.name], o = P.at(0), a = P.at(-60), ux = (o.x - a.x), uz = (o.z - a.z), l = Math.hypot(ux, uz), u = [ux / l, uz / l], n = [-u[1] * (P.left ? 1 : -1), u[0] * (P.left ? 1 : -1)], along = ([x, y]) => [x * u[0] - y * u[1], x * n[0] - y * n[1]]; // u=走る向き、n=外向き
   if ((P.at(-60, 5).x - a.x) * n[0] + (P.at(-60, 5).z - a.z) * n[1] < 0) { n[0] *= -1; n[1] *= -1; }

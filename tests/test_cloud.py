@@ -1,9 +1,11 @@
 """Cloudflareでの更新が、途中で止まっても前の状態を壊さず、余計な公開もしないことを確かめる。"""
 
 import json
+import os
 import subprocess
 import sys
 from datetime import datetime
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -163,6 +165,22 @@ def test_コードが変わったときは_結果がなくても公開する(wor
     assert done == [("書き出し", None), "公開"]
     at(2026, 12, 22, 12, 30)
     assert done == []
+
+
+def test_時刻の合図でも_版の番号はGitから渡す(tmp_path):
+    root = Path(cloud.__file__).resolve().parents[1]
+    tools, bare = tmp_path / "bin", tmp_path / "bare"
+    tools.mkdir(), (bare / "scripts").mkdir(parents=True)
+    for name, body in {"uv": 'echo "$WORKERS_CI_COMMIT_SHA"', "npm": "true"}.items():
+        (tools / name).write_text(f"#!/bin/bash\n{body}\n")
+        (tools / name).chmod(0o755)
+    (bare / "scripts/cloud.sh").write_text((root / "scripts/cloud.sh").read_text())
+    env = {**os.environ, "PATH": f"{tools}:{os.environ['PATH']}", "KEIBA_DATA_DIR": str(tmp_path / "data"), "WORKERS_CI_COMMIT_SHA": "main"}  # 合図の回にCloudflareが渡す値
+    env.pop("WORKERS_CI_BRANCH", None)
+    sent = lambda where: subprocess.run(["bash", str(where / "scripts/cloud.sh")], env=env, capture_output=True, text=True, check=True).stdout.strip()
+    head = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    assert sent(root) == head
+    assert sent(bare) == "main", "Gitから読めないときは、渡された値のまま動く"
 
 
 def test_取得を拒否されたら_保存した結果を進めず_失敗として終わる(world):

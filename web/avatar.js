@@ -106,6 +106,7 @@ vec3 coatColor(vec3 p, vec3 n){
   if (p.z < .088) { float on = smoothstep(.088, .082, p.z); c = mix(c, (s > .01 ? vec3(.36, .27, .19) : vec3(.045, .036, .032)) * (.75 + .5 * texture2D(uCoat, vec2(p.z * .4, atan(n.y, n.x) * .8)).r), on); gRough = mix(gRough, .38, on); gSheen *= 1. - on; }
   return c; }
 vec3 paint(){
+  if (vPart == 0 && gl_FrontFacing != (vMir > 0.)) discard; // 曲げた所で皮膚が折れ重なった裏側は、描かない
   if (vPart == 7 && float(vSlot) == uEyes && vPat.x < .46) discard;
   vec3 p = vRest, n = normalize(vRestN); gRough = .6; gMetal = 0.; gBump = 0.; gSheen = 0.; vec4 a, b; float d;
   if (vPart == 0) return coatColor(p, n);
@@ -134,7 +135,7 @@ function materials(uniforms) {
   coat.onBeforeCompile = (s) => { Object.assign(s.uniforms, uniforms);
     s.vertexShader = add(s.vertexShader, VERT, { "#include <beginnormal_vertex>": "vec3 hP, objectNormal; horseSkin(hP, objectNormal);", "#include <begin_vertex>": "vec3 transformed = hP;" });
     s.fragmentShader = add(s.fragmentShader, FRAG, { "#include <color_fragment>": "diffuseColor.rgb = paint(); if (vMud > .01) { float m = .75 * hair(vRest, normalize(vRestN), 4.3).g + .75 * hair(vRest, normalize(vRestN), 13.).g, face = smoothstep(-.4, .9, normalize(vRestN).x) * .5 + smoothstep(1.3, .5, vRest.z) * .45; float on = smoothstep(1.12, 1.02 - .0, m * .62 + vMud * (.30 + face * .55) + .28); diffuseColor.rgb = mix(diffuseColor.rgb, uMud, (1. - on) * .86); gRough = mix(gRough, .6, 1. - on); gSheen *= on; }", "#include <roughnessmap_fragment>": "float roughnessFactor = gRough;", "#include <metalnessmap_fragment>": "float metalnessFactor = gMetal;", "#include <aomap_fragment>": "reflectedLight.indirectDiffuse *= vAO; reflectedLight.indirectSpecular *= vAO * vAO; reflectedLight.directDiffuse *= mix(1., vAO, .35);", "#include <normal_fragment_maps>": "normal = bumped(-vViewPosition, normal, gBump, faceDirection);",
-      "#include <lights_fragment_end>": "#include <lights_fragment_end>\n float rim = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 4.); reflectedLight.indirectSpecular += gSheen * rim * .08 * mix(vec3(.35, .42, .5), diffuseColor.rgb * 2., .5); reflectedLight.directSpecular *= 1. + gSheen * .25; reflectedLight.indirectSpecular *= 1. + gSheen * .7;", "#include <dithering_fragment>": "#include <dithering_fragment>\n if (uMark > .5) gl_FragColor = vec4(1., 0., 1., 1.); else gl_FragColor.a = uSolid;" }); };
+      "#include <lights_fragment_end>": "#include <lights_fragment_end>\n float rim = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 4.); reflectedLight.indirectSpecular += gSheen * rim * .08 * mix(vec3(.35, .42, .5), diffuseColor.rgb * 2., .5); reflectedLight.directSpecular *= 1. - gSheen * .45; reflectedLight.indirectSpecular *= 1. + gSheen * .7;", "#include <dithering_fragment>": "#include <dithering_fragment>\n if (uMark > .5) gl_FragColor = vec4(1., 0., 1., 1.); else gl_FragColor.a = uSolid;" }); };
   depth.onBeforeCompile = (s) => { Object.assign(s.uniforms, uniforms); s.vertexShader = add(s.vertexShader, VERT, { "#include <begin_vertex>": "vec3 hP, hN; horseSkin(hP, hN); vec3 transformed = hP;" }); };
   return { coat, depth };
 }

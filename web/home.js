@@ -49,7 +49,7 @@ export async function homeView(context) {
 export async function myView(wallet) {
   const looks = saved(), worn = Object.entries(looks).filter(([k]) => !k.startsWith("@")).reverse(), used = spent(wallet), c = career(), duels = (await review().catch(() => [])).flatMap((d) => d.open);
   return `<div class="page"><h1>マイページ</h1><div class="split"><div><section><h2>推し馬</h2>${await fanList()}<form class="find" id="find"><label>馬を探す<input name="word" type="search" placeholder="馬名の一部" autocomplete="off" minlength="2" required></label><button class="btn line small">探す</button></form><div data-found role="status"></div></section>
-  <section><h2>着せ替えた馬</h2>${worn.length ? `<ul class="fans">${worn.map(([name, v]) => { const body = `${face(name)}<span class="name">${nm({ name })}<small>${esc(v.from ?? "")}</small></span>`; return `<li>${v.at ? `<a href="${esc(v.at)}">${body}</a>` : `<div>${body}</div>`}</li>`; }).join("")}</ul>` : `<p class="sub">まだありません。レースの「3Dレース」から、馬と騎手の姿を変えられます。</p>`}</section></div>
+  <section><h2>着せ替えた馬</h2>${worn.length ? `<ul class="fans">${worn.map(([name, v]) => { const body = `${face(name)}<span class="name">${nm({ name })}<small>${esc(v.from ?? "")}</small></span>`; return `<li>${LINK.test(v.at ?? "") ? `<a href="${esc(v.at)}">${body}</a>` : `<div>${body}</div>`}</li>`; }).join("")}</ul>` : `<p class="sub">まだありません。レースの「3Dレース」から、馬と騎手の姿を変えられます。</p>`}</section></div>
   <div><section><h2>腕だめしの成績</h2>${c.days ? `<dl class="key3"><div><dt>的中</dt><dd class="n">${c.hits}/${c.days * 5}</dd></div><div><dt>3着以内</dt><dd class="n">${c.hits + c.near}/${c.days * 5}</dd></div><div><dt>サイトの予想に</dt><dd class="n">${c.won}勝${c.days - c.won - c.even}敗</dd></div></dl>${c.even ? `<p class="sub">引き分けは${c.even}日です。</p>` : ""}` : `<p class="sub">5問を解き終えた日から、成績がたまります。</p>`}${duels.length ? `<p>本番のレースは${n(duels.length)}レース中${n(duels.filter((v) => v.res.me === 1).length)}レース的中です。</p>` : ""}<p class="row"><a class="btn line small" href="#quiz">今日の5問</a><a class="btn line small" href="#duel">本番の5レース</a></p></section>
   <section><h2>今月の馬券</h2><p>上限${yen(wallet.limit)}円のうち、${yen(used)}円を使いました。<a href="#money">記録と上限を見る</a></p></section>
   <section><h2>記録の引っ越しと控え</h2><p class="sub">記録は、すべてこの端末の中だけにあります。長く開かないと、端末の設定によっては消えることがあります。ホーム画面に追加しておくと消えにくくなります。</p><p class="row"><button class="btn line small" data-backup>控えを保存する</button><label class="btn line small">控えから戻す<input type="file" accept="application/json" data-restore class="sr"></label></p><p class="sub" data-kept role="status"></p></section>
@@ -58,5 +58,11 @@ export async function myView(wallet) {
 // 控え。この端末の記録を1つのファイルにまとめる
 const KEYS = ["wallet", "prefs", "notes", "looks", "sound", "quiz", "duel", "fans", "faces"];
 export const backup = () => JSON.stringify({ app: "kaidoki-keiba", on: today(), data: Object.fromEntries(KEYS.map((k) => [k, localStorage.getItem(k)]).filter(([, v]) => v)) });
-export function restore(text) { const d = JSON.parse(text); if (d.app !== "kaidoki-keiba") throw new Error("このサイトの控えではありません"); const ok = Object.entries(d.data).filter(([k, v]) => KEYS.includes(k) && typeof v === "string" && typeof JSON.parse(v) === "object"); for (const [k, v] of ok) localStorage.setItem(k, v); return ok.length; }
+// 控えは、ほかの人から受け取ったファイルかもしれない。画面の作りを壊せる文字（< > "）や、外へ飛ぶ行き先を含む記録は受け取らない
+const LINK = /^#(race|nar|classic)-[\w-]+$/, PHOTO = /^data:image\/jpeg;base64,[\w+/=]+$/;
+const sound = (v, depth = 0) => depth < 8 && (v === null || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && v.length < 60000 && !/[<>"]/.test(v)) || (typeof v === "object" && Object.entries(v).every(([k, w]) => !/[<>"]/.test(k) && k !== "__proto__" && sound(w, depth + 1))));
+export function restore(text) {
+  const d = JSON.parse(text); if (d?.app !== "kaidoki-keiba" || typeof d.data !== "object" || !d.data) throw new Error("このサイトの控えではありません"); let n = 0;
+  for (const k of KEYS) { if (typeof d.data[k] !== "string") continue; let v; try { v = JSON.parse(d.data[k]); } catch { continue; } if (!v || typeof v !== "object" || Array.isArray(v) || !sound(v)) continue; if (k === "looks") for (const e of Object.values(v)) if (e && "at" in e && !LINK.test(e.at)) delete e.at; if (k === "faces" && !Object.values(v).every((f) => PHOTO.test(f))) continue; localStorage.setItem(k, JSON.stringify(v)); n++; } return n;
+}
 export { store };

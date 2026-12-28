@@ -12,7 +12,7 @@ export function press(b, on) { b.setAttribute("aria-pressed", on); b.innerHTML =
 
 // 小さな絵。着せ替えの画面と馬の画面で撮った物を、新しい順に60頭分だけ残す
 export function portrait(name, canvas) { try { const c = document.createElement("canvas"); c.width = 192; c.height = 128; const g = c.getContext("2d"), k = Math.max(192 / canvas.width, 128 / canvas.height); g.fillStyle = "#ecebe4"; g.fillRect(0, 0, 192, 128); g.drawImage(canvas, (192 - canvas.width * k) / 2, (128 - canvas.height * k) / 2, canvas.width * k, canvas.height * k); const f = faces.read(); delete f[name]; f[name] = c.toDataURL("image/jpeg", .8); faces.write(Object.fromEntries(Object.entries(f).slice(-60))); } catch { /* 絵がなくても、名前で出す */ } }
-export const face = (name) => { const f = faces.read()[name]; return f?.startsWith("data:image/jpeg") ? `<img class="face" src="${esc(f)}" alt="" width="96" height="64">` : `<span class="face none" aria-hidden="true">${HEART}</span>`; };
+export const face = (name) => { const f = faces.read()[name]; return /^data:image\/jpeg;base64,/.test(f ?? "") ? `<img class="face" src="${esc(f)}" alt="" width="96" height="64">` : `<span class="face none" aria-hidden="true">${HEART}</span>`; };
 
 // 近い開催日の出走馬。新しい日から8日分をまとめて読む
 async function near(area, count = 8) { const pre = area === "nar" ? "nar-" : "day-", ix = await load(area === "nar" ? "nar-index" : "index").catch(() => ({ days: [] })); return Promise.all(ix.days.slice(0, count).map(async (d) => ({ day: d.date, area, cards: await load(pre + d.date).catch(() => []) }))); }
@@ -25,7 +25,7 @@ export async function choices() { // いちばん新しい重賞の、人気の5
 }
 export const horseLink = (o) => `#${o.area ?? "race"}-${o.day}-${o.r.id}-h${o.h.no}`;
 const when = (o) => `${+o.day.slice(5, 7)}/${+o.day.slice(8)} ${esc(o.r.title ?? `${o.r.course}${o.r.no}R`)}`;
-export const fanRow = (f, o, area) => { const body = `${face(f.name)}<span class="name">${nm(f)}<small>${o ? `${when(o)}　${o.h.finish ? `${o.h.finish}着` : `${esc(o.r.time)}発走${o.h.odds ? `　単勝${o.h.odds.toFixed(1)}倍` : ""}`}` : f.last ? `前走 ${esc(f.last[0].slice(2).replaceAll("-", "/"))} ${esc(f.last[1])} ${f.last[7]}着` : "近い開催には出ていません"}</small></span>`, ahead = o && !o.h.finish && new Date(`${o.day}T${o.r.time.padStart(5, "0")}`) > new Date();
+export const fanRow = (f, o, area) => { const body = `${face(f.name)}<span class="name">${nm(f)}<small>${o ? `${when(o)}　${o.h.finish ? `${o.h.finish}着` : `${esc(o.r.time)}発走${o.h.odds ? `　単勝${o.h.odds.toFixed(1)}倍` : ""}`}` : f.last ? `前走 ${esc(f.last[0].slice(2).replaceAll("-", "/"))} ${esc(f.last[1])} ${+f.last[7]}着` : "近い開催には出ていません"}</small></span>`, ahead = o && !o.h.finish && new Date(`${o.day}T${o.r.time.padStart(5, "0")}`) > new Date();
   return `<li>${o ? `<a href="${horseLink({ ...o, area })}">${body}</a>` : `<div>${body}</div>`}${ahead ? `<button class="btn line small" data-ics="${esc(JSON.stringify([kana(f), o.day, o.r.time, `${o.r.course}${o.r.no}R`]))}">予定に入れる</button>` : ""}<button class="fan" data-unfan="${esc(f.name)}" aria-pressed="true" aria-label="${nm(f)}を推し馬から外す">${HEART}</button></li>`; };
 const kana = (f) => names.horse[f.name] ?? f.kana ?? f.name;
 // 発走の時刻を、端末のカレンダーに入れるファイル

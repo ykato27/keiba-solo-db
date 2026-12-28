@@ -47,3 +47,8 @@ test("推し馬は、中央と地方を分けて残し、外しても元に戻�
 });
 test("予定のファイルは、日本時間の発走時刻で、区切りの文字を逃がす", () => { const v = F.calendar(["ウマ,A", "2027-01-05", "23:55", "東京11R"]); assert.match(v, /DTSTART;TZID=Asia\/Tokyo:20270105T235500\r\n/); assert.match(v, /SUMMARY:ウマ\\,A 発走（東京11R）/); });
 test("控えは、このサイトの記録だけを戻す", () => { const text = H.backup(); kept.clear(); assert.ok(H.restore(text) >= 3); assert.ok(kept.has("quiz")); assert.throws(() => H.restore('{"app":"ほか","data":{}}')); H.restore(JSON.stringify({ app: "kaidoki-keiba", data: { evil: "{}", fans: "{}" } })); assert.equal(kept.has("evil"), false); });
+test("控えに仕込まれた文字や、外へ飛ぶ行き先は受け取らない", () => {
+  const put = (data) => H.restore(JSON.stringify({ app: "kaidoki-keiba", data: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, JSON.stringify(v)])) })); kept.clear();
+  assert.equal(put({ wallet: { limit: "<img src=x onerror=alert(1)>", bets: [] } }), 0); assert.equal(put({ fans: { '"><script>': { since: "2026-12-28" } } }), 0); assert.equal(put({ faces: { A: "https://example.com/a.jpg" } }), 0); assert.equal(put({ duel: [1] }), 0); assert.equal(kept.size, 0);
+  assert.equal(put({ looks: { A: { fore: "赤", at: "javascript:alert(1)" }, "Heaven's Drive": { fore: "青", at: "#race-2026-12-27-202612270611-d8" } } }), 1); const v = JSON.parse(kept.get("looks")); assert.equal("at" in v.A, false); assert.equal(v["Heaven's Drive"].at, "#race-2026-12-27-202612270611-d8");
+});

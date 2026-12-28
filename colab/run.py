@@ -81,12 +81,25 @@ def execute(code: str) -> str:
     return out
 
 
+def receive(quarter: str, folder: Path) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in ("tree_1.txt", "tree_2.txt", "nets.pt", "scale.npz", "meta.json"):  # meta.json は最後。途中で切れたら未完成と分かる
+        data = get(f"{WORK}/data/models/{quarter}/{name}")
+        if data is None:
+            sys.exit(f"{name} を取れない")
+        (folder / name).write_bytes(data)
+    print("保存", folder, flush=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("quarters", nargs="+")
     parser.add_argument("--table", default="features.parquet")
     parser.add_argument("--to", default="models", help="手元の保存先（データの置き場からの相対）")
     args = parser.parse_args()
+    args.quarters = [q for q in args.quarters if not (DATA / args.to / q / "meta.json").exists()]  # 受け取り済みは飛ばす
+    if not args.quarters:
+        return print("すべて受け取り済み")
     job = f"{Path(args.table).stem}_{'_'.join(args.quarters)}"
     log = f"{WORK}/{job}.log"
     if get(log) is None:
@@ -104,25 +117,20 @@ steps = "pip install -q lightgbm==4.7.0 && mkdir -p /etc/OpenCL/vendors && echo 
 subprocess.Popen(f"({{steps}}) > {job}.log 2>&1; echo exit $? >> {job}.log", shell=True, cwd="/{WORK}",
                  env={{**os.environ, "KEIBA_DATA_DIR": "/{WORK}/data"}}, start_new_session=True)
 print("学習を開始")"""), flush=True)
+    left = [q for q in args.quarters if not (DATA / args.to / q / "meta.json").exists()]
     seen, limit = 0, time.time() + 3300  # 接続の有効期限（約1時間）より前にやめる
     while time.time() < limit:
         text = (get(log) or b"").decode()
         print(text[seen:], end="", flush=True)
         seen = len(text)
+        for q in [q for q in left if f"{q} 保存" in text]:  # 環境が途中で消えても失わないように、終わった四半期から受け取る
+            receive(q, DATA / args.to / q)
+            left.remove(q)
         if "\nexit " in text or text.startswith("exit "):
             break
         time.sleep(10)
-    if not text.rstrip().endswith("exit 0"):
-        sys.exit("学習が終わっていない。ログを確かめる")
-    for q in args.quarters:
-        folder = DATA / args.to / q
-        folder.mkdir(parents=True, exist_ok=True)
-        for name in ("tree_1.txt", "tree_2.txt", "nets.pt", "scale.npz", "meta.json"):  # meta.json は最後。途中で切れたら未完成と分かる
-            data = get(f"{WORK}/data/models/{q}/{name}")
-            if data is None:
-                sys.exit(f"{name} を取れない")
-            (folder / name).write_bytes(data)
-        print("保存", folder, flush=True)
+    if left:
+        sys.exit(f"学習が終わっていない: {left}。同じコマンドをもう一度動かす")
 
 
 if __name__ == "__main__":

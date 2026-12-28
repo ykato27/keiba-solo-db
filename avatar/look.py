@@ -1,20 +1,40 @@
-"""作った形を、いくつかの向きから見る（確認用）。Blenderで描く。 blender -b -P look.py -- in.npz out.png [向き…]"""
-import sys, math, bpy, numpy as np
-from mathutils import Vector
-a = sys.argv[sys.argv.index("--") + 1:]
-bpy.ops.wm.read_factory_settings(use_empty=True)
-d = np.load(a[0]); col = bpy.context.scene.collection
-colors = {"body": (.23, .1, .045), "hair": (.03, .02, .015), "white": (.8, .8, .78), "dark": (.03, .03, .035), "silk": (.7, .06, .05), "skin": (.6, .35, .24), "leather": (.05, .025, .015)}
-for k in [k[2:] for k in d.files if k.startswith("p_")]:
-    m = bpy.data.meshes.new(k); m.from_pydata(d["p_" + k].tolist(), [], d["f_" + k].tolist()); m.shade_smooth()
-    o = bpy.data.objects.new(k, m); col.objects.link(o)
-    mat = bpy.data.materials.new(k); mat.use_nodes = True; b = mat.node_tree.nodes["Principled BSDF"]; b.inputs["Base Color"].default_value = (*colors.get(k.split("_")[0], (.5, .5, .5)), 1); b.inputs["Roughness"].default_value = .45; m.materials.append(mat)
-s = bpy.context.scene; s.render.engine = "BLENDER_EEVEE"; s.view_settings.view_transform = "AgX"
-w = bpy.data.worlds.new("w"); s.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs[0].default_value = (.75, .82, .9, 1); w.node_tree.nodes["Background"].inputs[1].default_value = .7
-for r, e in (((.9, .2, .6), 3.5), ((1.1, -.3, -2.4), 1.2)):
-    l = bpy.data.objects.new("l", bpy.data.lights.new("l", "SUN")); l.data.energy = e; l.data.angle = .1; l.rotation_euler = r; col.objects.link(l)
-cam = bpy.data.objects.new("c", bpy.data.cameras.new("c")); col.objects.link(cam); s.camera = cam; cam.data.type = "ORTHO"
-VIEW = {"side": ((.25, -6, 1.1), (.25, 0, 1.1), 2.95), "front": ((7, 0, 1.25), (0, 0, 1.15), 2.4), "back": ((-7, 0, 1.4), (0, 0, 1.1), 2.4), "quarter": ((4.5, -4.5, 2.2), (.2, 0, 1.12), 2.75), "rear": ((-4.5, -4.5, 2.2), (.1, 0, 1.12), 2.75), "head": ((3.2, -3.2, 2.1), (1.25, 0, 1.75), .95), "headside": ((1.25, -5, 1.75), (1.25, 0, 1.75), .95), "top": ((.2, -.01, 8), (.2, 0, 1), 2.95), "rider": ((3.5, -4, 2.7), (.2, 0, 1.75), 1.5)}
-for v in a[2:] or ["side", "quarter", "front", "head"]:
-    p, t, z = VIEW[v]; cam.location = p; cam.rotation_euler = (Vector(t) - Vector(p)).to_track_quat("-Z", "Y").to_euler(); cam.data.ortho_scale = z
-    s.render.resolution_x, s.render.resolution_y = (1000, 800); s.render.filepath = f"{a[1]}_{v}.png"; bpy.ops.render.render(write_still=True)
+"""形の確認用。姿勢を付けた体を OpenCV で描く。使い方: python avatar/look.py 出力先.jpg [こま番号 ...]"""
+import json
+import sys
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).parent))
+import horse
+from shape import Rig
+
+
+def draw(p, f, n, view="side", size=900, light=(-.35, .75, .55), box=((-1.35, 1.75), (-.05, 2.35))):
+    """細かい三角形の中心を点として打つ、簡単な陰影つきの絵。"""
+    c, m = p[f].mean(1), n[f].mean(1); m /= np.linalg.norm(m, axis=1, keepdims=True) + 1e-9
+    if view == "side": u, v, d, light = c[:, 0], c[:, 2], c[:, 1], np.array(light)
+    if view == "front": u, v, d, light = c[:, 1] + .2, c[:, 2], c[:, 0], np.array([.75, .3, .55])
+    if view == "back": u, v, d, light = -c[:, 1] + .2, c[:, 2], -c[:, 0], np.array([-.75, .3, .55])
+    if view == "top": u, v, d, light = c[:, 0], c[:, 1] + 1.1, c[:, 2], np.array([-.2, .4, .85])
+    s = size / (box[1][1] - box[1][0]); W = int(s * (box[0][1] - box[0][0])); im = np.full((size, W, 3), 214, np.uint8)
+    x, y = ((u - box[0][0]) * s).astype(int), size - 1 - ((v - box[1][0]) * s).astype(int); ok = (x > 0) & (x < W - 2) & (y > 0) & (y < size - 2); o = np.argsort(d[ok]); x, y, m = x[ok][o], y[ok][o], m[ok][o]
+    k = .22 + .70 * np.clip(m @ (light / np.linalg.norm(light)), 0, 1) + .22 * np.clip(m[:, 2] * .5 + .5, 0, 1); col = np.clip(k[:, None] * np.array([70, 105, 165]), 0, 255)
+    for dx in (0, 1, 2):
+        for dy in (0, 1, 2): im[y + dy, x + dx] = col
+    return im
+
+
+if __name__ == "__main__":
+    rig = Rig(horse.BONES); b = horse.body(rig); out = sys.argv[1]; ks = [int(k) for k in sys.argv[2:] if k.isdigit()]
+    if ks:
+        import rider
+        full = Rig(horse.BONES + rider.BONES); b = horse.body(full); man = rider.parts(full); g = json.loads((Path(__file__).parent.parent / "web/avatar/gait.json").read_text()); way = g["drive" if "--drive" in sys.argv else "cruise"]; row = []
+        for k in ks:
+            T = full.pose([r[k] for r in way["rot"]], (0, g["root"][k]), {"hips": way["hips"][k]}); ms = [b.surface(T, (-1.7, -.45, -.1), (2.0, .45, 2.2), .010)] + [m.surface(T, (-.6, -.5, 1.0), (1.2, .5, 2.4), .010) for m in man.values()]
+            o = np.cumsum([0] + [len(m[0]) for m in ms[:-1]]); row.append(draw(np.vstack([m[0] for m in ms]), np.vstack([m[1] + q for m, q in zip(ms, o)]), np.vstack([m[2] for m in ms]), size=620))
+        im = np.vstack([np.hstack(row[i:i + 3] + [np.zeros_like(row[0])] * (3 - len(row[i:i + 3]))) for i in range(0, len(row), 3)])
+    else:
+        m = b.surface(rig.rest(), horse.LO, horse.HI, .0065, floor=0); print(len(m[0]), "点"); im = np.vstack([np.hstack([draw(*m), draw(*m, "top")]), np.hstack([draw(*m, "front"), draw(*m, "back")])])
+    cv2.imwrite(out, im, [1, 90])

@@ -31,10 +31,22 @@ function listView(days, day, cards, now) {
   <ol class="races">${cards.filter((r) => r.course === place).map((r) => `<li><a href="#race-${day.date}-${r.id}" ${r === now ? 'aria-current="true"' : ""}><span class="n no">${r.no}</span><span class="n t">${esc(r.time)}</span><span class="dist ${r.surface === "芝" ? "" : "dirt"}">${r.surface}${n(r.distance)}m</span><span class="feel">${all[r.id]?.cart.length ? "買い目あり" : Object.keys(all[r.id]?.marks || {}).length ? "印あり" : feel(r)}</span></a></li>`).join("")}</ol>`;
 }
 
+// ---- 直前オッズ。開催日だけ、サーバーの記録（server/raceday.js）を1分ごとに見に行く -----------------
+let shots = {}, seen = 0;
+const latest = (r) => (r.asOf ? shots[r.id]?.at(-1) : null);
+async function pull(day) { // 取れないときは、いま出ているオッズのまま続ける
+  if (day !== today() || Date.now() - seen < 45e3) return; seen = Date.now();
+  const got = await fetch(`live/${day}`).then((q) => (q.ok ? q.json() : null)).catch(() => null); if (got) shots = got.races;
+}
+setInterval(async () => {
+  const r = X?.r, was = r && latest(r)?.asOf; if (!r?.asOf || document.hidden || document.activeElement?.matches("input, select")) return;
+  await pull(r.date); if (X?.r === r && latest(r)?.asOf !== was) render();
+}, 60e3);
+
 // ---- レース1つ分の計算 ---------------------------------------------------------
 function context(r, day, cal, info) {
-  const m = note(r.id), hs = r.horses.map((h) => ({ ...h, ...(info[`${r.id}/${h.no}`] || info[h.name]), odds: m.odds?.[h.no] ?? h.odds, mark: m.marks[h.no] || "" })).filter((h) => h.odds >= 1).sort((a, b) => a.no - b.no);
-  const x = { r, day, m, hs, base: r.video ? `#classic-${r.id}` : `#race-${day.date}-${r.id}`, at: new Map(hs.map((h, i) => [h.no, i])) };
+  const m = note(r.id), now = latest(r), hs = r.horses.map((h) => ({ ...h, ...(info[`${r.id}/${h.no}`] || info[h.name]), odds: m.odds?.[h.no] ?? (now ? now.odds[h.no] || 0 : h.odds), mark: m.marks[h.no] || "" })).filter((h) => h.odds >= 1).sort((a, b) => a.no - b.no);
+  const x = { r, day, m, hs, now, base: r.video ? `#classic-${r.id}` : `#race-${day.date}-${r.id}`, at: new Map(hs.map((h, i) => [h.no, i])) };
   if (hs.length < 5) return x;
   // 馬番の組み合わせで覚えている実際のオッズを、並び順の番号に直す
   const real = {}; for (const [k, v] of Object.entries(m.real)) { const [t, c] = k.split(":"), ids = c.split("-").map((no) => x.at.get(+no)); if (!ids.includes(undefined)) real[t + ids.join("-")] = v; }
@@ -72,12 +84,12 @@ function mount() {
 const inside = !/claude/.test(location.hostname); // 見本の置き場所では、ほかのサイトの映像を中で再生できない
 const nosOf = (x, tickets) => tickets.map((t) => ({ t: t.t, stake: t.stake, nos: horsesOf(x, t.key).map((h) => h.no) }));
 const settle = (r, bets) => bets.map((t) => ({ ...t, back: Math.round((r.pay[t.t]?.[t.nos.join("-")] || 0) * t.stake / 100) }));
+const filmButton = (id, name, thumb) => { const face = `${icon("M8 5l11 7-11 7z")}<span><b>レース映像を見る</b><small>JRA公式チャンネル（YouTube）</small></span>`;
+  return inside ? `<button class="filmlink ${thumb ? "photo" : ""}" ${thumb ? `style="--p:url(https://i.ytimg.com/vi/${id}/hqdefault.jpg)"` : ""} data-film="${id}" data-name="${esc(name)}">${face}</button>` : `<a class="filmlink" href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener">${face}</a>`; };
+const spoil = `<p class="sub">再生の直前に、動画の題名で勝ち馬の名前が見えることがあります。</p>`;
 function duel(x) {
   const { r, m } = x, bet = m.duel, by = new Map(r.horses.map((h) => [h.no, h]));
-  const url = `https://www.youtube.com/watch?v=${r.video}`;
-  const face = `${icon("M8 5l11 7-11 7z")}<span><b>レース映像を見る</b><small>JRA公式チャンネル（YouTube）</small></span>`;
-  const film = inside ? `<button class="filmlink ${bet?.open ? "photo" : ""}" ${bet?.open ? `style="--p:url(https://i.ytimg.com/vi/${r.video}/hqdefault.jpg)"` : ""} data-film="${r.video}" data-name="${esc(r.name)}">${face}</button>` : `<a class="filmlink" href="${url}" target="_blank" rel="noopener">${face}</a>`;
-  const spoil = `<p class="sub">再生の直前に、動画の題名で勝ち馬の名前が見えることがあります。</p>`;
+  const film = filmButton(r.video, r.name, bet?.open);
   const now = [...new Set((x.tickets || []).map((t) => t.t))].map((k) => `${NAME[k]}${x.tickets.filter((t) => t.t === k).length}点`).join("、"), sum = (x.tickets || []).reduce((a, t) => a + t.stake, 0);
   if (!bet) return `<div class="duel2">${film}<div class="duel"><div><h2>予想してから見る</h2><p class="sub">買い目を決めてから映像を見ると、実際の払戻で答え合わせできます。</p></div><p>${now ? `${now}、合計${yen(sum)}円` : "買い目がまだありません。下で作ると、ここで決められます。"}</p><button class="btn" data-fight ${x.tickets?.length ? "" : "disabled"}>この買い目に決める</button>${spoil}</div></div>`;
   const kinds = [...new Set(bet.bets.map((t) => t.t))], stake = bet.bets.reduce((a, t) => a + t.stake, 0);
@@ -195,8 +207,8 @@ function horseView(x, no) {
   <p class="row" style="margin-top:24px"><a class="btn line small" style="text-decoration:none" href="${x.base}-h${g.no}">前の馬（${g.no}番）</a><a class="btn line small" style="text-decoration:none" href="${x.base}-h${j.no}">次の馬（${j.no}番）</a><a class="btn line small" style="text-decoration:none" href="${x.base}-card">出馬表へ戻る</a></p>`;
 }
 
-const oddsForm = ({ r, m }) => `<details ${m.odds ? "open" : ""}><summary>単勝オッズを直す</summary><form id="odds"><p class="sub">入れたオッズで、すべての買い目を計算し直します。取消の馬は空欄にしてください。</p>
-  <div class="oddsgrid">${[...r.horses].sort((a, b) => a.no - b.no).map((h) => `<label>${cap(h)}<span class="sr">${esc(h.name)}の単勝オッズ</span><input name="${h.no}" type="number" inputmode="decimal" min="1" max="999.9" step="0.1" value="${m.odds ? m.odds[h.no] || "" : h.odds.toFixed(1)}"></label>`).join("")}</div><p class="row"><button class="btn small">計算し直す</button>${m.odds ? `<button type="button" class="btn line small" data-reset>元に戻す</button>` : ""}</p></form></details>`;
+const oddsForm = ({ r, m, now }) => `<details ${m.odds ? "open" : ""}><summary>単勝オッズを直す</summary><form id="odds"><p class="sub">入れたオッズで、すべての買い目を計算し直します。取消の馬は空欄にしてください。</p>
+  <div class="oddsgrid">${[...r.horses].sort((a, b) => a.no - b.no).map((h) => `<label>${cap(h)}<span class="sr">${esc(h.name)}の単勝オッズ</span><input name="${h.no}" type="number" inputmode="decimal" min="1" max="999.9" step="0.1" value="${m.odds ? m.odds[h.no] || "" : now ? now.odds[h.no]?.toFixed(1) || "" : h.odds.toFixed(1)}"></label>`).join("")}</div><p class="row"><button class="btn small">計算し直す</button>${m.odds ? `<button type="button" class="btn line small" data-reset>元に戻す</button>` : ""}</p></form></details>`;
 function sideHorses(x) {
   return `<section><div class="lead"><h2>出走馬</h2><a class="sub" href="${x.base}-card">出馬表で比べる</a></div><p class="hhead"><span>印と馬</span><span>勝つ確率</span><span>単勝</span></p>
   ${x.b.rank.map((i) => { const h = x.hs[i]; return `<div class="horse2">${markBox(h)}<a href="${x.base}-h${h.no}">${cap(h)}<span class="name">${esc(h.name)}<small class="runs">近走 ${h.runs.slice(0, 5).map((q) => q[7]).join(" ") || "なし"}</small></span></a><span class="n">${SMALL(x.b.p[i])}</span><span class="n">${h.odds.toFixed(1)}</span></div>`; }).join("")}${oddsForm(x)}${result(x)}</section>`;
@@ -207,11 +219,11 @@ function raceView(x, view) {
   const { r, day, hs, b } = x, tab = view?.startsWith("h") ? "card" : view?.startsWith("d") ? "run" : view || "auto";
   const head = `<a class="back" href="${r.video ? "#classic" : `#race-${day.date}`}">${icon("M15 5l-7 7 7 7")}${r.video ? "名レース一覧" : "レース一覧"}</a><h1>${r.video ? `${n(r.date.slice(0, 4))} ${esc(r.name)}` : `${esc(r.course)}${n(r.no)}R`}</h1><p class="sub">${r.video ? `${+r.date.slice(5, 7)}月${+r.date.slice(8)}日 ${esc(r.course)}　` : ""}${esc(r.time)}発走　${r.surface}${r.distance}m　${r.asOf ? `${esc(r.going)}（見込み）` : esc(r.going)}　${hs.length}頭</p>`;
   if (!b) return `${head}<p class="empty">出走馬が5頭より少ないため、買い目を計算できません。</p>${oddsForm(x)}`;
-  const mine = Object.keys(x.m.mine).length;
+  const mine = Object.keys(x.m.mine).length, shown = r.asOf ? (x.m.odds ? "オッズは、あなたが入れた値です。" : `オッズは${x.now ? "今日" : `${day2(r.asOfDay)} `}${esc(x.now?.asOf || r.asOf)}の時点の値です。`) : "";
   const body = view === "build" ? buildView(x) : view === "card" ? cardView(x) : view === "run" ? runView(x) : view?.startsWith("d") ? dressView(x, +view.slice(1)) : view ? horseView(x, +view.slice(1)) : `<div class="cols"><div>${autoView(x)}</div><div>${sideHorses(x)}</div></div>`;
-  const scene = r.video && (!view || view === "build") ? `<div id="real">${duel(x)}</div>` : "";
+  const scene = r.video && (!view || view === "build") ? `<div id="real">${duel(x)}</div>` : r.film && !view ? `<div class="onefilm">${filmButton(r.film, `${r.course}${r.no}R`)}${spoil}</div>` : "";
   return `${head}<nav class="views" aria-label="レースの表示">${[["auto", "おすすめ", ""], ["build", "自分で組む", "-build"], ["card", "出馬表", "-card"], ["run", "走らせる", "-run"]].map(([k, name, h]) => `<a href="${x.base}${h}" ${k === tab ? 'aria-current="page"' : ""}>${name}</a>`).join("")}</nav>
-  ${r.video || tab === "card" || tab === "run" ? "" : `<p class="sub ended">${r.asOf ? `${new Date(`${r.date}T${r.time.padStart(5, "0")}`) < new Date() ? `発走時刻を過ぎました。結果はまだ取り込んでいません。オッズは${day2(r.asOfDay)} ${esc(r.asOf)}の時点の値です。` : `オッズは${day2(r.asOfDay)} ${esc(r.asOf)}の時点の値です。買う前に「単勝オッズを直す」で最新の値に直してください。`}馬場は${r.goingFrom ? `${day2(r.goingFrom)}と同じ${esc(r.going)}` : "良"}、天気は晴れとして予想しました。` : r.early ? "終わったレースです。予想は発走前に出したもので、結果は使っていません。" : "終わったレースです。予想には、前日までの成績と確定オッズだけを使い、結果は使っていません。"}</p>`}<p class="sub" role="status">${message}</p>${x.over ? `<p class="bad" style="margin-bottom:12px">自分の勝率の合計が100%以上になっているため、入れた勝率を使わずに計算しています。</p>` : mine ? `<p class="sub mineon">自分の勝率を${mine}頭に入れて計算しています。<button class="btn line small" data-unmine>入れた勝率を消す</button></p>` : ""}${scene}${body}`;
+  ${r.video || tab === "card" || tab === "run" ? "" : `<p class="sub ended">${r.asOf ? `${new Date(`${r.date}T${r.time.padStart(5, "0")}`) < new Date() ? `発走時刻を過ぎました。結果はまだ取り込んでいません。${shown}` : `${shown}${x.now ? "" : "発走の30分前・10分前・5分前に、新しい値へ変わります。"}`}馬場は${r.goingFrom ? `${day2(r.goingFrom)}と同じ${esc(r.going)}` : "良"}、天気は晴れとして予想しました。` : r.early ? "終わったレースです。予想は発走前に出したもので、結果は使っていません。" : "終わったレースです。予想には、前日までの成績と確定オッズだけを使い、結果は使っていません。"}</p>`}<p class="sub" role="status">${message}</p>${x.over ? `<p class="bad" style="margin-bottom:12px">自分の勝率の合計が100%以上になっているため、入れた勝率を使わずに計算しています。</p>` : mine ? `<p class="sub mineon">自分の勝率を${mine}頭に入れて計算しています。<button class="btn line small" data-unmine>入れた勝率を消す</button></p>` : ""}${scene}${body}`;
 }
 
 // ---- 切り替えと操作 -------------------------------------------------------------
@@ -231,6 +243,7 @@ async function render(top) {
     }
     else {
       const [ix, R] = await Promise.all([load("index"), load("record")]), day = ix.days.find((d) => d.date === date) || ix.days[0], [cards, info] = await Promise.all([load(`day-${day.date}`), load(`horses-${day.date}`)]);
+      await pull(day.date);
       const now = cards.find((r) => r.id === id) || (wide() ? cards.find((r) => r.course === place) || cards[0] : null); X = now && context(now, day, R.cal, info);
       const sx = main.querySelector(".scroll")?.scrollLeft;
       main.innerHTML = `<div class="shell ${id ? "open" : ""}"><div class="list">${listView(ix.days, day, cards, now)}</div><div class="race">${X ? raceView(X, view) : ""}</div></div>`;

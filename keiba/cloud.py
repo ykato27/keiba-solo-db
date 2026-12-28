@@ -30,7 +30,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from keiba import backfill, download, export, forecast, parse, snapshot, table, upcoming, update
+from keiba import backfill, download, export, forecast, parse, snapshot, table, upcoming, update, videos
 from keiba.jraen import FetchBlocked
 from keiba.paths import DATA_DIR, RAW_DIR, ROOT
 
@@ -40,6 +40,7 @@ GROUPS = {  # 変わる頻度ごとに、まとめて置く
     "tables": ["races.parquet", "runners.parquet", "payouts.parquet", "laps.parquet", "predictions_past.parquet"],
     "forecasts": ["predictions"],
     "models": ["models"],
+    "live": ["live"],  # 直前オッズの記録（server/raceday.js）
     "pages": ["pages"],  # 画面用に書き出したもの
     "still": ["improve4_dev.parquet", "looks.json", "stable.key", "web"],
 }
@@ -152,6 +153,22 @@ def take_cards(client, day: str) -> bool:
     return recorder.saved > 0
 
 
+def take_live(store, days: list[str]) -> bool:
+    """直前オッズの記録を、1日1ファイルで残す。記録のない日（拒否された日、始める前の日）は、そのまま進む。"""
+    folder, found = DATA_DIR / "live", False
+    for day in map(upcoming.dashed, days):
+        try:
+            kept = store.get(f"odds/{day}")
+        except subprocess.CalledProcessError:
+            print(f"{day} の直前オッズの記録はない", flush=True)
+            continue
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{day}.json").write_bytes(kept)
+        found = True
+        print(f"{day} の直前オッズ {sum(map(len, json.loads(kept)['log'].values()))}件", flush=True)
+    return found
+
+
 def predict(day: str | None, results: bool) -> None:
     """表の作り直しは重いので、終わったレースの予想と、これから走るレースの予想を、1回の計算で済ませる。"""
     past = table.load()
@@ -183,6 +200,7 @@ def publish(changed: set | None) -> None:
         for path in (DATA_DIR / folder).glob("*.json"):
             shutil.copy(path, export.WEB_DATA / path.name)
     export.main(changed)
+    shell("node", "scripts/forward.mjs")  # 発走前に出した予想と買い目の採点
     shutil.rmtree(DATA_DIR / "pages", ignore_errors=True)
     shutil.copytree(export.WEB_DATA, DATA_DIR / "pages")
 
@@ -201,7 +219,11 @@ def run(store, dry: bool) -> int:
     except FetchBlocked as e:
         print(f"取得を拒否された: {e}", flush=True)
         status = 2
-    if not (results or day or again):
+    old = manifest.get("films", {})  # レースの映像。{レースの番号: {id, name, grade}}
+    films = videos.update(old, f"{now - timedelta(days=14):%Y%m%d}")
+    films = old if films is None else films
+    filmed = {r[:8] for r in {**old, **films} if old.get(r) != films.get(r)}  # 映像が付いた日と、消えた日
+    if not (results or day or again or filmed):
         print("変わったことはない")
         return status
     for keys in manifest["groups"].values():
@@ -213,10 +235,13 @@ def run(store, dry: bool) -> int:
     except FetchBlocked as e:  # 途中で拒否されたら、取得はそこでやめ、いまある分だけで続ける
         print(f"取得を拒否された: {e}", flush=True)
         results, day, status = [], None, 2
-    if not (results or day or again):
+    if not (results or day or again or filmed):
         return status
+    export.FILMS.write_text(json.dumps(films, ensure_ascii=False))
+    live = take_live(store, results)
     predict(day, bool(results))
-    changed = None if again or not manifest["groups"].get("pages") else {upcoming.dashed(d) for d in [*results, *([day] if day else [])]}
+    fame = any(films.get(r, old.get(r))["grade"] == "G1" for r in {**old, **films} if r[:8] in filmed)  # 名レースの一覧も変わる
+    changed = None if again or fame or not manifest["groups"].get("pages") else {upcoming.dashed(d) for d in [*results, *([day] if day else []), *filmed]}
     if dry:
         publish(changed)
         return status
@@ -224,8 +249,9 @@ def run(store, dry: bool) -> int:
         manifest["until"] = results[-1]
     for d in results:  # 原本は、手元へ写すために残す
         manifest.setdefault("raw", {})[d] = upload(store, pack(sorted((RAW_DIR / d).glob("*")), DATA_DIR))
+    manifest["films"] = films
     manifest["waiting"] = True  # 公開まで終わらなければ、次の回に公開からやり直す
-    save(store, manifest, [*(["tables"] if results else []), *(["forecasts"] if day else [])])
+    save(store, manifest, [*(["tables"] if results else []), *(["forecasts"] if day else []), *(["live"] if live else [])])
     publish(changed)
     shell("npm", "run", "deploy")
     save(store, manifest | {"waiting": False, "commit": commit or manifest.get("commit")}, ["pages"])
@@ -277,13 +303,15 @@ def send(store, first: bool = False) -> None:
         held = max(p.parent.name for p in RAW_DIR.glob("2*/*.html.gz"))
         if manifest.get("until", "") > held:
             raise SystemExit(f"Cloudflareの方が新しい（{manifest['until']}）。先に bring で手元へ写し、表を作り直す")
-        save(store, manifest | {"until": held, "waiting": True}, [g for g in GROUPS if g != "pages"], base)
+        save(store, manifest | {"until": held, "waiting": True}, [g for g in GROUPS if g not in ("pages", "live")], base)
         print(f"送った。{held} までの結果、モデル {quarter} ほか")
 
 
 def bring(store) -> None:
     manifest = load(store)
-    unpack(fetch(store, manifest["groups"]["forecasts"]), DATA_DIR)
+    for name in ("forecasts", "live"):
+        if keys := manifest["groups"].get(name):
+            unpack(fetch(store, keys), DATA_DIR)
     for day, keys in manifest.get("raw", {}).items():
         if not (RAW_DIR / day / "index.json").exists():
             unpack(fetch(store, keys), DATA_DIR)

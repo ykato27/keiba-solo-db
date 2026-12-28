@@ -28,6 +28,7 @@ PAST = DATA_DIR / "predictions_past.parquet"  # 終わったレースの予想�
 CLASSICS = ("SATSUKI SHO", "OKA SHO", "YUSHUN HIMBA", "KIKUKA SHO")
 RUNS = 10
 LOOKS = DATA_DIR / "looks.json"  # 毛色と勝負服（keiba/looks.py）
+FILMS = DATA_DIR / "films.json"  # 公式の映像（keiba/videos.py）
 KEY = DATA_DIR / "stable.key"  # 馬主の番号を作る鍵。なくすと、仮の勝負服の色が変わるだけ
 GOING = {"Firm": "良", "Good to Firm": "良", "Good": "稍重", "Yielding": "重", "Soft": "不良",
          "Standard": "良", "Muddy": "重", "Sloppy": "不良"}
@@ -52,6 +53,10 @@ def forecasts() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     if not races:
         return pd.DataFrame(columns=["race_id", "date"]), pd.DataFrame(columns=["race_id", "horse_no"]), pd.DataFrame(columns=["race_id", "horse_no", "edge"])
     return tuple(pd.concat(x, ignore_index=True) for x in (races, runners, pred))
+
+
+def films() -> dict:
+    return json.loads(FILMS.read_text()) if FILMS.exists() else {}
 
 
 def load() -> tuple:
@@ -79,6 +84,7 @@ def load() -> tuple:
     payouts = pd.read_parquet(DATA_DIR / "payouts.parquet")
     payouts = payouts[payouts["race_id"].isin(races.index) & (payouts["bet"] != "bracket")]
     races["early"] = races.index.isin(early)
+    races["film"] = races.index.map({k: v["id"] for k, v in films().items()})
     return races, runners, payouts, ahead, horses
 
 
@@ -140,7 +146,7 @@ def card(race_id: str, race: pd.Series, entries: pd.DataFrame, pay: dict) -> dic
               for r in entries.itertuples()]
     ahead = {"asOf": race["as_of"], "asOfDay": race["as_of_day"], "goingFrom": race["going_from"] if isinstance(race["going_from"], str) else None} if "as_of" in race else {}
     return {"id": race_id, "date": race["date"], "course": race["course"], "no": int(race["race_no"]), "time": race["post_time"],
-            "distance": int(race["distance"]), "surface": surface(race["surface"]), "going": GOING[race["going"]], "horses": horses, "pay": pay, "cloth": cloth(race["title"]), **({"early": True} if race.get("early") else {}), **ahead}
+            "distance": int(race["distance"]), "surface": surface(race["surface"]), "going": GOING[race["going"]], "horses": horses, "pay": pay, "cloth": cloth(race["title"]), **({"early": True} if race.get("early") else {}), **({"film": race["film"]} if isinstance(race.get("film"), str) else {}), **ahead}
 
 
 def write(name: str, value) -> None:
@@ -185,6 +191,7 @@ def main(only: set | None = None) -> None:
         return print(f"{sorted(only)} を書き直した。全{len(days)}開催日")
 
     videos = json.loads((ROOT / "keiba" / "classics.json").read_text())
+    videos |= {k: [v["name"], v["id"]] for k, v in films().items() if v["grade"] == "G1" and k in races.index and k not in videos}  # 新しいG1は自動で加わる
     found, info = cards(videos)
     write("classic", sorted(({**c, "name": videos[c["id"]][0], "video": videos[c["id"]][1]} for c in found), key=lambda c: c["date"], reverse=True))
     write("classic-horses", info)

@@ -18,6 +18,8 @@ class Memory:
         self.kept = {}
 
     def get(self, key):
+        if key not in self.kept:
+            raise subprocess.CalledProcessError(1, "wrangler")  # 本物も、ないキーではこの形で失敗する
         return self.kept[key]
 
     def put(self, key, value):
@@ -47,6 +49,8 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(cloud, "predict", lambda day, results: (data / "races.parquet").write_text("後") if results else None)
     monkeypatch.setattr(cloud, "publish", lambda changed: done.append(("書き出し", changed)))
     monkeypatch.setattr(cloud, "shell", lambda *a: done.append("公開"))
+    monkeypatch.setattr(cloud.export, "FILMS", data / "films.json")
+    monkeypatch.delenv("YOUTUBE_API_KEY", raising=False)
 
     def at(*when):
         monkeypatch.setattr(cloud, "datetime", type("Clock", (datetime,), {"now": classmethod(lambda cls, tz=None: datetime(*when))}))
@@ -72,6 +76,33 @@ def test_夕方は結果_夜は翌日の予想を載せ_同じことを繰り返
     assert done == [("出馬表", "20261227"), ("書き出し", {"2026-12-27"}), "公開"]
     at(2026, 12, 27, 8, 40)
     assert ("出馬表", "20261227") in done and done[-1] == "公開"
+
+
+def test_直前オッズの記録があれば取り込み_なければそのまま進む(world):
+    store, done, at, _ = world
+    at(2026, 12, 26, 17, 45)
+    assert "live" not in cloud.load(store)["groups"] or not (cloud.DATA_DIR / "live" / "2026-12-26.json").exists()
+    kept = json.dumps({"day": "2026-12-27", "posts": {}, "log": {"202612270601": [{"slot": "t05", "asOf": "9:45", "odds": {"1": 2.0}}]}}).encode()
+    store.put("odds/2026-12-27", kept)
+    at(2026, 12, 27, 17, 45)
+    assert (cloud.DATA_DIR / "live" / "2026-12-27.json").read_bytes() == kept
+    assert cloud.load(store)["groups"]["live"] and done[-1] == "公開"
+    assert store.kept["odds/2026-12-27"] == kept, "元の記録は消さない"
+
+
+def test_映像が付いたら_その日だけを書き直す_G1なら名レースの一覧も作り直す(world):
+    store, done, at, patch = world
+    kept = cloud.load(store)
+    store.put("manifest", json.dumps(kept | {"films": {}}).encode())
+    found = {"202612200609": {"id": "v", "name": "てすと杯", "grade": "G3"}}
+    patch.setattr(cloud.videos, "update", lambda old, since: found)
+    at(2026, 12, 22, 12, 0)
+    assert done == [("書き出し", {"2026-12-20"}), "公開"] and json.loads((cloud.export.FILMS).read_text()) == found
+    at(2026, 12, 22, 12, 30)
+    assert done == [], "同じ映像では公開し直さない"
+    patch.setattr(cloud.videos, "update", lambda old, since: found | {"202612200611": {"id": "w", "name": "てすと記念", "grade": "G1"}})
+    at(2026, 12, 22, 13, 0)
+    assert done == [("書き出し", None), "公開"]
 
 
 def test_公開で失敗したら_次の回に_全部を書き出し直して公開する(world):

@@ -5,7 +5,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "web"), TYPE = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webp": "image/webp", ".bin": "application/octet-stream", ".txt": "text/plain" };
 http.createServer((q, s) => {
+  const live = q.url.match(/^\/live\/(\d{4}-\d\d-\d\d)$/), kept = live && path.join(ROOT, "data", `live-${live[1]}.json`); // 直前オッズの代わりに、あれば手元のファイルを返す
+  if (live) { s.writeHead(200, { "Content-Type": "application/json" }); return s.end(fs.existsSync(kept) ? fs.readFileSync(kept) : '{"races":{}}'); }
   const f = path.join(ROOT, path.normalize(decodeURIComponent(new URL(q.url, "http://x").pathname)).replace(/\/$/, "/index.html"));
   if (!f.startsWith(ROOT + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { s.writeHead(404); return s.end("見つかりません"); }
   s.writeHead(200, { "Content-Type": `${TYPE[path.extname(f)] || "text/plain"}; charset=utf-8`, "Cache-Control": "no-store" }); fs.createReadStream(f).pipe(s);
-}).listen(8788, "127.0.0.1", () => console.log("http://127.0.0.1:8788"));
+}).listen(+process.env.PORT || 8788, "127.0.0.1", () => console.log(`http://127.0.0.1:${process.env.PORT || 8788}`));

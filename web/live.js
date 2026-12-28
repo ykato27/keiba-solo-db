@@ -1,5 +1,5 @@
 // 「走らせる」の画面と、一覧に出す馬の絵。3Dの部品は、開いたときにだけ読み込む。
-import { esc, pct, n, cap, load, store } from "./util.js";
+import { esc, pct, n, cap, load, store, nm, kanaOf } from "./util.js";
 import { webgl, saved, lookOf, touched, splitCap, infoOf } from "./dress.js";
 import { Sound, groundOf } from "./sound.js";
 import { lean, styleOf, prepare, run, paceWord, clock, margin, setting } from "./sim.js";
@@ -24,9 +24,9 @@ export function runView(x) {
   return `<div class="run"><div class="stage" data-run><canvas tabindex="-1" aria-label="${esc(race.title)}を3Dで走らせる映像" role="img"></canvas><div class="hud" hidden><p class="n" data-left></p><p class="n" data-clock></p></div><ol class="live" hidden aria-label="いまの順位"></ol><div class="tags" aria-hidden="true"></div>${window.AudioContext ? `<div class="mute"><button data-sound>${soundFace()}</button><input type="range" data-volume min="0" max="100" step="5" value="${volume}" aria-label="音量" ${loud ? "" : "hidden"}></div>` : ""}<p class="wait" role="status">馬を用意しています</p><button class="btn go" data-go hidden>${ico("play")}スタート</button></div>
   <div class="runbar"><button class="btn line small" data-toggle disabled>${ico("pause")}<span>一時停止</span></button><button class="btn line small" data-again disabled>別の展開で走らせる</button>${document.documentElement.requestFullscreen ? `<button class="btn line small" data-full>${ico("full")}全画面</button>` : ""}</div>
   <div class="runset"><div><p class="lab">カメラ</p>${seg("cam", Object.entries(VIEWS), camera, "カメラ")}</div><div><p class="lab">馬場</p>${seg("going", GOINGS.map((g) => [g, g]), race.going, "馬場の状態")}</div><div><p class="lab">速さ</p>${seg("rate", [[1, "1倍"], [2, "2倍"], [4, "4倍"]], rate, "再生の速さ")}</div>
-    <label class="lab">追いかける馬<select data-follow><option value="">先頭の集団</option>${race.horses.map((h, i) => `<option value="${i}">${h.no}番 ${esc(h.name)}</option>`).join("")}</select></label></div>
+    <label class="lab">追いかける馬<select data-follow><option value="">先頭の集団</option>${race.horses.map((h, i) => `<option value="${i}">${h.no}番 ${nm(h)}</option>`).join("")}</select></label></div>
   <section><h2 data-head>出走馬</h2><p class="sub" data-say role="status">勝つ確率は予想と同じです。走らせるたびに、位置取りと結果が変わります。</p>
-  <table class="data field"><thead><tr><th class="right" data-rank>枠番</th><th>馬</th><th>脚質</th><th class="right" data-gap>勝つ確率</th><th><span class="sr">見た目</span></th></tr></thead><tbody>${race.horses.map((h, i) => `<tr data-row="${i}"><td class="right n" data-rank>${h.frame}</td><td><span class="who">${cap(h)}<span>${esc(h.name)}</span></span></td><td>${styleOf(h.lean)}</td><td class="right n" data-gap>${small(h.p)}</td><td class="right"><a href="${x.base}-d${h.no}">${touched(h, all) ? "着せ替え済み" : "着せ替える"}</a></td></tr>`).join("")}</tbody></table>
+  <table class="data field"><thead><tr><th class="right" data-rank>枠番</th><th>馬</th><th>脚質</th><th class="right" data-gap>勝つ確率</th><th><span class="sr">見た目</span></th></tr></thead><tbody>${race.horses.map((h, i) => `<tr data-row="${i}"><td class="right n" data-rank>${h.frame}</td><td><span class="who">${cap(h)}<span>${nm(h)}</span></span></td><td>${styleOf(h.lean)}</td><td class="right n" data-gap>${small(h.p)}</td><td class="right"><a href="${x.base}-d${h.no}">${touched(h, all) ? "着せ替え済み" : "着せ替える"}</a></td></tr>`).join("")}</tbody></table>
   <details class="fold"><summary>展開の決め方</summary><div data-how></div></details></section></div>`;
 }
 function how(race, pace) {
@@ -42,11 +42,11 @@ export async function mountRun(x, root) {
     race.star = mine[0] ?? race.horses.reduce((a, h, i) => (h.p > race.horses[a].p ? i : a), 0); // 騎手の目線で乗る馬
     if (show !== my) return; $("[data-how]").innerHTML = how(race, pace);
     const tags = box.querySelector(".tags"), live = box.querySelector(".live"), hud = box.querySelector(".hud"), left = $("[data-left]"), time = $("[data-clock]"), toggle = $("[data-toggle]"); let game, follow = null, order = "", ended = false, seed = (Math.random() * 1e9) | 0, was = null;
-    const names = new Map(), tagFor = (i) => { if (!names.has(i)) { const e = document.createElement("span"); e.textContent = race.horses[i].name; tags.append(e); names.set(i, e); } return names.get(i); };
+    const names = new Map(), tagFor = (i) => { if (!names.has(i)) { const e = document.createElement("span"); e.textContent = kanaOf(race.horses[i]); tags.append(e); names.set(i, e); } return names.get(i); };
     const board = (o) => { live.innerHTML = o.slice(0, 18).map((i) => `<li>${cap(race.horses[i])}</li>`).join(""); };
     const result = () => { const body = root.querySelector(".field tbody"), first = game.order[0], h = race.horses[first], late = Math.round(game.late[first] * (game.n - 1)) + 1; root.querySelectorAll("th[data-rank]").forEach((e) => (e.textContent = "着順")); root.querySelectorAll("th[data-gap]").forEach((e) => (e.textContent = "タイム・着差"));
       game.order.forEach((i, k) => { const tr = body.querySelector(`[data-row="${i}"]`); tr.querySelector("[data-rank]").textContent = k + 1; tr.querySelector("[data-gap]").textContent = k ? margin(game.finish[i] - game.finish[game.order[k - 1]]) : clock(game.finish[i]); body.append(tr); });
-      $("[data-head]").textContent = "この展開の結果"; $("[data-say]").textContent = `${paceWord(game.hot)}でした。${h.no}番 ${h.name}が、4コーナー${late === 1 ? "先頭" : `${late}番手`}から勝ちました。`; };
+      $("[data-head]").textContent = "この展開の結果"; $("[data-say]").textContent = `${paceWord(game.hot)}でした。${h.no}番 ${kanaOf(h)}が、4コーナー${late === 1 ? "先頭" : `${late}番手`}から勝ちました。`; };
     const view = await stage(canvas, race, looks, { sound: playing, onTick: (s) => {
       const key = s.order.join(); if (key !== order) { order = key; board(s.order); } left.textContent = s.left > 0 ? `残り${Math.ceil(s.left / 10) * 10}m` : "ゴール"; time.textContent = clock(Math.min(s.t, game.total));
       if (s.playing !== was) { was = s.playing; toggle.innerHTML = `${ico(s.playing ? "pause" : "play")}<span>${s.playing ? "一時停止" : s.done ? "もう一度見る" : "再生"}</span>`; } if (s.finished && !ended) { ended = true; result(); }

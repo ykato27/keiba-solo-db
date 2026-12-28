@@ -3,7 +3,7 @@
 export const PARTS = { 丸い飾り: 18, リボン: 19, チークピーシーズ: 20, パシファイア: 21, 編み込み: 22, 帽子の玉: 23, ポニーテール: 24, 三つ編み: 25, お団子: 26, ボブ: 27 };
 const FIRST = 18, { sin, cos, PI, hypot, max, min, round } = Math;
 // 見せる部品の一覧を、1つの数にまとめる
-export const shown = (list) => list.reduce((s, k) => s + (k in PARTS ? 2 ** (PARTS[k] - FIRST) : 0), 0);
+const BITS = { ...PARTS, 騎手なし: FIRST + 14 }; export const shown = (list) => list.reduce((s, k) => s + (k in BITS ? 2 ** (BITS[k] - FIRST) : 0), 0);
 
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a) => { const l = hypot(...a) || 1; return a.map((v) => v / l); }, sum = (a, b, k = 1) => a.map((v, i) => v + b[i] * k);
 // 点の列をなめらかにつなぐ

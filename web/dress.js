@@ -1,5 +1,6 @@
 // 「着せ替え」の画面と、着せ替えの記録。3Dの部品は、開いたときにだけ読み込む。
-import { esc, cap, store } from "./util.js";
+import { esc, cap, store, nm, jn, kanaOf } from "./util.js";
+import { star } from "./fans.js";
 import { COLORS, COATS, FACES, BODY, SLEEVE, MASKS, MANES, BROWS, COLLARS, WRAPS, TAILS, HAIRS, HAIRDYE, SKINS, LENSES, BOOTS, CAPWAYS, natural, dressed } from "./looks.js";
 import { sheet, send } from "./share.js";
 
@@ -10,7 +11,7 @@ let seen = {}; export const seenReady = fetch("seen.json").then((r) => (r.ok ? r
 const closet = store("looks", {}); export const saved = () => closet.read(), lookOf = (h, all = saved()) => dressed(h, all[h.name], all[`@${h.jockey}`], seen[h.name]), touched = (h, all = saved()) => !!(all[h.name] || all[`@${h.jockey}`]);
 // 同じ枠に同じ馬主の馬がいるとき、馬番の大きいほうの騎手は染め分け帽をかぶる
 export const splitCap = (h, hs) => hs.some((o) => o !== h && o.frame === h.frame && o.no < h.no && (h.stable ? o.stable === h.stable : h.silk && o.silk === h.silk));
-export const infoOf = (h, r, hs) => ({ no: h.no, frame: h.frame, name: h.name, kana: h.kana, cloth: r.cloth ?? (r.video ? "G1" : "一般"), big: !!r.video, split: splitCap(h, hs) });
+export const infoOf = (h, r, hs) => ({ no: h.no, frame: h.frame, name: h.name, kana: kanaOf(h), cloth: r.cloth ?? (r.video ? "G1" : "一般"), big: !!r.video, split: splitCap(h, hs) });
 
 // ---- 選べる物の一覧 ---------------------------------------------------------
 const dyes = Object.keys(COLORS), dye = (c) => COLORS[c], none = ["なし", ...dyes], strap = ["黒", "茶", "白", ...dyes.filter((c) => !["黒", "茶", "白"].includes(c))];
@@ -66,8 +67,8 @@ let room = "horse";
 const source = (h, k) => { const s = seen[h.name]; if (s) return `白斑と馬具は、${+s.on.slice(0, 4)}年${+s.on.slice(5, 7)}月の<a href="${esc(s.src)}" target="_blank" rel="noopener">写真</a>に合わせています。${k.guess.silk ? "勝負服は記録が見つからず、仮の姿です。" : ""}`; const note = [k.guess.coat && "毛色", k.guess.silk && "勝負服", "白斑と馬具"].filter(Boolean).join("・"); return `${note}は記録が見つからず、仮の姿です。`; };
 export function dressView(x, no) {
   const h = x.hs[x.at.get(no)]; if (!h) return `<p class="empty">この馬は出走しません。</p>`; const k = lookOf(h);
-  return `<div class="dress" data-dress="${h.no}"><div class="stand"><canvas tabindex="0" role="img" aria-label="${esc(h.kana ?? h.name)}の3Dの姿。左右の矢印キーで回せます"></canvas><p class="wait" role="status">馬を用意しています</p><div class="row"><button class="btn line small" data-pose="run" aria-pressed="false">走らせる</button><button class="btn line small" data-pose="bare" aria-pressed="false">騎手を降ろす</button><button class="btn line small" data-luck>おまかせで着せる</button></div></div>
-  <form><div class="who2">${cap(h)}<div><h2 style="font-size:1.375rem">${esc(h.kana ?? h.name)}</h2><p class="sub">${esc(h.jockey ?? "")}</p></div></div><p class="sub">${source(h, k)}</p>
+  return `<div class="dress" data-dress="${h.no}"><div class="stand"><canvas tabindex="0" role="img" aria-label="${nm(h)}の3Dの姿。左右の矢印キーで回せます"></canvas><p class="wait" role="status">馬を用意しています</p><div class="row"><button class="btn line small" data-pose="run" aria-pressed="false">走らせる</button><button class="btn line small" data-pose="bare" aria-pressed="false">騎手を降ろす</button><button class="btn line small" data-luck>おまかせで着せる</button></div></div>
+  <form><div class="who2">${cap(h)}<div><h2 style="font-size:1.375rem">${nm(h)}</h2><p class="sub">${jn(h.jockey ?? "")}</p></div>${star(h, x)}</div><p class="sub">${source(h, k)}</p>
   <div class="seg rooms" role="group" aria-label="着せ替える場所">${ROOM.map(([id, t]) => `<button type="button" data-room="${id}" aria-pressed="${id === room}">${t}</button>`).join("")}</div>
   ${ROOM.map(([id, , , list]) => `<div class="closet" data-panel="${id}" ${id === room ? "" : "hidden"}>${list.map((it) => item(it, k)).join("")}</div>`).join("")}
   <p class="sub" data-said role="status">選ぶとすぐ保存します。馬の姿はこの馬が出るレースすべて、騎手の姿はこの騎手が乗る馬すべてに反映されます。</p>
@@ -82,17 +83,17 @@ export async function mountDress(x, root) {
   const box = root.querySelector("[data-dress]"); if (!box) return; const h = x.hs[x.at.get(+box.dataset.dress)], canvas = box.querySelector("canvas"), wait = box.querySelector(".wait"), form = box.querySelector("form"), said = box.querySelector("[data-said]"), info = infoOf(h, x.r, x.hs), pose = { run: false, bare: false }; let view = null;
   const spot = (it) => view?.look(it?.spot ?? ROOM.find(([id]) => id === room)[2]), all = () => saved(), items = ROOM.flatMap(([, , , l]) => l);
   // 記録を書き換えて、画面の文字と3Dに反映する
-  const keep = (edit) => { const a = all(); edit((a[h.name] ??= {}), (a[`@${h.jockey}`] ??= {})); for (const k of [h.name, `@${h.jockey}`]) if (!Object.keys(a[k]).length) delete a[k]; const ok = closet.write(a), k = dressed(h, a[h.name], a[`@${h.jockey}`], seen[h.name]); view?.dress(k); box.querySelector("[data-undress]").disabled = false; if (!ok) said.textContent = "この端末では着せ替えを保存できません。";
+  const keep = (edit) => { const a = all(), mine = (a[h.name] ??= {}); edit(mine, (a[`@${h.jockey}`] ??= {})); if (Object.keys(mine).length) Object.assign(mine, { at: `${x.base}-d${h.no}`, kana: kanaOf(h), from: `${x.r.name || `${x.r.course}${x.r.no}R`}　${x.r.date.replaceAll("-", "/")}` }); for (const k of [h.name, `@${h.jockey}`]) if (!Object.keys(a[k]).length) delete a[k]; const ok = closet.write(a), k = dressed(h, a[h.name], a[`@${h.jockey}`], seen[h.name]); view?.dress(k); box.querySelector("[data-undress]").disabled = false; if (!ok) said.textContent = "この端末では着せ替えを保存できません。";
     for (const it of items) { const e = box.querySelector(`[data-item="${it.k}"]`), v = at(k, it.k); e.querySelector("summary b").innerHTML = `${chip(it, k)}${esc(state(it, k))}`; const also = e.querySelector("[data-also]"); if (also) also.hidden = plain(v) || !!(it.when && !it.when.includes(v)); } return k; };
   const fill = (k) => { for (const e of form.elements) if (e.type === "radio") e.checked = at(k, e.name) === e.value; };
   form.addEventListener("submit", (e) => e.preventDefault());
   form.addEventListener("change", (e) => { const { name, value } = e.target; e.stopPropagation(); keep((mine, mate) => { const [a, b] = name.split("."); if (/^sock/.test(name)) { mine.socks = [...lookOf(h).socks]; mine.socks[+name.slice(4)] = SOCK.find((v) => v[0] === value)[1]; } else if (a === "silk") (mine.silk ??= {})[b] = value; else if (a === "rider") mate[b] = value; else mine[name] = value; }); });
   form.addEventListener("toggle", (e) => { const it = items.find((v) => v.k === e.target.dataset?.item); if (it && e.target.open) spot(it); else if (!form.querySelector("details[open]")) spot(); }, true);
-  box.addEventListener("click", async (e) => { const b = e.target.closest("button"); if (!b) return; const d = b.dataset; e.stopPropagation();
+  box.addEventListener("click", async (e) => { const b = e.target.closest("button"); if (!b || "fan" in b.dataset) return; const d = b.dataset; e.stopPropagation();
     if (d.pose) { const on = (pose[d.pose] = !pose[d.pose]); b.setAttribute("aria-pressed", on); view?.[d.pose](on); if (d.pose === "bare") b.textContent = on ? "騎手を乗せる" : "騎手を降ろす"; }
     if (d.room) { room = d.room; box.querySelectorAll("[data-room]").forEach((k) => k.setAttribute("aria-pressed", k === b)); box.querySelectorAll("[data-panel]").forEach((k) => { k.hidden = k.dataset.panel !== room; }); form.querySelectorAll("details[open]").forEach((k) => { k.open = false; }); spot(); }
     if ("luck" in d) { const g = luck(); fill(keep((mine, mate) => { Object.assign(mine, g.horse); Object.assign(mate, g.rider); })); view?.look("all"); }
-    if ("photo" in d) { b.disabled = true; const shot = view.photo(1120, 840), c = await sheet(1200, 1200, (g, text) => { g.fillStyle = "#faf9f5"; g.fillRect(40, 40, 1120, 880); g.drawImage(shot, 40, 60); text(h.kana ?? h.name, 40, 1016, { size: 64, head: true, most: 1100 }); text([h.sexAge, h.jockey, x.r.name || `${x.r.course}${x.r.no}R`].filter(Boolean).join("　"), 40, 1076, { size: 30, color: "#65645d", most: 1100 }); }); said.textContent = (await send(c, `${h.kana ?? h.name}の着せ替え`, h.kana ?? h.name)) || said.textContent; b.disabled = false; }
+    if ("photo" in d) { b.disabled = true; const shot = view.photo(1120, 840), c = await sheet(1200, 1200, (g, text) => { g.fillStyle = "#faf9f5"; g.fillRect(40, 40, 1120, 880); g.drawImage(shot, 40, 60); text(kanaOf(h), 40, 1016, { size: 64, head: true, most: 1100 }); text([h.sexAge, h.jockey, x.r.name || `${x.r.course}${x.r.no}R`].filter(Boolean).join("　"), 40, 1076, { size: 30, color: "#65645d", most: 1100 }); }); said.textContent = (await send(c, `${kanaOf(h)}の着せ替え`, kanaOf(h))) || said.textContent; b.disabled = false; }
     if ("undress" in d) { const a = all(); delete a[h.name]; delete a[`@${h.jockey}`]; closet.write(a); box.closest("main").dispatchEvent(new CustomEvent("redraw")); } });
   if (!webgl()) { wait.textContent = "この端末では3Dの姿を表示できません。"; return; }
   try { const { viewer } = await import("./avatar.js"); if (!canvas.isConnected) return; view = await viewer(canvas, lookOf(h), info); wait.hidden = true; box.querySelector("[data-photo]").disabled = false; for (const k in pose) if (pose[k]) view[k](true); spot(items.find((v) => v.k === form.querySelector("details[open]")?.dataset.item)); } catch (e) { wait.textContent = `3Dの姿を読み込めませんでした。${e.message}`; }

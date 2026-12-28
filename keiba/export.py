@@ -17,7 +17,7 @@ import secrets
 import numpy as np
 import pandas as pd
 
-from keiba import table
+from keiba import quiz, table
 from keiba.paths import DATA_DIR, ROOT
 from keiba.upcoming import OUT as FORECASTS
 
@@ -186,7 +186,8 @@ def main(only: set | None = None) -> None:
     for old in WEB_DATA.glob("*-2*.json"):  # 載せなくなった日を残さない
         if old.stem.split("-", 1)[1] not in days:
             old.unlink()
-    write("index", {"days": [{"date": d, **({"ahead": True} if d in set(ahead["date"]) else {})} for d in days]})
+    sets = quiz.pick(runners, races["title"], END)
+    write("index", {"quiz": len(sets), "days": [{"date": d, **({"ahead": True} if d in set(ahead["date"]) else {})} for d in days]})
     if only is not None:
         return print(f"{sorted(only)} を書き直した。全{len(days)}開催日")
 
@@ -195,6 +196,9 @@ def main(only: set | None = None) -> None:
     found, info = cards(videos)
     write("classic", sorted(({**c, "name": videos[c["id"]][0], "video": videos[c["id"]][1]} for c in found), key=lambda c: c["date"], reverse=True))
     write("classic-horses", info)
+
+    for k, ids in enumerate(sets):
+        write(f"quiz{k}", quiz.slim(*cards(ids)))
 
     scored = runners[runners["edge"].notna() & (runners["date"] <= END)]
     dump = [{"d": g["date"].iloc[0], "no": g["horse_no"].astype(int).tolist(), "odds": g["odds"].tolist(), "edge": g["edge"].tolist(), "pay": pays[race_id]}

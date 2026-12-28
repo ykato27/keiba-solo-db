@@ -3,7 +3,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "web"), TYPE = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webp": "image/webp", ".bin": "application/octet-stream", ".txt": "text/plain" };
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "web"), TYPE = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json", ".woff2": "font/woff2", ".webp": "image/webp", ".bin": "application/octet-stream", ".txt": "text/plain" };
 http.createServer((q, s) => {
   const live = q.url.match(/^\/(live|nar)\/(\d{4}-\d\d-\d\d)(\/\d{12})?$/), kept = live && path.join(ROOT, "data", `${live[1] === "nar" ? "nar-" : ""}live-${live[2]}${(live[3] || "").replace("/", "-")}.json`); // 直前オッズの代わりに、あれば手元のファイルを返す
   if (live) { s.writeHead(200, { "Content-Type": "application/json" }); return s.end(fs.existsSync(kept) ? fs.readFileSync(kept) : '{"races":{},"shots":[]}'); }

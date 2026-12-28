@@ -50,7 +50,8 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(cloud, "publish", lambda changed: done.append(("書き出し", changed)))
     monkeypatch.setattr(cloud, "shell", lambda *a: done.append("公開"))
     monkeypatch.setattr(cloud.export, "FILMS", data / "films.json")
-    monkeypatch.delenv("YOUTUBE_API_KEY", raising=False)
+    for key in ("YOUTUBE_API_KEY", "KAGGLE_USERNAME", "KAGGLE_API_TOKEN"):
+        monkeypatch.delenv(key, raising=False)
 
     def at(*when):
         monkeypatch.setattr(cloud, "datetime", type("Clock", (datetime,), {"now": classmethod(lambda cls, tz=None: datetime(*when))}))
@@ -103,6 +104,20 @@ def test_映像が付いたら_その日だけを書き直す_G1なら名レー�
     patch.setattr(cloud.videos, "update", lambda old, since: found | {"202612200611": {"id": "w", "name": "てすと記念", "grade": "G1"}})
     at(2026, 12, 22, 13, 0)
     assert done == [("書き出し", None), "公開"]
+
+
+def test_学習の依頼に失敗しても_毎日の更新は終わる(world):
+    store, done, at, patch = world
+
+    def broken(manifest, now):
+        manifest["learning"] = {"quarter": "2026Q4", "tries": 1, "running": False}
+        raise RuntimeError("Kaggleにつながらない")
+
+    patch.setattr(cloud.learn, "lesson", lambda *a: "start")
+    patch.setattr(cloud.learn, "start", broken)
+    assert at(2026, 12, 26, 17, 45) == 0
+    assert done[-1] == "公開" and cloud.load(store)["until"] == "20261226" and cloud.load(store)["learning"]["tries"] == 1
+    assert at(2026, 12, 26, 18, 0) == 0 and done == [], "学習だけの回では、公開しない"
 
 
 def test_公開で失敗したら_次の回に_全部を書き出し直して公開する(world):

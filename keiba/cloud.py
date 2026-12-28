@@ -30,7 +30,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from keiba import backfill, download, export, forecast, parse, snapshot, table, upcoming, update, videos
+from keiba import backfill, download, export, forecast, learn, parse, snapshot, table, upcoming, update, videos
 from keiba.jraen import FetchBlocked
 from keiba.paths import DATA_DIR, RAW_DIR, ROOT
 
@@ -205,17 +205,30 @@ def publish(changed: set | None) -> None:
     shutil.copytree(export.WEB_DATA, DATA_DIR / "pages")
 
 
+def study(store, manifest: dict, todo: str | None, now: datetime) -> None:
+    """四半期ごとの学習を頼む、または受け取る。ここで失敗しても、毎日の更新は済んでいるので、次の回にやり直す。"""
+    if not todo:
+        return
+    try:
+        made = learn.start(manifest, now) if todo == "start" else learn.check(manifest, now, learn.recent_rows)
+    except Exception as e:
+        print(f"学習の{'依頼' if todo == 'start' else '受け取り'}に失敗した: {type(e).__name__}: {e}", flush=True)
+        made = None
+    save(store, manifest, ["models"] if made else [])
+
+
 def run(store, dry: bool) -> int:
     now, commit = datetime.now(), os.environ.get("WORKERS_CI_COMMIT_SHA", "")
     manifest = load(store)
     again = manifest.get("waiting") or (bool(commit) and commit != manifest.get("commit"))  # 前回の公開が終わっていないか、コードが変わった
     results: list[str] = []
-    day, status, client = None, 0, None
+    day, status, client, todo = None, 0, None, None
     try:
         client, days = update.connect(update.years(now))
         results = [d for d in update.finished(days, now) if d > manifest["until"]]
         day = target(now)
         day = day if day in days and day > (results or [manifest["until"]])[-1] else None
+        todo = None if dry else learn.lesson(manifest, now, days)
     except FetchBlocked as e:
         print(f"取得を拒否された: {e}", flush=True)
         status = 2
@@ -223,7 +236,7 @@ def run(store, dry: bool) -> int:
     films = videos.update(old, f"{now - timedelta(days=14):%Y%m%d}")
     films = old if films is None else films
     filmed = {r[:8] for r in {**old, **films} if old.get(r) != films.get(r)}  # 映像が付いた日と、消えた日
-    if not (results or day or again or filmed):
+    if not (results or day or again or filmed or todo):
         print("変わったことはない")
         return status
     for keys in manifest["groups"].values():
@@ -236,6 +249,7 @@ def run(store, dry: bool) -> int:
         print(f"取得を拒否された: {e}", flush=True)
         results, day, status = [], None, 2
     if not (results or day or again or filmed):
+        study(store, manifest, todo, now)
         return status
     export.FILMS.write_text(json.dumps(films, ensure_ascii=False))
     live = take_live(store, results)
@@ -254,8 +268,10 @@ def run(store, dry: bool) -> int:
     save(store, manifest, [*(["tables"] if results else []), *(["forecasts"] if day else []), *(["live"] if live else [])])
     publish(changed)
     shell("npm", "run", "deploy")
-    save(store, manifest | {"waiting": False, "commit": commit or manifest.get("commit")}, ["pages"])
+    manifest |= {"waiting": False, "commit": commit or manifest.get("commit")}
+    save(store, manifest, ["pages"])
     print(f"公開した。結果 {results}、予想 {day}", flush=True)
+    study(store, manifest, todo, now)
     return status
 
 
@@ -303,6 +319,7 @@ def send(store, first: bool = False) -> None:
         held = max(p.parent.name for p in RAW_DIR.glob("2*/*.html.gz"))
         if manifest.get("until", "") > held:
             raise SystemExit(f"Cloudflareの方が新しい（{manifest['until']}）。先に bring で手元へ写し、表を作り直す")
+        manifest["trained"] = sorted(p.name for p in (base / "models").iterdir())
         save(store, manifest | {"until": held, "waiting": True}, [g for g in GROUPS if g not in ("pages", "live")], base)
         print(f"送った。{held} までの結果、モデル {quarter} ほか")
 

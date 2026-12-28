@@ -18,7 +18,7 @@ from keiba.paths import ROOT
 
 PLAN = yaml.safe_load((ROOT / "experiments" / "nar.yaml").read_text())
 KINDS = PLAN["betting"]["kinds"]
-NEED, MOST, TOP, RECENT = 1.05, 200.0, 5, 1500  # RECENT: 券種ごとの係数に使う、直前のレースの数
+NEED, MOST, TOP, RECENT, CALM = 1.05, 200.0, 5, 1500, 50.0  # RECENT: 券種ごとの係数に使う、直前のレースの数。CALM: (1, 0) へ寄せる強さ（標準偏差0.1に当たる）
 GRID = np.arange(0.5, 1.05, 0.05)
 
 
@@ -169,7 +169,7 @@ def run(races: list[dict], start: str, end: str, use: str, kinds: list[str]) -> 
             r.pop("t", None)
         for bet in kinds:
             sets = [(np.stack([-np.log(o), np.log(h + 1e-12)], 1), hit) for r in recent for _, o, h, hit in [combos(r, bet, l2, l3)] if hit]
-            c = logit(sets, 0.0)
+            c = logit(sets, CALM)
             for r in inside:
                 _, o, h, hit = combos(r, bet, l2, l3)
                 p = softmax(np.stack([-np.log(o), np.log(h + 1e-12)], 1) @ c) * (3 if bet == "wide" else 1)

@@ -21,7 +21,8 @@ ROUNDS = 500  # 中央の能力モデルと同じ考え方で、成績を見る�
 
 
 def columns(frame: pd.DataFrame) -> list[str]:
-    return [c for c in frame if c not in ID]
+    """当日の馬体重は発走の1時間ほど前まで分からないので、朝の予想に使えない。学習にも入れない。"""
+    return [c for c in frame if c not in ID and not c.startswith("n_weight")]
 
 
 def fit(X, finish, race_ids, rounds: int = ROUNDS) -> lgb.Booster:

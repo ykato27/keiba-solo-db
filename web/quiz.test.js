@@ -33,7 +33,21 @@ test("本番のレースは、選べるレースが残っている日を出す",
   assert.equal((await D.stage(new Date("2027-01-04T10:00"))).day.date, "2027-01-04"); assert.equal((await D.stage(new Date("2027-01-04T17:00"))).day.date, "2027-01-05"); const none = await D.stage(new Date("2027-01-06T10:00")); assert.equal(none, null);
 });
 test("本番の答え合わせは、選んだときの予想と比べ、結果がないレースは数えない", async () => {
-  D.pick("2027-01-04", "race", "j2", 2, 1, 1); D.pick("2027-01-05", "race", "k1", 3, 1, 1); const r = await D.review(), d = r.find((v) => v.day === "2027-01-04"); assert.equal(d.open.length, 1); assert.deepEqual([d.open[0].res.me, d.open[0].res.pay, d.open[0].res.ours], [1, 200, 5]); assert.equal(r.find((v) => v.day === "2027-01-05").open.length, 0);
+  const early = new Date("2027-01-04T08:00"); D.pick("2027-01-04", "race", "j2", "15:40", 2, 1, 1, early); D.pick("2027-01-05", "race", "k1", "14:00", 3, 1, 1, early); const r = await D.review(), d = r.find((v) => v.day === "2027-01-04"); assert.equal(d.open.length, 1); assert.deepEqual([d.open[0].res.me, d.open[0].res.pay, d.open[0].res.ours], [1, 200, 5]); assert.equal(r.find((v) => v.day === "2027-01-05").open.length, 0);
+});
+test("発走時刻を過ぎたら選べない。前に選んだ馬も書き換えない", () => {
+  const was = kept.get("duel"); assert.equal(D.pick("2027-01-04", "race", "j2", "15:40", 5, 1, 1, new Date("2027-01-04T15:40")), "late"); assert.equal(D.pick("2027-01-04", "race", "j1", "9:50", 5, 1, 1, new Date("2027-01-04T10:00")), "late"); assert.equal(kept.get("duel"), was);
+});
+test("同じ日に中央と地方の両方を選んでも、それぞれのレースで答え合わせする", async () => {
+  const early = new Date("2027-01-04T08:00"); D.pick("2027-01-04", "nar", "n1", "19:00", 2, 1, 1, early); const d = (await D.review()).find((v) => v.day === "2027-01-04"); assert.equal(d.rows.length, 2); assert.equal(d.open.length, 1);
+  assert.deepEqual(d.rows.map((v) => v.area), ["race", "nar"]); assert.equal(D.score(day("2027-01-04", [["n1", 10, "19:00"]])[0], { no: 2, ours: 1 }).me, 1);
+});
+test("出走を取り消した馬は、当たりにも外れにも数えない", () => {
+  const r = race("x", 2), gone = { ...r, horses: r.horses.map((h) => (h.no === 3 ? { ...h, finish: null } : h)) }; const rows = [2, 3, 4].map((no) => ({ res: D.score(gone, { no, ours: 1 }) })); assert.equal(D.counted(rows).length, 2); assert.equal(rows[1].res.me, null); assert.equal(D.score(blank(r), { no: 2, ours: 1 }), null);
+});
+test("中央競馬の今日のようすを、開催日・前日・開催のない日で言い分ける", () => {
+  const ix = { days: [{ date: "2027-01-04" }], next: ["2027-01-05", "2027-01-09"] };
+  assert.match(H.status(ix, "2027-01-04"), /^今日の中央競馬は終わりました。次は1月5日/); assert.match(H.status(ix, "2027-01-05"), /今日は中央競馬の開催日です。出走馬は、まだ入っていません/); assert.match(H.status(ix, "2027-01-06"), /^今日の中央競馬はありません。次は1月9日/); assert.equal(H.status({ days: [] }, "2027-02-01"), "今日の中央競馬はありません。");
 });
 test("「今日」は、残りのレースがある日を選び、結果は着順が入った日から出す", async () => {
   assert.equal((await H.next("race", new Date("2027-01-04T10:00"))).day.date, "2027-01-04"); assert.equal((await H.next("race", new Date("2027-01-04T21:00"))).day.date, "2027-01-05"); assert.equal(await H.next("race", new Date("2027-01-05T17:00")), null); assert.equal((await H.latest("race")).day.date, "2027-01-04"); assert.equal(await H.latest("nar"), null);
@@ -51,4 +65,9 @@ test("控えに仕込まれた文字や、外へ飛ぶ行き先は受け取ら�
   const put = (data) => H.restore(JSON.stringify({ app: "kaidoki-keiba", data: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, JSON.stringify(v)])) })); kept.clear();
   assert.equal(put({ wallet: { limit: "<img src=x onerror=alert(1)>", bets: [] } }), 0); assert.equal(put({ fans: { '"><script>': { since: "2026-12-28" } } }), 0); assert.equal(put({ faces: { A: "https://example.com/a.jpg" } }), 0); assert.equal(put({ duel: [1] }), 0); assert.equal(kept.size, 0);
   assert.equal(put({ looks: { A: { fore: "赤", at: "javascript:alert(1)" }, "Heaven's Drive": { fore: "青", at: "#race-2026-12-27-202612270611-d8" } } }), 1); const v = JSON.parse(kept.get("looks")); assert.equal("at" in v.A, false); assert.equal(v["Heaven's Drive"].at, "#race-2026-12-27-202612270611-d8");
+});
+test("形の違う控えは受け取らず、実際に残す形の控えは受け取る", () => {
+  const put = (data) => H.restore(JSON.stringify({ app: "kaidoki-keiba", data: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, JSON.stringify(v)])) })); kept.clear();
+  assert.equal(put({ wallet: { limit: 10000, bets: 3 } }), 0); assert.equal(put({ wallet: { limit: 10000, bets: [{ stake: "a", back: 0, on: "2026-12-28" }] } }), 0); assert.equal(put({ duel: { "2027-01-04": { picks: { j1: { no: 1 } } } } }), 0); assert.equal(put({ quiz: { "2026-12-28": 5 } }), 0); assert.equal(put({ notes: { a: null } }), 0); assert.equal(kept.size, 0);
+  assert.equal(put({ wallet: { limit: 10000, unit: 100, bets: [{ on: "2026-12-28", memo: "中山11R 単勝", stake: 100, back: 0 }] }, notes: { r1: { marks: {}, mine: {}, odds: null, real: {}, cart: [], b: { t: "quinella", way: "nagashi", sel: [[], [], []], multi: false } } }, duel: { "2027-01-04": { picks: { j1: { area: "race", no: 1, ours: 2, crowd: 1 } } } }, fans: { A: { area: "nar", since: "2026-12-28", last: ["2026-12-27", "水沢", 9, "ダート", 1400, "良", 10, 1] } }, prefs: { aim: 3 } }), 5);
 });

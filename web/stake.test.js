@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { RULE, calm, decide, flowOf, kelly } from "./stake.js";
+import { RULE, calm, decide, flowOf, kelly, within } from "./stake.js";
 const near = (a, b, d = 1e-9) => assert.ok(Math.abs(a - b) < d, `${a} ${b}`);
 const market = [.4, .3, .2, .1], odds = market.map((v) => .8 / v);
 
@@ -21,3 +21,4 @@ test("オッズの下落は、使うと決めたときだけ確率を動かす",
 test("締切までの下落を大きく見込むほど、買う条件は厳しくなる", () => { const x = { odds, market, edge: [-.3, .7, -.3, -.3] }; assert.ok(decide(x, 1e5, { ...RULE, a: 0 }).ev[1] > decide(x, 1e5, { ...RULE, a: .8 }).ev[1]); });
 test("50倍を超える馬と、1.5倍未満の馬は買わない", () => { const m = [.79, .2, .01], o = [1.1, 4, 80]; assert.deepEqual(decide({ odds: o, market: m, edge: [1, -1, 3] }, 1e5).picks.filter((q) => q.i !== 1), []); });
 test("縮めるのは高く見た馬だけで、確率の合計は1のまま", () => { const p = calm(market, [.5, -.5, 0, 0], 0); near(p.reduce((a, b) => a + b), 1); assert.ok(p[0] / p[2] - market[0] / market[2] < 1e-9 && p[1] < market[1]); });
+test("今月の残りを超える金額は出さず、残りに合わせて減らす", () => { const q = [{ i: 0, stake: 300 }, { i: 1, stake: 200 }], cut = (room) => within(q, room).map((v) => v.stake); assert.deepEqual(cut(Infinity), [300, 200]); assert.deepEqual(cut(450), [300, 100]); assert.deepEqual(cut(250), [200]); assert.deepEqual(cut(99), []); });

@@ -19,6 +19,8 @@ export function kelly(p, odds) {
 }
 
 // odds: 馬の並び順の単勝オッズ。market: オッズの評価。edge: 予想とのずれ。bank: 資金
+// 今月の残りに収まるように、上から順に100円単位で割り当てる
+export function within(picks, room) { let left = room; return picks.map((q) => { const stake = Math.min(q.stake, Math.floor(left / 100) * 100); left -= stake; return { ...q, stake }; }).filter((q) => q.stake > 0); }
 export function decide({ odds, market, edge, flow = null }, bank, rule = RULE) {
   const p = calm(market, edge, rule.s, flow, rule.g), late = odds.map((o, i) => Math.max(1, o * Math.exp(-rule.a * Math.max(0, edge[i]) * rule.s))), ev = p.map((v, i) => v * late[i]);
   const range = (i) => odds[i] >= rule.odds[0] && odds[i] <= rule.odds[1], f = kelly(p.map((v, i) => (range(i) && ev[i] >= rule.need ? v : 0)), late), share = f.map((v) => Math.min(v * rule.part, rule.one)), down = Math.min(1, rule.cap / (sum(share) || 1));

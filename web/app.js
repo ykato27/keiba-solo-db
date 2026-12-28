@@ -1,5 +1,5 @@
 import { board, propose, analyse, allot, expand, NAME, RATE, SIZE, ORDERED, AIMS } from "./plan.js";
-import { RULE, decide, flowOf } from "./stake.js";
+import { RULE, decide, within, flowOf } from "./stake.js";
 import { chance } from "./pools.js";
 import { forest } from "./charts.js";
 import { runView, mountRun, pictures, runClick, runFollow, leaveRun } from "./live.js";
@@ -47,9 +47,9 @@ function listView(days, day, cards, now) {
 // ---- 直前オッズ。開催日だけ、サーバーの記録（server/raceday.js）を1分ごとに見に行く -----------------
 let shots = {}, seen = {}, pools = {}, rule = RULE;
 const latest = (r) => (r.nar ? (ended(r) ? r.last : shots[r.id] || r.last) : r.asOf ? shots[r.id]?.at(-1) : null) || null, ended = (r) => r.horses.some((h) => h.finish), soon = (r) => (r.asOf || r.nar) && !ended(r);
-async function pull(day, id) { // 取れないときは、いま出ているオッズのまま続ける。id は、全券種のオッズも要る地方のレース
+async function pull(day, id, where = area) { // 取れないときは、いま出ているオッズのまま続ける。id は、全券種のオッズも要る地方のレース
   const ask = async (path) => { if (Date.now() - (seen[path] || 0) < 45e3) return null; seen[path] = Date.now(); return fetch(path).then((q) => (q.ok ? q.json() : null)).catch(() => null); };
-  if (day !== today()) return; const [all, one] = await Promise.all([ask(AREA[area].live + day), area === "nar" && id ? ask(`nar/${day}/${id}`) : null]);
+  if (day !== today()) return; const [all, one] = await Promise.all([ask(AREA[where].live + day), where === "nar" && id ? ask(`nar/${day}/${id}`) : null]);
   if (all) shots = { ...shots, ...all.races }; if (one?.shots.length) pools[id] = one.shots.at(-1).pool;
 }
 setInterval(async () => {
@@ -136,18 +136,18 @@ function classicList(cards) {
 
 // ---- 買うか、見送るか。決まりは experiments/stake.yaml で、単勝だけで決める ------------------------------
 function verdict(x) {
-  const { b, hs, r } = x; if (!b.model && !b.own) return null;
+  const { b, hs, r } = x; if (!b.model && !b.own) return null; const w = wallet.read(), room = soon(r) ? Math.max(0, w.limit - spent(w)) : Infinity; if (room < 100) return null;
   const early = !r.nar && shots[r.id]?.find((s) => s.slot === "t30")?.odds, flow = early && x.now && !x.m.odds ? flowOf(hs.map((h) => early[h.no]), b.odds) : null, bank = wallet.read().limit;
-  const { picks, top, ev } = decide({ odds: b.odds, market: b.market, edge: b.p.map((v, i) => Math.log(v / b.market[i])), flow }, bank, rule), buy = picks.filter((q) => q.stake), back = (v) => `${yen(v * 100)}円`;
+  const { picks, top, ev } = decide({ odds: b.odds, market: b.market, edge: b.p.map((v, i) => Math.log(v / b.market[i])), flow }, bank, rule), buy = within(picks, room), cut = buy.reduce((a, q) => a + q.stake, 0) < picks.reduce((a, q) => a + q.stake, 0), back = (v) => `${yen(v * 100)}円`;
   const left = x.now ? (new Date(`${r.date}T${r.time.padStart(5, "0")}`) - new Date(`${r.date}T${x.now.asOf.padStart(5, "0")}`)) / 6e4 : 1e3, yet = soon(r) && left > 10 && !x.m.odds, wait = yet ? `<p class="sub">このオッズは直前のものではありません。発走の5分前のオッズで、もう一度判定します。</p>` : "";
   if (!buy.length) return { buy: false, html: `<div class="verdict"><h2>${yet ? "今のところ見送り" : "このレースは見送り"}</h2><p class="sub">${picks.length ? `条件に合う馬はいますが、資金${yen(bank)}円では、最低の100円でも賭けすぎになります。` : top < 0 ? "1.5〜50倍の馬がいません。" : `いちばん高い${hs[top].no}番でも、100円買うと平均${back(ev[top])}しか戻らない計算です。平均${back(rule.need)}以上戻る馬がいるときだけ、買う馬を出します。`}</p>${wait}</div>` };
-  return { buy: true, html: `<div class="verdict"><h2>${yet ? "今のところ単勝を買う" : "単勝を買う"}</h2><ul>${buy.map((q) => `<li class="tick">${combo(x, { t: "win", key: `${q.i}` })}<span class="n">${yen(q.stake)}<small>円</small></span><b class="n">${back(q.ev).slice(0, -1)}<small>円</small></b></li>`).join("")}</ul><p class="sub">右は100円あたりの見込みです。金額は、1か月の上限${yen(bank)}円を資金として計算しました。この買い方で勝てることは、まだ確かめられていません。</p>${wait}</div>` };
+  return { buy: true, html: `<div class="verdict"><h2>${yet ? "今のところ単勝を買う" : "単勝を買う"}</h2><ul>${buy.map((q) => `<li class="tick">${combo(x, { t: "win", key: `${q.i}` })}<span class="n">${yen(q.stake)}<small>円</small></span><b class="n">${back(q.ev).slice(0, -1)}<small>円</small></b></li>`).join("")}</ul><p class="sub">右は100円あたりの見込みです。金額は、1か月の上限${yen(bank)}円を資金として計算し${cut ? `、今月の残り${yen(room)}円に収まるように減らし` : ""}ました。この買い方で勝てることは、まだ確かめられていません。</p>${wait}</div>` };
 }
 
 // ---- 終わったレースの答え合わせ。確率は確定オッズで計算した値なので、そう書く -----------------------------
 function outcome(x) {
   const { r, hs, b } = x; if (r.video || !ended(r)) return ""; const top = r.horses.filter((h) => h.finish && h.finish < 4).sort((a, c) => a.finish - c.finish).slice(0, 3); if (top.length < 3) return ""; const full = (h) => hs.find((k) => k.no === h.no) ?? h, i = b.rank[0], pick = hs[i], pay = r.pay?.win?.[pick.no];
-  return `<section class="outcome"><div class="podium">${top.map((h) => `<div><span class="n">${h.finish}<small>着</small></span>${cap(h)}<b>${nm(full(h))}</b><small>${h.odds?.toFixed(1) ?? "―"}倍</small></div>`).join("")}</div>
+  return `<section class="outcome"><div class="podium">${top.map((h) => `<div><span class="n">${h.finish}<small>着</small></span>${cap(h)}<b>${nm(full(h))}</b><small>${full(h).odds?.toFixed(1) ?? "―"}倍</small></div>`).join("")}</div>
   <p class="call ${pick.finish === 1 ? "win" : "lose"}"><b>${pick.finish === 1 ? "的中" : `${pick.finish ?? "―"}着`}</b><span>予想の1番手 ${pick.no}番 ${nm(pick)}</span>${pay ? n(`${yen(pay)}円`) : ""}</p></section>`;
 }
 
@@ -239,7 +239,7 @@ function cardView(x) {
 // 着順の推移。上ほど良い着順で、3着以内の帯に入ったかを見る
 function form(h) {
   const small = innerWidth < 600, q = h.runs.slice(0, small ? 7 : 10).reverse(); if (q.length < 2) return ""; const W = small ? 360 : 640, H = 170, x = (i) => 26 + i * (W - 52) / (q.length - 1), y = (r) => 24 + (r[7] - 1) / 15 * (H - 56);
-  return `<section><h2>近走の着順</h2><svg class="trend" viewBox="0 0 ${W} ${H}" role="img" aria-label="古い順に${q.map((r) => `${r[7]}着`).join("、")}"><rect x="0" y="6" width="${W}" height="${24 + 2 / 15 * (H - 56) + 10}" rx="8" class="zone"/><polyline points="${q.map((r, i) => `${x(i)},${y(r)}`).join(" ")}"/>${q.map((r, i) => `<circle cx="${x(i)}" cy="${y(r)}" r="15" class="${r[7] < 4 ? "in" : ""}"/><text x="${x(i)}" y="${y(r) + 7}" class="${r[7] < 4 ? "in" : ""}">${r[7]}</text><text x="${x(i)}" y="${H - 4}" class="d">${day2(r[0])}</text>`).join("")}</svg><p class="sub">緑の帯が3着以内です。右端が前走です。</p></section>`;
+  return `<section><h2>近走の着順</h2><svg class="trend" viewBox="0 0 ${W} ${H}" role="img" aria-label="古い順に${q.map((r) => `${r[7]}着`).join("、")}"><rect x="0" y="6" width="${W}" height="${24 + 2 / 15 * (H - 56) + 10}" rx="8" class="zone"/><polyline points="${q.map((r, i) => `${x(i)},${y(r)}`).join(" ")}"/>${q.map((r, i) => `<circle cx="${x(i)}" cy="${y(r)}" r="15" class="${r[7] < 4 ? "in" : ""}"/><text x="${x(i)}" y="${y(r) + 7}" class="${r[7] < 4 ? "in" : ""}">${r[7]}</text><text x="${x(i)}" y="${H - 4}" class="d">${day2(r[0])}</text>`).join("")}</svg><p class="sub">色の付いた帯が3着以内です。右端が前走です。</p></section>`;
 }
 function horseView(x, no) {
   const i = x.at.get(no), h = x.hs[i]; if (!h) return `<p class="empty">この馬は出走しません。</p>`;
@@ -287,7 +287,7 @@ async function render(top) {
   if (AREA[tab]) area = tab;
   document.querySelectorAll("[data-tab]").forEach((a) => (a.dataset.tab === ({ nar: "race", duel: "quiz", record: "my", guide: "my", money: "my" }[tab] ?? tab) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   try {
-    if (["home", "my", "quiz", "duel"].includes(tab)) { const html = await { home: () => homeView(context), my: () => myView(wallet.read()), quiz: () => quizView(quizDay()), duel: () => duelView(context) }[tab](); if (late()) return; X = null; leaveRun(); main.innerHTML = html; }
+    if (["home", "my", "quiz", "duel"].includes(tab)) { const html = await { home: () => homeView(context, pull), my: () => myView(wallet.read()), quiz: () => quizView(quizDay()), duel: () => duelView(context, pull) }[tab](); if (late()) return; X = null; leaveRun(); main.innerHTML = html; }
     else if (tab === "record") { const [R, F] = await Promise.all([load("record"), load("forward").catch(() => null)]); if (late()) return; X = null; leaveRun(); main.innerHTML = recordView(R, F);
       forest(main.querySelector("[data-chart]"), [{ head: "ねらう倍率に合わせた買い目" }, ...R.rows.map((o) => ({ name: `${times(o.aim)}${o.cover ? "＋押さえ" : ""}`, roi: o.roi, ci: o.ci, own: true })), { head: "比較用の単純な買い方" }, ...Object.entries(R.base).map(([name, v]) => ({ name, ...v }))]);
       forest(main.querySelector("[data-value]"), R.value.map((o) => ({ ...o, name: `${o.name}（${yen(o.bets)}点）`, own: true })));
@@ -317,7 +317,7 @@ addEventListener("hashchange", (e) => { const race = (u) => u.split("#")[1]?.spl
 function pack(legs) { return legs.map((l) => ({ t: l.t, way: l.way, tickets: l.tickets.map((t) => ({ t: t.t, stake: t.stake, nos: horsesOf(X, t.key).map((h) => h.no) })) })); }
 main.addEventListener("change", (e) => {
   const t = e.target, d = t.dataset, m = X?.m, duel = t.closest("[data-duel]"); if (t.name === "pick") { const h = t.closest("label"), go = main.querySelector(".lock .btn"); go.disabled = false; go.textContent = `${t.value}番 ${h.querySelector(".name").firstChild.textContent}に決める`; return; }
-  if (duel) { const v = duel.dataset, ok = duelPick(v.day, v.area, v.duel, +t.value, +v.ours, +v.crowd), row = t.closest("label"), who = t.closest("details").querySelector("summary .who"); who.replaceChildren(row.querySelector(".num").cloneNode(true), Object.assign(document.createElement("span"), { textContent: row.querySelector(".name").firstChild.textContent })); main.querySelector("[data-said]").textContent = ok ? "保存しました。発走までは選び直せます。" : "この端末では保存できません。"; return; }
+  if (duel) { const v = duel.dataset, ok = duelPick(v.day, v.area, v.duel, v.time, +t.value, +v.ours, +v.crowd); if (ok === "late") { render().then(() => { main.querySelector("[data-said]")?.replaceChildren("発走時刻を過ぎたので、選べませんでした。"); }); return; } const row = t.closest("label"), who = t.closest("details").querySelector("summary .who"); who.replaceChildren(row.querySelector(".num").cloneNode(true), Object.assign(document.createElement("span"), { textContent: row.querySelector(".name").firstChild.textContent })); main.querySelector("[data-said]").textContent = ok === "saved" ? "保存しました。発走までは選び直せます。" : "この端末では保存できません。"; return; }
   if ("restore" in d) { const say = main.querySelector("[data-kept]"); t.files[0]?.text().then((v) => { const n = restore(v); say.textContent = `${n}種類の記録を戻しました。`; setTimeout(() => location.reload(), 900); }).catch((e) => { say.textContent = `戻せませんでした。${e.message}`; }); return; }
   if ("follow" in d) return runFollow(t.value); if ("day" in d) { location.hash = `${area}-${t.value}`; return; } message = "";
   if (t.name === "aim") { want.aim = +t.value; type = null; return again("[name=aim]:checked"); }
@@ -377,7 +377,7 @@ main.addEventListener("toggle", (e) => { if (e.target.matches("[data-sell]")) se
 main.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && e.target.matches("input[type=number]") && !e.target.form) e.target.blur(); });
 main.addEventListener("submit", (e) => {
   e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); message = "";
-  if (e.target.id === "quiz") { const { day, at } = e.target.dataset; quizPick(day, +at, +f.pick).then((ok) => render(true).then(() => { if (!ok) main.querySelector(".quizhead")?.insertAdjacentHTML("beforeend", '<p class="sub" role="status">この端末では記録を保存できません。閉じると消えます。</p>'); })); return; }
+  if (e.target.id === "quiz") { const { day, at } = e.target.dataset; quizPick(day, +at, +f.pick).then((ok) => { if (day !== quizDay()) history.replaceState(null, "", `#quiz-${day}`); return render(true).then(() => { if (!ok) main.querySelector(".quizhead")?.insertAdjacentHTML("beforeend", '<p class="sub" role="status">この端末では記録を保存できません。閉じると消えます。</p>'); }); }); return; }
   if (e.target.id === "find") { const out = main.querySelector("[data-found]"); out.textContent = "探しています"; search(f.word).then((list) => { out.innerHTML = list.length ? `<ul class="fans">${list.map((o) => `<li><a href="${horseLink(o)}">${cap(o.h)}<span class="name">${nm(o.h)}<small>${+o.day.slice(5, 7)}/${+o.day.slice(8)} ${esc(o.r.course)}${o.r.no}R</small></span></a></li>`).join("")}</ul>` : `<p class="sub">近い開催の出走馬の中には見つかりませんでした。</p>`; }); return; }
   if (e.target.id === "odds") { X.m.odds = Object.fromEntries(Object.entries(f).map(([k, v]) => [k, +v || 0])); type = null; again().then(() => scrollTo(0, 0)); }
   if (e.target.id === "limit") { const w = wallet.read(); w.limit = +f.limit; wallet.write(w); again(); }

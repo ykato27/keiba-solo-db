@@ -62,4 +62,7 @@ export function natural(h, seen) {
     silk: silk || { base, body: pick(kinds, own >>> 9), ink, arm: own & 4096 ? ink : base, sleeve: own & 8192 ? "一本輪" : "無地", cuff: own & 4096 ? base : ink }, guess: { coat: !known, silk: !silk, trim: !seen } };
 }
 // 着せ替えの記録を重ねる。saved は馬の分、mate は騎手の分（同じ騎手なら、どの馬に乗っても同じ姿）
-export const dressed = (h, saved, mate, seen) => { const n = natural(h, seen); return saved || mate ? { ...n, ...saved, silk: { ...n.silk, ...saved?.silk }, rider: { ...n.rider, ...mate }, own: true } : n; };
+// 残してある着せ替えのうち、いまも選べる値だけを使う。選択肢の名前を変えたときや、形の違う控えを戻したときに、画面を開けなくしない
+const KIND = { coat: COATS, face: FACES, eye: ["黒", "青"], mane: MANES, mask: MASKS, brow: BROWS, nose: ["ふつう", "交差"], wrap: WRAPS, tail: TAILS, collar: COLLARS, body: BODY, sleeve: SLEEVE }, KIT = { body: ["男性", "女性"], hair: HAIRS, hairColor: HAIRDYE, skin: SKINS, lens: LENSES, cap: CAPWAYS, boots: BOOTS };
+const usable = (o, kind) => Object.fromEntries(Object.entries(o && typeof o === "object" ? o : {}).filter(([k, v]) => (k === "socks" ? Array.isArray(v) && v.length === 4 && v.every(Number.isFinite) : typeof v === "string" && (kind[k] ? (Array.isArray(kind[k]) ? kind[k].includes(v) : Object.hasOwn(kind[k], v)) : v === "なし" || Object.hasOwn(COLORS, v)))));
+export const dressed = (h, saved, mate, seen) => { const n = natural(h, seen); return saved || mate ? { ...n, ...usable(saved, KIND), silk: { ...n.silk, ...usable(saved?.silk, KIND) }, rider: { ...n.rider, ...usable(mate, KIT) }, own: true } : n; };

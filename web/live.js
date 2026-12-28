@@ -54,6 +54,7 @@ export async function mountRun(x, root) {
       const want = camera === "rider" ? [] : [...new Set([...(follow == null ? [] : [follow]), ...mine])].slice(0, 3); names.forEach((e, i) => { if (!want.includes(i)) e.hidden = true; }); for (const i of want) { const p = s.tag(i), e = tagFor(i); e.hidden = !p; if (p) e.style.transform = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px) translate(-50%,-100%)`; }
     } }); if (show !== my) return view.stop();
     const next = () => { game = run(ready, seed++); order = ""; }, start = () => { ended = false; $("[data-go]").hidden = true; hud.hidden = live.hidden = false; toggle.disabled = $("[data-again]").disabled = false; view.start(game); };
+    const chosen = $("[data-follow]")?.value; if (chosen) { follow = +chosen; view.follow(follow); } // 読み込み中に選ばれた馬
     next(); view.view(camera); view.speed(rate); view.start(game); view.play(false); wait.hidden = true; $("[data-go]").hidden = false; Object.assign(my, { view, start, next, follow: (i) => { follow = i; view.follow(i); }, toggle: () => { if (was === false && ended && view) ended = false; view.play(!was); } });
   } catch (e) { if (show === my) wait.textContent = `3Dの映像を読み込めませんでした。${e.message}`; }
 }

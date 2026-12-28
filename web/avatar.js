@@ -59,7 +59,7 @@ void horseSkin(out vec3 P, out vec3 N){
   if (part == 17 && aUv.y * iMode.z < 0.) p = vec3(.2, 0., 1.5);
   if (part == 14 && texelFetch(uLook, ivec2(slot, 6), 0).w < .5) p = vec3(1.3, 0., 1.75);
   if (part == 15 && texelFetch(uLook, ivec2(slot, 7), 0).w < .5) p = vec3(1.3, 0., 1.75);
-  bool man = part > 5 && part < 14 || part == 17 || part > 22 && part < 28, gone = false; float bits = texelFetch(uLook, ivec2(slot, 18), 0).w; if (part > 17) gone = mod(floor(bits / exp2(float(part - 18))), 2.) < .5; if (man && bits > 16383.) gone = true;
+  bool man = part > 5 && part < 14 || part == 17 || part > 22 && part < 28, gone = false; int bits = int(texelFetch(uLook, ivec2(slot, 18), 0).w + .5); if (part > 17) gone = (bits >> (part - 18) & 1) == 0; if (man && bits > 16383) gone = true;
   if (man && texelFetch(uLook, ivec2(slot, 29), 0).w > .5) { if (part == 6) p.y *= mix(.90, .86, smoothstep(.0, .22, p.x)); if (part == 7) { p.y -= sign(p.y) * .020; p += n * -.004; } if (part > 8 && part < 12 || part > 22 && part < 28) p = mix(vec3(.42, 0., 1.95), p, .955); } // 女性の騎手は、肩幅と頭をひと回り小さくする
   if (aFlesh < 65000. && iMove.y > .01) { // 筋肉の動き
     int id = int(aFlesh + .5), row = id / 256; float f = fract(iMove.x) * 24.; int a = int(f), b = (a + 1) % 24; f = fract(f); ivec2 at = ivec2(id % 256, row + a * uRows), bt = ivec2(id % 256, row + b * uRows);

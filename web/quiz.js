@@ -28,7 +28,7 @@ export const career = () => { const v = Object.values(all()).filter((d) => d.pic
 
 const RIVALS = [["me", "あなた"], ["ours", "このサイトの予想"], ["crowd", "1番人気"]];
 const place = (r) => `${r.title ? `${esc(r.title)}（${n(r.grade)}）　` : ""}${esc(r.course)} ${r.surface}${n(r.distance)}m　${esc(r.going)}　${n(r.horses.length)}頭`;
-export const past = (h) => `<span class="past">${h.runs?.length ? h.runs.slice(0, 5).map((v) => `<i class="${v[7] < 4 ? "top" : ""}">${v[7]}</i>`).join("") : "<small>初出走</small>"}</span>`;
+export const past = (h) => `<span class="lastfew">${h.runs?.length ? h.runs.slice(0, 5).map((v) => `<i class="${v[7] < 4 ? "top" : ""}">${v[7]}</i>`).join("") : "<small>初出走</small>"}</span>`;
 const row = (h) => `<label class="runner"><input type="radio" name="pick" value="${h.no}" required>${cap(h)}<span class="name">${jn(h.jockey)}<small>${esc(h.sexAge)}　${h.carried}kg　${styleOf(lean(h.runs))}</small></span>${past(h)}<b class="n">${h.odds.toFixed(1)}</b></label>`;
 const score = (t) => `<table class="data duelsum"><thead><tr><th></th><th class="right">的中</th><th class="right">3着以内</th><th class="right">点数</th></tr></thead><tbody>${RIVALS.map(([k, name]) => `<tr class="${k}"><td>${name}</td><td class="right n">${t[k].hits}/${t[k].v.length}</td><td class="right n">${t[k].hits + t[k].near}/${t[k].v.length}</td><td class="right n">${yen(t[k].back)}</td></tr>`).join("")}</tbody></table>`;
 export function verdict({ me, ours, crowd }) { const best = Math.max(ours.back, crowd.back); return me.back > best ? "サイトの予想と1番人気に勝ちました" : me.back > ours.back ? "サイトの予想に勝ちました" : me.back === ours.back ? "サイトの予想と引き分けました" : me.hits ? "サイトの予想に負けました" : me.near ? `的中なし。${me.near}頭が3着以内でした` : "的中なし。次は当たります".replace("次は当たります", "明日また挑戦できます"); }

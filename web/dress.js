@@ -17,7 +17,7 @@ export const infoOf = (h, r, hs) => ({ no: h.no, frame: h.frame, name: h.name, k
 const dyes = Object.keys(COLORS), silks = [...JRA, ...dyes.filter((c) => !JRA.includes(c))], dye = (c) => COLORS[c], none = ["なし", ...dyes], strap = ["黒", "茶", "白", ...dyes.filter((c) => !["黒", "茶", "白"].includes(c))];
 const SOCK = [["なし", 0], ["短い", .2], ["中くらい", .33], ["長い", .46]], LEGS = ["左前", "右前", "左後ろ", "右後ろ"];
 // k: 項目、t: 名前、pick: 種類、dye: 色、also: 種類が付いているときだけ出す色、spot: 寄る場所、note: 何のための物か
-const ROOM = [
+export const ROOM = [
   ["horse", "馬", "all", [
     { k: "coat", t: "毛色", dye: Object.keys(COATS), tone: (c) => COATS[c][0], note: "芦毛は年を重ねるほど白くなり、若い馬は黒っぽく見えます。登録の毛色は、4種類とも「芦毛」です。尾花栗毛は「栗毛」、斑のある白毛は「白毛」で登録されます。" },
     { k: "face", t: "顔の白斑", pick: FACES, spot: "face" },

@@ -165,7 +165,7 @@ button.filmlink{width:100%;border:0;font:inherit;text-align:left;cursor:pointer}
 
 .filmlink{aspect-ratio:16/9;max-width:640px}.duel>:is(.podium,.call,.mybet,details){width:100%}.duel2>.film{max-width:960px}@media(min-width:900px){.duel2{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:48px}.duel2>.filmlink{order:-1}.duel2:has(>.film){grid-template-columns:1fr;gap:24px}}
 .filmlink.photo{background:linear-gradient(#0008,#0008),var(--p) center/cover}.poster img{width:100%;height:112px;object-fit:cover;border-radius:8px;margin-bottom:6px}
-.day h1{white-space:nowrap;font-size:1.5rem}
+.day h1{white-space:nowrap;font-size:1.5rem}.day select{width:auto;min-height:44px;margin-left:-8px;padding:0 4px 0 8px;border:0;background:none;font:700 1.5rem Head,"Hiragino Sans",sans-serif;cursor:pointer}.day select:hover{background:var(--soft)}.day option,.day optgroup{font:400 1rem "Hiragino Sans",sans-serif}
 .ended{margin-bottom:20px;max-width:56em}
 
 /* 走らせる（3D） */

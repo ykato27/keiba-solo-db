@@ -88,11 +88,10 @@ def tip(T, rig, name, point=None):
 
 def main():
     rig = Rig(horse.BONES); shade = Shadow(rig, horse.body(rig)); sil = silhouettes(); N = len(sil); step = 9
-    old = json.loads((HERE / "work/gait_old.json").read_text()); at = {n: i for i, n in enumerate(old["bones"])}; ph = np.arange(N) / N
-    shift = lambda n: {"foreL": .345, "foreR": .49, "hindL": 0, "hindR": .125}.get(leg(n), None)
+    old = json.loads((HERE / "measured.json").read_text()); ph = np.arange(N) / N  # 前に測った角度から始める
     def leg(n):
         k = n[:-1]; return ("fore" + n[-1]) if k in ("scapula", "arm", "fore", "cannon", "pastern", "hoof") else ("hind" + n[-1]) if k in ("thigh", "shin", "hcannon", "hpastern", "hhoof") else ""
-    first = np.stack([np.interp(((ph - (LAND[leg(n)] if leg(n) else .25) + (shift(n) or 0)) % 1) * 48, np.arange(49), old["rot"][at[n]] + old["rot"][at[n]][:1]) for n in rig.names], 1)
+    first = np.array(old["angle"])[:, [old["bones"].index(n) for n in rig.names]]
     ang = ten(first).requires_grad_(); move = ten(np.c_[np.zeros(N), np.full(N, -.06)]).requires_grad_(); scale = torch.tensor(float(np.log(187.0)), device=DEV, requires_grad=True); place = ten(np.full(N, 345.0)).requires_grad_()
     H, W = min(m.shape[0] for _, m, _, _ in sil), min(m.shape[1] for _, m, _, _ in sil); yy, xx = np.meshgrid(np.arange(30, H, step), np.arange(0, W, step), indexing="ij")
     truth, use = (ten(np.stack([s[k][yy, xx].reshape(-1) for s in sil])) for k in (1, 2)); px = ten(np.stack([xx, yy], -1).reshape(-1, 2)); floor = ten(np.array([s[3] for s in sil]))

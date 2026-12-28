@@ -33,7 +33,7 @@ export function runView(x) {
 }
 function how(race, pace) {
   const s = setting(race, pace), times = Math.exp(-s.edge / 2), par = pace.par[`${race.course}/${race.surface}/${race.distance}`]?.[race.going];
-  return `<p class="sub">脚質は、近5走の3コーナーの位置から決めています。${race.surface}${race.distance}mの${race.going}馬場では、勝つ見込みが同じ馬なら、4コーナーを先頭で回った馬が中団の馬の約${times.toFixed(1)}倍勝っていました（2019〜2025年のJRAのレース。前に行く馬の割合で補正）。この差を、走るたびに変わる位置取りへ掛けています。${par ? `勝ちタイムは、同じ条件の中央値の${clock(par)}を基準にしています。` : ""}</p><p class="sub">馬場を変えると、展開・タイム・映像が変わります。勝つ確率は、元の馬場で出した予想のままです。コーナーの形は実際の1周と直線の長さに合わせた略図で、坂は再現していません。毛色と勝負服は日本語版Wikipediaの記載から取り、記載のない馬は仮の色で描いています。</p>`;
+  return `<p class="sub">脚質は、近5走の3コーナーの位置から決めています。${race.surface}${race.distance}mの${race.going}馬場では、勝つ見込みが同じ馬なら、4コーナーを先頭で回った馬が中団の馬の約${times.toFixed(1)}倍勝っていました（2019〜2025年のJRAのレース。前に行く馬の割合で補正）。この差を、走るたびに変わる位置取りへ掛けています。${par ? `勝ちタイムは、同じ条件の中央値の${clock(par)}を基準にしています。` : ""}</p><p class="sub">馬場を変えると、展開・タイム・映像が変わります。勝つ確率は、元の馬場で出した予想のままです。コースの形、坂、スタンド、見える山並みは、実在の競馬場の地図と標高から作りました。影の向きは、発走の日時の太陽に合わせています。毛色と勝負服は日本語版Wikipediaの記載から取り、記載のない馬は仮の色で描いています。</p><p class="sub">地図: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>　標高: <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院の標高タイル</a>を加工</p>`;
 }
 export async function mountRun(x, root) {
   const box = root.querySelector("[data-run]"), $ = (s) => root.querySelector(s), canvas = box.querySelector("canvas"), wait = box.querySelector(".wait"); if (show?.id !== x.r.id) { if (show) going = null; }

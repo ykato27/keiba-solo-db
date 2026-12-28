@@ -21,7 +21,7 @@ export function tally(qs, picks) { const of = (f) => { const v = qs.slice(0, pic
 export const marks = (v) => v.map((c) => (c ? "🟩" : "⬜")).join("");
 
 const RIVALS = [["me", "あなた"], ["ours", "このサイトの予想"], ["crowd", "1番人気"]];
-const place = (r) => `${/^G|クラシック|ダービー/.test(r.cloth) ? `${n(/^G/.test(r.cloth) ? r.cloth : "G1")}　` : ""}${esc(r.course)} ${r.surface}${n(r.distance)}m　${esc(r.going)}　${n(r.horses.length)}頭`;
+const place = (r) => `${r.title ? `${esc(r.title)}（${n(r.grade)}）　` : ""}${esc(r.course)} ${r.surface}${n(r.distance)}m　${esc(r.going)}　${n(r.horses.length)}頭`;
 const row = (q, h) => `<label class="runner"><input type="radio" name="pick" value="${h.no}" required>${cap(h)}<span class="name">${nm(h)}<small>${esc(h.sexAge)}　${jn(h.jockey)}　${styleOf(lean(h.runs))}</small></span><span class="past">${h.runs.length ? h.runs.slice(0, 5).map((v) => `<i class="${v[7] < 4 ? "top" : ""}">${v[7]}</i>`).join("") : "<small>初出走</small>"}</span><b class="n">${h.odds.toFixed(1)}</b></label>`;
 const score = (t) => `<table class="data duelsum"><thead><tr><th></th><th class="right">当たり</th><th class="right">500円が</th></tr></thead><tbody>${RIVALS.map(([k, name]) => `<tr class="${k}"><td>${name}</td><td class="right n">${t[k].hits}/${t[k].v.length}</td><td class="right n">${yen(t[k].back)}円</td></tr>`).join("")}</tbody></table>`;
 function verdict(t) { const { me, ours, crowd } = t, best = Math.max(ours.back, crowd.back); return me.back > best ? "あなたの勝ちです" : me.back === best ? "引き分けです" : ours.back >= crowd.back ? "このサイトの予想の勝ちです" : "1番人気の勝ちです"; }

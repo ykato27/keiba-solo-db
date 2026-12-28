@@ -17,7 +17,7 @@ import secrets
 import numpy as np
 import pandas as pd
 
-from keiba import quiz, table
+from keiba import graded, quiz, table
 from keiba.paths import DATA_DIR, ROOT
 from keiba.upcoming import OUT as FORECASTS
 
@@ -146,7 +146,7 @@ def card(race_id: str, race: pd.Series, entries: pd.DataFrame, pay: dict) -> dic
               for r in entries.itertuples()]
     ahead = {"asOf": race["as_of"], "asOfDay": race["as_of_day"], "goingFrom": race["going_from"] if isinstance(race["going_from"], str) else None} if "as_of" in race else {}
     return {"id": race_id, "date": race["date"], "course": race["course"], "no": int(race["race_no"]), "time": race["post_time"],
-            "distance": int(race["distance"]), "surface": surface(race["surface"]), "going": GOING[race["going"]], "horses": horses, "pay": pay, "cloth": cloth(race["title"]), **({"early": True} if race.get("early") else {}), **({"film": race["film"]} if isinstance(race.get("film"), str) else {}), **ahead}
+            "distance": int(race["distance"]), "surface": surface(race["surface"]), "going": GOING[race["going"]], "horses": horses, "pay": pay, "cloth": cloth(race["title"]), **(dict(zip(("title", "grade"), named)) if (named := graded.japanese(race["title"])) else {}), **({"early": True} if race.get("early") else {}), **({"film": race["film"]} if isinstance(race.get("film"), str) else {}), **ahead}
 
 
 def write(name: str, value) -> None:

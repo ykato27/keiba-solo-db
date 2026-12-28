@@ -1,0 +1,101 @@
+{
+ "fitted_on": [
+  "2026-04-01",
+  "2026-09-30"
+ ],
+ "races": 7115,
+ "candidates": {
+  "shrink_up": {
+   "k": 0.7628,
+   "gain": 3.14,
+   "reach": {
+    "91": 0.05,
+    "183": 0.45,
+    "365": 0.9
+   }
+  },
+  "by_value": {
+   "k": 1.0,
+   "gain": 5.83,
+   "reach": {
+    "91": 0.41,
+    "183": 0.87,
+    "365": 1.0
+   }
+  }
+ },
+ "target": {
+  "band": "True",
+  "bets": 3754,
+  "market": 362.8,
+  "expected": 506.5,
+  "won": 479,
+  "roi_expected": 1.116,
+  "roi": 1.021
+ },
+ "by_value": [
+  {
+   "band": "[0.0, 0.8)",
+   "bets": 30474,
+   "market": 3608.8,
+   "expected": 3136.9,
+   "won": 3105,
+   "roi_expected": 0.645,
+   "roi": 0.66
+  },
+  {
+   "band": "[0.8, 0.9)",
+   "bets": 10696,
+   "market": 2113.8,
+   "expected": 2250.8,
+   "won": 2329,
+   "roi_expected": 0.846,
+   "roi": 0.913
+  },
+  {
+   "band": "[0.9, 1.0)",
+   "bets": 5434,
+   "market": 886.2,
+   "expected": 1049.5,
+   "won": 1078,
+   "roi_expected": 0.943,
+   "roi": 1.007
+  },
+  {
+   "band": "[1.0, 1.05)",
+   "bets": 1340,
+   "market": 158.0,
+   "expected": 205.2,
+   "won": 204,
+   "roi_expected": 1.024,
+   "roi": 1.072
+  },
+  {
+   "band": "[1.05, 1.15)",
+   "bets": 1405,
+   "market": 137.9,
+   "expected": 192.6,
+   "won": 191,
+   "roi_expected": 1.092,
+   "roi": 0.96
+  },
+  {
+   "band": "[1.15, 1.3)",
+   "bets": 733,
+   "market": 53.9,
+   "expected": 84.1,
+   "won": 67,
+   "roi_expected": 1.21,
+   "roi": 0.99
+  },
+  {
+   "band": "[1.3, inf)",
+   "bets": 276,
+   "market": 13.0,
+   "expected": 24.6,
+   "won": 17,
+   "roi_expected": 1.441,
+   "roi": 1.169
+  }
+ ]
+}

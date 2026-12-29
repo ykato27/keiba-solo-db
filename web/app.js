@@ -11,6 +11,7 @@ import { duelView, pick as duelPick } from "./duel.js";
 import { cheer, leave, back, press, star, portrait, search, face, horseLink, calendar } from "./fans.js";
 import { sheet, send } from "./share.js";
 import { fanfareView, playTune } from "./fanfare.js";
+import { tunes, pulls, shift, forget, saveTunes, steppers, tuneView } from "./tune.js";
 import { inside, esc, pct, yen, n, icon, cap, load, store, today, spent, nm, jn, kanaOf, namesReady } from "./util.js";
 
 const main = document.getElementById("main"), wide = () => matchMedia("(min-width:900px)").matches;
@@ -58,6 +59,7 @@ setInterval(async () => {
   await pull(r.date, r.id); if (X?.r === r && latest(r)?.asOf !== was) render();
 }, 60e3);
 
+const tunable = (r) => soon(r) && !r.video; // 自分の補正を反映するのは、これから走るレースだけ
 // ---- レース1つ分の計算 ---------------------------------------------------------
 function context(r, day, cal, info) {
   const m = note(r.id), now = latest(r), hs = r.horses.map((h) => ({ ...h, ...(info[`${r.id}/${h.no}`] || info[h.name]), odds: m.odds?.[h.no] ?? (now ? now.odds[h.no] || 0 : h.odds || 0), mark: m.marks[h.no] || "" })).map((h) => ({ ...h, kana: kanaOf(h) })).filter((h) => h.odds >= 1).sort((a, b) => a.no - b.no);
@@ -67,8 +69,8 @@ function context(r, day, cal, info) {
   const real = {}; for (const [k, v] of Object.entries(m.real)) { const [t, c] = k.split(":"), ids = c.split("-").map((no) => x.at.get(+no)); if (!ids.includes(undefined)) real[t + ids.join("-")] = v; }
   for (const [t, all] of Object.entries((r.nar && pools[r.id]) || {})) for (const [c, v] of Object.entries(all)) { const ids = c.split("-").map((no) => x.at.get(+no)), key = t + (ORDERED[t] ? ids : ids.sort((a, b) => a - b)).join("-"); if (!ids.includes(undefined)) real[key] ??= v; }
   const mine = hs.map((h) => (m.mine[h.no] ? m.mine[h.no] / 100 : null)), odds = hs.map((h) => h.odds), p = r.nar && now?.share && hs.every((h) => now.share.exacta[h.no] != null) ? chance(hs.map((h) => h.no), Object.fromEntries(hs.map((h) => [h.no, h.odds])), now.share, cal.w) : null, base = p && board(odds, cal).market;
-  x.b = board(odds, cal, mine, real, p ? p.map((v, i) => Math.log(v / base[i])) : hs.every((h) => h.edge != null) ? hs.map((h) => h.edge) : null);
-  x.over = mine.some((v) => v != null) && !x.b.own;
+  x.b = board(odds, cal, mine, real, p ? p.map((v, i) => Math.log(v / base[i])) : hs.every((h) => h.edge != null) ? hs.map((h) => h.edge) : null, tunable(r) ? pulls(hs) : null);
+  x.over = mine.some((v) => v != null) && !x.b.typed;
   const by = (...ms) => hs.map((h, i) => [h, i]).filter(([h]) => ms.includes(h.mark)).sort((p, q) => MARKS.indexOf(p[0].mark) - MARKS.indexOf(q[0].mark)).map(([, i]) => i);
   Object.assign(x, { axis: by("◎")[0] ?? null, prefer: by("○", "▲", "△", "☆"), drop: by("消") });
   return x;
@@ -85,7 +87,7 @@ function fate(m) {
 function numbers(x, m) {
   const roi = m.mean / m.total, one = new Set(m.tickets.map((t) => t.t)).size === 1 && !["place", "wide"].includes(m.tickets[0].t), synth = one ? 1 / m.tickets.reduce((s, t) => s + 1 / x.b.pay(t.t, t.key), 0) : null;
   return `<dl class="key3"><div><dt>当たる確率</dt><dd class="n">${SMALL(m.any)}</dd></div><div><dt>${synth ? "合成オッズ" : "買い目"}</dt><dd class="n">${synth ? `${synth.toFixed(1)}倍` : `${m.tickets.length}点`}</dd></div><div><dt>期待値</dt><dd class="n ${roi > 1 ? "good" : ""}">${pct(roi)}</dd></div></dl>
-  <p class="sub" style="margin-top:8px">${x.b.own ? `あなたの勝率が正しければ、${yen(m.total)}円は平均${yen(m.mean)}円で戻ります。勝率が外れていれば、期待値も外れます。` : x.b.model ? `予想どおりなら、${yen(m.total)}円は平均${yen(m.mean)}円で戻る計算です。過去の検証では、予想の期待値は実際より高めに出ました。100%を超えていても、利益が出るとは限りません。` : roi > 1 ? "入力したオッズが、単勝オッズから見た確率より高いため、期待値が100%を超えています。入力に誤りがないか確かめてください。" : `平均では${yen(m.mean)}円が戻る計算です。オッズどおりの確率で計算しているので、自分の見立てを入れないかぎり、期待値はほぼ払戻率のままです。`}</p>`;
+  <p class="sub" style="margin-top:8px">${x.b.own ? `あなたの${x.b.typed ? "勝率" : "補正"}が正しければ、${yen(m.total)}円は平均${yen(m.mean)}円で戻ります。${x.b.typed ? "勝率" : "補正"}が外れていれば、期待値も外れます。` : x.b.model ? `予想どおりなら、${yen(m.total)}円は平均${yen(m.mean)}円で戻る計算です。過去の検証では、予想の期待値は実際より高めに出ました。100%を超えていても、利益が出るとは限りません。` : roi > 1 ? "入力したオッズが、単勝オッズから見た確率より高いため、期待値が100%を超えています。入力に誤りがないか確かめてください。" : `平均では${yen(m.mean)}円が戻る計算です。オッズどおりの確率で計算しているので、自分の見立てを入れないかぎり、期待値はほぼ払戻率のままです。`}</p>`;
 }
 const saveBox = (x, m) => { const w = wallet.read(), room = w.limit - spent(w); return `<div class="save"><button class="btn line" data-save="${esc(`${x.r.course}${x.r.no}R ${[...new Set(m.tickets.map((t) => NAME[t.t]))].join("＋")}`)}" data-stake="${m.total}">この買い目を収支に記録する</button><p class="sub">${room < m.total ? `<span class="bad">今月の残りは${yen(Math.max(0, room))}円です。この買い目では上限を超えます。</span>` : "記録だけで、馬券の購入はできません。"}</p></div>`; };
 
@@ -246,7 +248,8 @@ function horseView(x, no) {
   const { b, r, m } = x, j = x.hs[(i + 1) % x.hs.length], g = x.hs[(i + x.hs.length - 1) % x.hs.length], fair = 1 / b.p[i], row = (name, a) => { const s = a.reduce((p, c) => p + c, 0); return `<tr><td>${name}</td><td class="right">${rec(a)}</td><td class="right n">${s ? pct(a[0] / s) : "―"}</td><td class="right n">${s ? pct((a[0] + a[1] + a[2]) / s) : "―"}</td></tr>`; };
   return `<div class="who2">${cap(h)}<div><h2 style="font-size:1.5rem">${nm(h)}</h2><p class="sub">${esc(h.sexAge)}　${h.carried}kg　${jn(h.jockey)}　単勝${h.odds.toFixed(1)}倍（${[...x.hs].filter((k) => k.odds < h.odds).length + 1}番人気）</p></div>${r.nar ? "" : `<a class="pose" href="${x.base}-d${h.no}"><canvas data-horse="${h.no}" aria-hidden="true"></canvas>着せ替える</a>`}</div>
   <p class="row">${star(h)}</p>
-  <div class="mine"><label>印${markBox(h)}</label><label>自分の勝率（%）<input id="mine" data-mine="${h.no}" type="number" inputmode="decimal" min="0.1" max="95" step="0.1" value="${m.mine[h.no] ?? ""}" placeholder="${(b.start[i] * 100).toFixed(1)}"></label><p class="sub" style="flex:1 1 260px">${m.mine[h.no] ? `オッズから見た勝率は${pct(b.market[i], 1)}です。あなたの勝率なら、単勝は${fair.toFixed(1)}倍以上で得になります。` : `空欄なら、${b.model ? `予想の${pct(b.start[i], 1)}（オッズから見ると${pct(b.market[i], 1)}）` : `オッズから見た${pct(b.market[i], 1)}`}を使います。入れると、すべての券種の確率と期待値が変わります。`}</p></div>
+  <div class="mine"><label>印${markBox(h)}</label><label>自分の勝率（%）<input id="mine" data-mine="${h.no}" type="number" inputmode="decimal" min="0.1" max="95" step="0.1" value="${m.mine[h.no] ?? ""}" placeholder="${(b.start[i] * 100).toFixed(1)}"></label><p class="sub" style="flex:1 1 260px">${m.mine[h.no] ? `オッズから見た勝率は${pct(b.market[i], 1)}です。あなたの勝率なら、単勝は${fair.toFixed(1)}倍以上で得になります。` : `空欄なら、${b.model ? `予想${b.start === b.site ? "" : "に補正を入れた値"}の${pct(b.start[i], 1)}（オッズから見ると${pct(b.market[i], 1)}）` : `オッズから見た${pct(b.market[i], 1)}`}を使います。入れると、すべての券種の確率と期待値が変わります。`}</p></div>
+  ${tunable(r) ? `<div class="tuneone">${steppers(h)}<p class="sub">自分の補正です。1段階で、勝つ見込みが約1割変わります。<a href="${x.base}-tune">全頭をまとめて補正する</a></p></div>` : ""}
   <dl class="key3"><div><dt>勝つ確率</dt><dd class="n">${SMALL(b.p[i])}</dd></div><div><dt>2着以内</dt><dd class="n">${pct(inOne(b, i, "quinella"))}</dd></div><div><dt>3着以内</dt><dd class="n">${pct(inOne(b, i, "trio"))}</dd></div></dl>
   ${form(h)}<div class="two"><section><h2>条件ごとの成績</h2><table class="data"><thead><tr><th>条件</th><th class="right">1-2-3-着外</th><th class="right">勝率</th><th class="right">3着内率</th></tr></thead><tbody>${row("通算", h.rec.all)}${row(r.surface, h.rec.surf)}${row(`${r.surface}${r.distance}m前後`, h.rec.dist)}${row(esc(r.course), h.rec.course)}${row(r.going === "良" ? "良馬場" : "稍重より悪い馬場", h.rec.going)}${row("今回の騎手", h.rec.jockey)}</tbody></table></section>
   <section><h2>血統と関係者</h2><dl class="facts">${[["父", h.sire], ["母", h.dam], ["母の父", h.damsire], ["脚質（近5走）", style(h)], ["調教師", h.trainer], ["馬主", h.owner], ["生産者", h.breeder], ["前走からの間隔", h.runs[0] ? `${Math.round((new Date(x.day.date) - new Date(h.runs[0][0])) / 864e5)}日` : "初出走"]].filter(([, c]) => c).map(([a, c]) => `<div><dt>${a}</dt><dd>${esc(c)}</dd></div>`).join("")}</dl></section></div>
@@ -270,10 +273,10 @@ function raceView(x, view) {
   const head = `<a class="back" href="${r.video ? "#classic" : `#${area}-${day.date}`}">${icon("M15 5l-7 7 7 7")}${r.video ? "名レース一覧" : "レース一覧"}</a><h1>${r.video ? `${n(r.date.slice(0, 4))} ${esc(r.name)}` : `${esc(r.course)}${n(r.no)}R${r.title && !r.nar ? `　${esc(r.title)}` : ""}`}</h1><p class="sub">${r.video ? `${+r.date.slice(5, 7)}月${+r.date.slice(8)}日 ${esc(r.course)}　` : ""}${esc(r.time)}発走　${r.surface}${r.distance}m　${r.asOf ? `${esc(r.going)}（見込み）` : esc(r.going)}　${hs.length || r.horses.length}頭${r.title && r.nar ? `　${esc(r.title)}` : ""}</p>`;
   if (!b) return `${head}${r.nar && r.horses.length > 4 ? `<p class="sub ended">${!soon(r) ? "このレースのオッズは残っていません。" : new Date(`${r.date}T${r.time.padStart(5, "0")}`) < new Date() ? "発走時刻を過ぎました。結果は翌日の朝に入ります。" : "オッズはまだ入っていません。最初のレースの30分前ごろから入ります。"}</p>${entryList(x)}` : `<p class="empty">出走馬が5頭より少ないため、買い目を計算できません。</p>${oddsForm(x)}`}`;
   const mine = Object.keys(x.m.mine).length, shown = soon(r) ? (x.m.odds ? "オッズは、あなたが入れた値です。" : `オッズは${x.now ? "今日" : `${day2(r.asOfDay)} `}${esc(x.now?.asOf || r.asOf)}の時点の値です。`) : "";
-  const body = view === "build" ? buildView(x) : view === "card" ? cardView(x) : view === "run" ? runView(x) : view?.startsWith("d") ? dressView(x, +view.slice(1)) : view ? horseView(x, +view.slice(1)) : (() => { const judge = r.video || ended(r) ? null : verdict(x), front = outcome(x) || judge?.html || ""; return `<div class="cols">${front ? `<div class="c1">${front}</div>` : ""}<div class="c2">${sideHorses(x)}</div><div class="c3">${autoView(x, judge)}</div></div>`; })();
+  const body = view === "build" ? buildView(x) : view === "card" ? cardView(x) : view === "tune" ? tuneView(x, tunable(r)) : view === "run" ? runView(x) : view?.startsWith("d") ? dressView(x, +view.slice(1)) : view ? horseView(x, +view.slice(1)) : (() => { const judge = r.video || ended(r) ? null : verdict(x), front = outcome(x) || judge?.html || ""; return `<div class="cols">${front ? `<div class="c1">${front}</div>` : ""}<div class="c2">${sideHorses(x)}</div><div class="c3">${autoView(x, judge)}</div></div>`; })();
   const scene = r.video && (!view || view === "build") ? `<div id="real">${duel(x)}</div>` : r.film && !view ? `<div class="onefilm">${filmButton(r.film, `${r.course}${r.no}R`)}${spoil}</div>` : "";
-  return `${head}<nav class="views" aria-label="レースの表示">${[["auto", "予想", ""], ["card", "出馬表", "-card"], ["build", "自分で組む", "-build"], ...(r.nar ? [] : [["run", "3Dレース", "-run"]])].map(([k, name, h]) => `<a href="${x.base}${h}" ${k === tab ? 'aria-current="page"' : ""}>${name}</a>`).join("")}</nav>
-  ${r.video || tab === "card" || tab === "run" ? "" : `<p class="sub ended">${r.nar ? (soon(r) ? new Date(`${r.date}T${r.time.padStart(5, "0")}`) < new Date() ? `発走時刻を過ぎました。結果は翌日の朝に入ります。${shown}` : `${shown}発走の30分前・10分前・5分前に、新しい値へ変わります。` : "終わったレースです。発走前の最後に取ったオッズで計算しています。") : r.asOf ? `${new Date(`${r.date}T${r.time.padStart(5, "0")}`) < new Date() ? `発走時刻を過ぎました。結果はまだ取り込んでいません。${shown}` : `${shown}${x.now ? "" : "発走の30分前・10分前・5分前に、新しい値へ変わります。"}`}馬場は${r.goingFrom ? `${day2(r.goingFrom)}と同じ${esc(r.going)}` : "良"}、天気は晴れとして予想しました。` : `終わったレースです。勝つ確率は、${r.early ? "発走前に計算した能力の補正" : "前日までの成績"}と確定オッズから出した値で、結果は使っていません。`}</p>`}<p class="sub" role="status">${message}</p>${x.over ? `<p class="bad" style="margin-bottom:12px">自分の勝率の合計が100%以上になっているため、入れた勝率を使わずに計算しています。</p>` : mine ? `<p class="sub mineon">自分の勝率を${mine}頭に入れて計算しています。<button class="btn line small" data-unmine>入れた勝率を消す</button></p>` : ""}${scene}${body}`;
+  return `${head}<nav class="views" aria-label="レースの表示">${[["auto", "予想", ""], ["card", "出馬表", "-card"], ...(tunable(r) ? [["tune", "補正", "-tune"]] : []), ["build", "自分で組む", "-build"], ...(r.nar ? [] : [["run", "3Dレース", "-run"]])].map(([k, name, h]) => `<a href="${x.base}${h}" ${k === tab ? 'aria-current="page"' : ""}>${name}</a>`).join("")}</nav>
+  ${r.video || tab === "card" || tab === "run" || tab === "tune" ? "" : `<p class="sub ended">${r.nar ? (soon(r) ? new Date(`${r.date}T${r.time.padStart(5, "0")}`) < new Date() ? `発走時刻を過ぎました。結果は翌日の朝に入ります。${shown}` : `${shown}発走の30分前・10分前・5分前に、新しい値へ変わります。` : "終わったレースです。発走前の最後に取ったオッズで計算しています。") : r.asOf ? `${new Date(`${r.date}T${r.time.padStart(5, "0")}`) < new Date() ? `発走時刻を過ぎました。結果はまだ取り込んでいません。${shown}` : `${shown}${x.now ? "" : "発走の30分前・10分前・5分前に、新しい値へ変わります。"}`}馬場は${r.goingFrom ? `${day2(r.goingFrom)}と同じ${esc(r.going)}` : "良"}、天気は晴れとして予想しました。` : `終わったレースです。勝つ確率は、${r.early ? "発走前に計算した能力の補正" : "前日までの成績"}と確定オッズから出した値で、結果は使っていません。`}</p>`}<p class="sub" role="status">${message}</p>${x.over ? `<p class="bad" style="margin-bottom:12px">自分の勝率の合計が100%以上になっているため、入れた勝率を使わずに計算しています。</p>` : mine ? `<p class="sub mineon">自分の勝率を${mine}頭に入れて計算しています。<button class="btn line small" data-unmine>入れた勝率を消す</button></p>` : ""}${b.start !== b.site && tab !== "tune" ? `<p class="sub mineon">自分の補正を入れて計算しています。<a href="${x.base}-tune">補正を見る</a></p>` : ""}${scene}${body}`;
 }
 
 // 腕だめしの日。先の日付と、始まる前の日付は、今日にする
@@ -283,7 +286,7 @@ let X = null;
 let turn = 0;
 async function render(top) {
   const my = ++turn, late = () => my !== turn; await Promise.all([seenReady, namesReady]); if (late()) return;
-  const hash = location.hash.slice(1) || "home", tab = hash.split("-")[0], [, date, id, view] = hash.match(/^(?:race|nar)(?:-(\d{4}-\d\d-\d\d)(?:-(\d+)(?:-(build|card|run|[hd]\d+))?)?)?$/) || [];
+  const hash = location.hash.slice(1) || "home", tab = hash.split("-")[0], [, date, id, view] = hash.match(/^(?:race|nar)(?:-(\d{4}-\d\d-\d\d)(?:-(\d+)(?:-(build|card|tune|run|[hd]\d+))?)?)?$/) || [];
   if (AREA[tab]) area = tab;
   document.querySelectorAll("[data-tab]").forEach((a) => (a.dataset.tab === ({ nar: "race", duel: "quiz", record: "my", guide: "my", money: "my", fanfare: "classic" }[tab] ?? tab) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   try {
@@ -360,6 +363,7 @@ main.addEventListener("click", async (e) => {
   if (d.budget) { setBudget(+d.budget); type = null; return again(`[data-budget="${d.budget}"]`); }
   if ("reset" in d) { m.odds = null; return again(); }
   if ("unmine" in d) { m.mine = {}; return again(); }
+  if (d.tuneBy || "untune" in d) { const h = d.no && X.hs[X.at.get(+d.no)], ok = saveTunes(h ? shift(d.kind, h, +d.tuneBy) : forget(X.hs)), id = b.id; type = null; if (!ok) message = "この端末では補正を保存できません。"; await again(); if (id) (main.querySelector(`#${id}:enabled`) ?? main.querySelector(`#${id.slice(0, -1)}${id.endsWith("u") ? "d" : "u"}`))?.focus({ preventScroll: true }); return; }
   if (d.bt) { if (SIZE[d.bt] !== SIZE[m.b.t] || m.b.way === "nagashi") m.b.sel[0] = m.b.sel[0].slice(0, SIZE[d.bt] > 1 && m.b.way === "nagashi" ? 1 : 99); m.b.t = d.bt; return again(`[data-bt="${d.bt}"]`); }
   if (d.way) { m.b.way = d.way; m.b.sel = [[], [], []]; return again(`[data-way="${d.way}"]`); }
   if ("clear" in d) { m.b.sel = [[], [], []]; return again("[data-clear]"); }

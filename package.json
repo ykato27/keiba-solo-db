@@ -6,7 +6,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test server/worker.test.js server/raceday.test.js server/zip.test.js server/narday.test.js web/plan.test.js web/stake.test.js web/pools.test.js scripts/forward.test.js experiments/timing.test.js web/sim.test.js web/looks.test.js web/gear.test.js web/quiz.test.js web/source.test.js web/course.test.js web/sound.test.js web/gait.test.js web/move.test.js web/fanfare.test.js",
+    "test": "node --test server/worker.test.js server/raceday.test.js server/zip.test.js server/narday.test.js web/plan.test.js web/stake.test.js web/pools.test.js scripts/forward.test.js experiments/timing.test.js web/sim.test.js web/looks.test.js web/gear.test.js web/quiz.test.js web/source.test.js web/course.test.js web/sound.test.js web/gait.test.js web/move.test.js web/fanfare.test.js web/tune.test.js",
     "dev": "node server/preview.mjs",
     "deploy": "wrangler deploy --config server/wrangler.jsonc",
     "deploy:url": "cd server/entry && wrangler pages deploy --branch main"

@@ -28,17 +28,18 @@ function table(p, cal) { // 着順の並びごとの確率
   return { out: Float64Array.from(out), prob, at };
 }
 
-// odds: 馬番順の単勝オッズ。mine: 自分の勝率（なければ null）。real: 入力された実際のオッズ。edge: 予想とオッズの評価とのずれ（なければ null）
-export function board(odds, cal, mine = null, real = {}, edge = null) {
+// odds: 馬番順の単勝オッズ。mine: 自分の勝率（なければ null）。real: 入力された実際のオッズ。edge: 予想とオッズの評価とのずれ（なければ null）。pull: 自分の補正（対数。なければ null）
+// site はサイトの予想のまま、start は自分の補正を入れたあと、p は自分の勝率も入れたあとの確率
+export function board(odds, cal, mine = null, real = {}, edge = null, pull = null) {
   const raw = odds.map((o) => o ** -cal.b), s = sum(raw), market = raw.map((v) => v / s), base = table(market, cal);
-  const lift = edge && market.map((v, i) => v * Math.exp(edge[i])), all = lift && sum(lift), start = lift ? lift.map((v) => v / all) : market;
+  const bend = (from, by) => { const v = from.map((q, i) => q * Math.exp(by[i])), all = sum(v); return v.map((q) => q / all); }, site = edge ? bend(market, edge) : market, start = pull ? bend(site, pull) : site;
   const fixed = mine ? sum(mine.filter((v) => v != null)) : 0, free = mine ? sum(start.filter((_, i) => mine[i] == null)) : 1;
-  const own = mine?.some((v) => v != null) && fixed < 1 && (free > 0 || Math.abs(fixed - 1) < 1e-9);
-  const p = own ? start.map((v, i) => mine[i] ?? v / free * (1 - fixed)) : start, my = own || edge ? table(p, cal) : base;
+  const typed = mine?.some((v) => v != null) && fixed < 1 && (free > 0 || Math.abs(fixed - 1) < 1e-9);
+  const own = typed || !!pull, p = typed ? start.map((v, i) => mine[i] ?? v / free * (1 - fixed)) : start, my = own || edge ? table(p, cal) : base;
   const rate = cal.rate || RATE, fair = (t, k) => real[t + k] || (t === "win" ? odds[+k] : rate[t] / base.prob[t].get(k)); // 平均の計算に使う配当
   const pay = (t, k) => real[t + k] || (t === "win" ? odds[+k] : Math.max(1, Math.floor(cal.bias[t] * rate[t] / base.prob[t].get(k) * 10) / 10)); // 画面に出す見込み
   const sigma = (t, k) => (t === "win" || real[t + k] ? 0 : cal.sigma[t]); // 見込みと実際のばらつき
-  return { cal, n: odds.length, odds, market, start, model: !!edge, p, own, out: my.out, at: my.at, prob: my.prob, pay, fair, sigma, real, rank: p.map((_, i) => i).sort((a, b) => p[b] - p[a] || odds[a] - odds[b]) };
+  return { cal, n: odds.length, odds, market, site, start, model: !!edge, p, own, typed, out: my.out, at: my.at, prob: my.prob, pay, fair, sigma, real, rank: p.map((_, i) => i).sort((a, b) => p[b] - p[a] || odds[a] - odds[b]) };
 }
 
 const phi = (z) => { const t = 1 / (1 + .2316419 * Math.abs(z)), d = .3989423 * Math.exp(-z * z / 2) * t * (.3193815 + t * (-.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return z > 0 ? 1 - d : d; };

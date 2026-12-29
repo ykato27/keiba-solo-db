@@ -68,6 +68,7 @@ test("控えに仕込まれた文字や、外へ飛ぶ行き先は受け取ら�
 });
 test("形の違う控えは受け取らず、実際に残す形の控えは受け取る", () => {
   const put = (data) => H.restore(JSON.stringify({ app: "kaidoki-keiba", data: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, JSON.stringify(v)])) })); kept.clear();
-  assert.equal(put({ wallet: { limit: 10000, bets: 3 } }), 0); assert.equal(put({ wallet: { limit: 10000, bets: [{ stake: "a", back: 0, on: "2026-12-28" }] } }), 0); assert.equal(put({ duel: { "2027-01-04": { picks: { j1: { no: 1 } } } } }), 0); assert.equal(put({ quiz: { "2026-12-28": 5 } }), 0); assert.equal(put({ notes: { a: null } }), 0); assert.equal(kept.size, 0);
+  assert.equal(put({ wallet: { limit: 10000, bets: 3 } }), 0); assert.equal(put({ wallet: { limit: 10000, bets: [{ stake: "a", back: 0, on: "2026-12-28" }] } }), 0); assert.equal(put({ duel: { "2027-01-04": { picks: { j1: { no: 1 } } } } }), 0); assert.equal(put({ quiz: { "2026-12-28": 5 } }), 0); assert.equal(put({ notes: { a: null } }), 0); assert.equal(put({ tune: { horse: { A: "3" } } }), 0); assert.equal(put({ tune: { horse: 3 } }), 0); assert.equal(kept.size, 0);
+  assert.equal(put({ tune: { horse: { A: 1 }, jockey: {}, pair: { "A/J": -2 } } }), 1);
   assert.equal(put({ wallet: { limit: 10000, unit: 100, bets: [{ on: "2026-12-28", memo: "中山11R 単勝", stake: 100, back: 0 }] }, notes: { r1: { marks: {}, mine: {}, odds: null, real: {}, cart: [], b: { t: "quinella", way: "nagashi", sel: [[], [], []], multi: false } } }, duel: { "2027-01-04": { picks: { j1: { area: "race", no: 1, ours: 2, crowd: 1 } } } }, fans: { A: { area: "nar", since: "2026-12-28", last: ["2026-12-27", "水沢", 9, "ダート", 1400, "良", 10, 1] } }, prefs: { aim: 3 } }), 5);
 });

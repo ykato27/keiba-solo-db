@@ -11,7 +11,7 @@ import { duelView, pick as duelPick } from "./duel.js";
 import { cheer, leave, back, press, star, portrait, search, face, horseLink, calendar } from "./fans.js";
 import { sheet, send } from "./share.js";
 import { fanfareView, playTune } from "./fanfare.js";
-import { esc, pct, yen, n, icon, cap, load, store, today, spent, nm, jn, kanaOf, namesReady } from "./util.js";
+import { inside, esc, pct, yen, n, icon, cap, load, store, today, spent, nm, jn, kanaOf, namesReady } from "./util.js";
 
 const main = document.getElementById("main"), wide = () => matchMedia("(min-width:900px)").matches;
 const wallet = store("wallet", { limit: 10000, unit: 100, bets: [] }), prefs = store("prefs", {}), notes = store("notes", {});
@@ -108,7 +108,6 @@ async function raceCard(x) {
 }
 
 // ---- 名レース。予想してから、本物の映像と払戻で答え合わせをする -----------------------------
-const inside = !/claude/.test(location.hostname); // 見本の置き場所では、ほかのサイトの映像を中で再生できない
 const nosOf = (x, tickets) => tickets.map((t) => ({ t: t.t, stake: t.stake, nos: horsesOf(x, t.key).map((h) => h.no) }));
 const settle = (r, bets) => bets.map((t) => ({ ...t, back: Math.round((r.pay[t.t]?.[t.nos.join("-")] || 0) * t.stake / 100) }));
 const filmButton = (id, name, thumb) => { const face = `${icon("M8 5l11 7-11 7z")}<span><b>レース映像を見る</b><small>JRA公式チャンネル（YouTube）</small></span>`;

@@ -59,10 +59,34 @@ export function fanfareView(inside) {
   <section><h2>競馬場での生演奏</h2><div class="tune"><div class="wrap">${live.map((t) => key({ ...t, short: `${t.name}　${t.who}` })).join("")}</div></div></section>
   <section><h2>地方競馬</h2><p class="sub">2026年8月ごろにまとめられた動画です。</p>${area(NAR, nar)}</section></div></div></div>`;
 }
+const screen = (t, more = "") => { const f = document.createElement("iframe"); f.className = "film"; f.title = `${t.name}のファンファーレ`; f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen"; f.allowFullscreen = true; f.referrerPolicy = "strict-origin-when-cross-origin"; f.src = embed(t) + more; return f; };
 // 選んだ曲を流す。同じ枠の行き先だけを変えると、戻るボタンの履歴がたまるので、枠ごと入れ替える
 export function playTune(root, key) {
   const t = TUNES.find((v) => v.key === key), old = root.querySelector("[data-player]"); if (!t || !old) return;
-  const f = document.createElement("iframe"); f.className = "film"; f.dataset.player = ""; f.title = `${t.name}のファンファーレ`; f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen"; f.allowFullscreen = true; f.referrerPolicy = "strict-origin-when-cross-origin"; f.src = embed(t); old.replaceWith(f);
+  const f = screen(t); f.dataset.player = ""; old.replaceWith(f);
   root.querySelectorAll("[data-tune]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.tune === key));
   root.querySelector("[data-playing]").innerHTML = `<b>${esc(t.name)}</b>　<a href="${watch(t)}" target="_blank" rel="noopener">YouTubeで開く</a><br>動画「${esc(t.title)}」（${esc(t.by)}）`;
+}
+
+// そのレースで流れる曲。G1は開催する競馬場で東西に分かれ、宝塚記念だけは専用の曲。オープンとリステッドは特別の曲を使う
+export function tuneFor(r) {
+  const G1 = ["G1", "クラシック", "ダービー"], own = [r.name, r.title].includes("宝塚記念"), top = r.video || G1.includes(r.cloth);
+  const [course, rank] = own ? [OWN, "宝塚記念"] : top ? [["東京", "中山", "新潟"].includes(r.course) ? "東京・中山" : "京都・阪神", "G1"] : [JRA.find(([c]) => c.split("・").includes(r.course))?.[0], ["G2", "G3"].includes(r.cloth) ? "重賞" : ["特別", "OP"].includes(r.cloth) ? "特別" : "一般"];
+  return jra.find((t) => t.course === course && t.short.startsWith(rank)) ?? null;
+}
+// 発走前に、箱の中で曲を流し、終わったら done を呼ぶ。終わりは再生画面からの知らせで分かる。知らせが来ないときは、曲の長さだけ待つ
+const YT = "https://www.youtube-nocookie.com";
+export function prelude(box, t, volume, done) {
+  const f = screen(t, `&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`), note = document.createElement("p"), skip = document.createElement("button"), long = (t.end - t.start) * 1000; let state = null, level = volume, timer = 0, open = true;
+  const send = (v) => f.contentWindow?.postMessage(JSON.stringify(v), YT), order = (func, ...args) => send({ event: "command", func, args }), wait = (ms) => { clearTimeout(timer); timer = setTimeout(() => finish(true), ms); };
+  const close = () => { if (!open) return; open = false; clearTimeout(timer); clearInterval(call); removeEventListener("message", hear); box.replaceChildren(); box.hidden = true; }, finish = (go) => { if (!open) return; const here = box.isConnected; close(); if (go && here) done(); };
+  const hear = (e) => {
+    if (e.source !== f.contentWindow || e.origin !== YT) return; let m; try { m = JSON.parse(e.data); } catch { return; } if (state === null) { state = -1; clearInterval(call); order("setVolume", level); wait(long + 9e4); note.textContent = "始まらないときは、動画の再生ボタンを押してください。"; }
+    if (m.event === "onError") return finish(true); const now = m.event === "onStateChange" ? m.info : m.info?.playerState; if (now == null || now === state) return; state = now;
+    if (now === 1) { note.textContent = ""; wait(long + 8000); } if (now === 2) clearTimeout(timer); if (now === 0) finish(true);
+  };
+  const call = setInterval(() => (box.isConnected ? send({ event: "listening", id: 1, channel: "widget" }) : close()), 300); addEventListener("message", hear); wait(long + 6000);
+  note.className = "sub"; note.setAttribute("role", "status"); skip.className = "btn line small"; skip.textContent = "飛ばして発走"; skip.onclick = (e) => { e.stopPropagation(); finish(true); };
+  const row = document.createElement("div"); row.append(note, skip); box.replaceChildren(f, row); box.hidden = false; skip.focus({ preventScroll: true });
+  return { close, volume(v) { level = v; order("setVolume", v); } };
 }

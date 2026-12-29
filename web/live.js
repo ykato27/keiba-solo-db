@@ -1,5 +1,6 @@
 // 「走らせる」の画面と、一覧に出す馬の絵。3Dの部品は、開いたときにだけ読み込む。
-import { esc, pct, n, cap, load, store, nm, kanaOf } from "./util.js";
+import { tuneFor, prelude } from "./fanfare.js";
+import { inside, esc, pct, n, cap, load, store, nm, kanaOf } from "./util.js";
 import { webgl, saved, lookOf, touched, splitCap, infoOf } from "./dress.js";
 import { Sound, groundOf } from "./sound.js";
 import { lean, styleOf, prepare, run, paceWord, clock, margin, setting } from "./sim.js";
@@ -21,7 +22,7 @@ document.addEventListener("visibilitychange", () => { if (sound) document.hidden
 const field = (x) => { const g = going ?? x.r.going; return { id: x.r.id, date: x.r.date, time: x.r.time, cloth: x.r.cloth ?? (x.r.video ? "G1" : "一般"), big: !!x.r.video, title: x.r.name || (x.r.nar ? "" : x.r.title) || `${x.r.course}${x.r.no}R`, course: x.r.course, surface: x.r.surface, distance: x.r.distance, going: g, horses: x.hs.map((h, i) => ({ ...h, p: x.b.p[i], lean: lean(h.runs), big: !!x.r.video, racing: true, year: +x.r.date.slice(0, 4), split: splitCap(h, x.hs) })) }; };
 export function runView(x) {
   const race = field(x), all = saved();
-  return `<div class="run"><div class="stage" data-run><canvas tabindex="-1" aria-label="${esc(race.title)}を3Dで走らせる映像" role="img"></canvas><div class="hud" hidden><p class="n" data-left></p><p class="n" data-clock></p></div><ol class="live" hidden aria-label="いまの順位"></ol><div class="tags" aria-hidden="true"></div><p class="credit">シミュレーションです。実際の結果ではありません　地図 © OpenStreetMap contributors</p>${window.AudioContext ? `<div class="mute"><button data-sound>${soundFace()}</button><input type="range" data-volume min="0" max="100" step="5" value="${volume}" aria-label="音量" ${loud ? "" : "hidden"}></div>` : ""}<p class="wait" role="status">馬を用意しています</p><button class="btn go" data-go hidden>${ico("play")}スタート</button></div>
+  return `<div class="run"><div class="stage" data-run><canvas tabindex="-1" aria-label="${esc(race.title)}を3Dで走らせる映像" role="img"></canvas><div class="hud" hidden><p class="n" data-left></p><p class="n" data-clock></p></div><ol class="live" hidden aria-label="いまの順位"></ol><div class="tags" aria-hidden="true"></div><p class="credit">シミュレーションです。実際の結果ではありません　地図 © OpenStreetMap contributors</p>${window.AudioContext ? `<div class="mute"><button data-sound>${soundFace()}</button><input type="range" data-volume min="0" max="100" step="5" value="${volume}" aria-label="音量" ${loud ? "" : "hidden"}></div>` : ""}<p class="wait" role="status">馬を用意しています</p><div class="prelude" data-prelude hidden></div><div class="go" data-ready hidden>${inside && tuneFor(x.r) ? `<button class="btn" data-go="fanfare">${ico("play")}ファンファーレから</button><button class="btn quick" data-go>すぐに発走</button>` : `<button class="btn" data-go>${ico("play")}スタート</button>`}</div></div>
   <div class="runbar"><button class="btn line small" data-toggle disabled>${ico("pause")}<span>一時停止</span></button><button class="btn line small" data-again disabled>別の展開で走らせる</button>${document.documentElement.requestFullscreen ? `<button class="btn line small" data-full>${ico("full")}全画面</button>` : ""}</div>
   <div class="runset"><div><p class="lab">カメラ</p>${seg("cam", Object.entries(VIEWS), camera, "カメラ")}</div><div><p class="lab">馬場</p>${seg("going", GOINGS.map((g) => [g, g]), race.going, "馬場の状態")}</div><div><p class="lab">速さ</p>${seg("rate", [[1, "1倍"], [2, "2倍"], [4, "4倍"]], rate, "再生の速さ")}</div>
     <label class="lab">追いかける馬<select data-follow><option value="">先頭の集団</option>${race.horses.map((h, i) => `<option value="${i}">${h.no}番 ${nm(h)}</option>`).join("")}</select></label></div>
@@ -36,7 +37,7 @@ function how(race, pace) {
 export async function mountRun(x, root) {
   const box = root.querySelector("[data-run]"), $ = (s) => root.querySelector(s), canvas = box.querySelector("canvas"), wait = box.querySelector(".wait"); if (show?.id !== x.r.id) { if (show) going = null; }
   const my = (show = { id: x.r.id, ground: groundOf(x.r.surface, going ?? x.r.going) }); if (sound) sound.kind = my.ground; if (!webgl()) { wait.textContent = "この端末では3Dの映像を表示できません。"; return; }
-  box.querySelector("[data-volume]")?.addEventListener("input", (e) => { volume = +e.target.value; ears.write({ on: loud, volume }); wake(); sound?.volume(volume); });
+  box.querySelector("[data-volume]")?.addEventListener("input", (e) => { volume = +e.target.value; ears.write({ on: loud, volume }); wake(); sound?.volume(volume); my.song?.volume(volume); });
   try {
     const [pace, { stage }] = await Promise.all([load("pace"), import("./race3d.js")]), race = field(x), all = saved(), looks = race.horses.map((h) => lookOf(h, all)), ready = prepare(race, pace), mine = race.horses.map((h, i) => (touched(h, all) ? i : -1)).filter((i) => i >= 0);
     race.star = mine[0] ?? race.horses.reduce((a, h, i) => (h.p > race.horses[a].p ? i : a), 0); // 騎手の目線で乗る馬
@@ -53,9 +54,9 @@ export async function mountRun(x, root) {
       // 名札は、重ならないように3頭まで
       const want = camera === "rider" ? [] : [...new Set([...(follow == null ? [] : [follow]), ...mine])].slice(0, 3); names.forEach((e, i) => { if (!want.includes(i)) e.hidden = true; }); for (const i of want) { const p = s.tag(i), e = tagFor(i); e.hidden = !p; if (p) e.style.transform = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px) translate(-50%,-100%)`; }
     } }); if (show !== my) return view.stop();
-    const next = () => { game = run(ready, seed++); order = ""; }, start = () => { ended = false; $("[data-go]").hidden = true; hud.hidden = live.hidden = false; toggle.disabled = $("[data-again]").disabled = false; view.start(game); };
+    const next = () => { game = run(ready, seed++); order = ""; }, start = () => { my.song?.close(); my.song = null; ended = false; $("[data-ready]").hidden = true; hud.hidden = live.hidden = false; toggle.disabled = $("[data-again]").disabled = false; view.start(game); };
     const chosen = $("[data-follow]")?.value; if (chosen) { follow = +chosen; view.follow(follow); } // 読み込み中に選ばれた馬
-    next(); view.view(camera); view.speed(rate); view.start(game); view.play(false); wait.hidden = true; $("[data-go]").hidden = false; Object.assign(my, { view, start, next, follow: (i) => { follow = i; view.follow(i); }, toggle: () => { if (was === false && ended && view) ended = false; view.play(!was); } });
+    next(); view.view(camera); view.speed(rate); view.start(game); view.play(false); wait.hidden = true; $("[data-ready]").hidden = false; Object.assign(my, { view, start, next, fanfare: () => { $("[data-ready]").hidden = true; my.song = prelude($("[data-prelude]"), tuneFor(x.r), volume, () => show === my && start()); }, follow: (i) => { follow = i; view.follow(i); }, toggle: () => { if (was === false && ended && view) ended = false; view.play(!was); } });
   } catch (e) { if (show === my) wait.textContent = `3Dの映像を読み込めませんでした。${e.message}`; }
 }
 
@@ -66,14 +67,16 @@ export async function pictures(list) { // [{ canvas, h, race, phase }]
   if (!todo.length) return; try { const { photograph } = await import("./poster.js"); if (!todo.some((s) => s.canvas.isConnected)) return; await photograph(todo); for (const s of todo) if (s.canvas.width) { const c = document.createElement("canvas"); c.width = s.canvas.width; c.height = s.canvas.height; c.getContext("2d").drawImage(s.canvas, 0, 0); album.set(s.key, c); } } catch { /* 絵がなくても、一覧は使える */ }
 }
 
+const hear = (on, b = document.querySelector("[data-sound]")) => { loud = on; wake(); ears.write({ on: loud, volume }); if (!loud && sound) { sound.hush(); sound.ctx.suspend(); } show?.song?.volume(loud ? volume : 0); if (b) { b.innerHTML = soundFace(); b.parentElement.querySelector("[data-volume]").hidden = !loud; } };
 // 画面の外側（app.js）から呼ぶ操作。処理したら true を返す
 export function runClick(b, redraw) {
   const d = b.dataset, press = (name) => document.querySelectorAll(`[data-${name}]`).forEach((e) => e.setAttribute("aria-pressed", e === b));
-  if ("sound" in d) { loud = !loud; wake(); ears.write({ on: loud, volume }); if (!loud && sound) { sound.hush(); sound.ctx.suspend(); } b.innerHTML = soundFace(); b.parentElement.querySelector("[data-volume]").hidden = !loud; return true; }
+  if ("sound" in d) { hear(!loud, b); return true; }
+  if (d.go === "fanfare") { hear(true); show?.fanfare?.(); return true; } // 曲を選んだ人には、続く蹄と歓声も聞こえるようにする
   if ("go" in d || "again" in d || "toggle" in d) wake();
   if ("go" in d) { show?.start?.(); return true; } if ("again" in d) { show?.next?.(); show?.start?.(); document.querySelector("[data-run]")?.scrollIntoView({ block: "nearest" }); return true; } if ("toggle" in d) { show?.toggle?.(); return true; }
   if ("full" in d) { document.fullscreenElement ? document.exitFullscreen() : document.querySelector("[data-run]").requestFullscreen(); return true; }
   if (d.cam) { camera = d.cam; press("cam"); show?.view?.view(camera); return true; } if (d.rate) { rate = +d.rate; press("rate"); show?.view?.speed(rate); return true; } if (d.going) { going = d.going; redraw(`[data-going="${d.going}"]`); return true; } return false;
 }
 export const runFollow = (v) => show?.follow?.(v === "" ? null : +v);
-export const leaveRun = () => { show = null; going = null; sound?.hush(); };
+export const leaveRun = () => { show?.song?.close(); show = null; going = null; sound?.hush(); };

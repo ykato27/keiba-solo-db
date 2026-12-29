@@ -32,7 +32,10 @@ async function trial() {
   return `<section class="lead2"><h2>${done ? `今日の腕だめしは${n(done.hits)}/5的中` : "今日の腕だめし"}</h2><p>${done ? `${run}次の5問は明日の0時に出ます。` : `実際にあった5レースで、1着の馬を当てます。相手は、このサイトの予想です。${run}`}${live}</p><p class="row">${done ? `<a class="btn line" href="#quiz">結果を見る</a><a class="btn" href="#duel">本番の5レースを選ぶ</a>` : `<a class="btn" href="#quiz">${a.length ? `${a.length + 1}問目から続ける` : "5問を解く"}</a><a class="btn line" href="#duel">本番の5レースを選ぶ</a>`}</p></section>`;
 }
 export async function fanList() {
-  const all = fans(), rows = []; await Promise.all(["race", "nar"].map(async (area) => { const list = all.filter((f) => (f.area ?? "race") === area); if (!list.length) return; const o = await outings(list, area); rows.push(...list.map((f) => [o.get(f.name), fanRow(f, o.get(f.name), area)])); })); rows.sort((a, b) => (b[0]?.day ?? "").localeCompare(a[0]?.day ?? "")); if (rows.length) return `<ul class="fans">${rows.map((r) => r[1]).join("")}</ul>`;
+  const all = fans(), at = (f) => f.area ?? "race", found = new Map(); await Promise.all(["race", "nar"].map(async (area) => { const list = all.filter((f) => at(f) === area); if (list.length) found.set(area, await outings(list, area)); }));
+  // 走る日の新しい順。同じ日の馬は、推し馬にした日の新しい順のまま（読み終わった順にすると、開くたびに変わる）
+  const rows = all.filter((f) => found.has(at(f))).map((f) => { const o = found.get(at(f)).get(f.name); return [o, fanRow(f, o, at(f))]; }).sort((a, b) => (b[0]?.day ?? "").localeCompare(a[0]?.day ?? ""));
+  if (rows.length) return `<ul class="fans">${rows.map((r) => r[1]).join("")}</ul>`;
   const c = await choices().catch(() => null); return c ? `<p class="sub">推し馬にすると、次に走る日がここに出ます。${esc(c.r.title)}の人気馬から選べます。</p><ul class="fans">${c.list.map((h) => `<li><a href="${horseLink({ ...c, h })}">${cap(h)}<span class="name">${nm(h)}</span></a></li>`).join("")}</ul>` : `<p class="sub">馬の画面で「推し馬にする」を押すと、次に走る日がここに出ます。</p>`;
 }
 // 中央競馬が今日どうなっているか。next は、データがまだ入っていない開催日の一覧

@@ -1,6 +1,7 @@
 export const inside = typeof location === "undefined" || !/claude/.test(location.hostname); // 見本の置き場所では、ほかのサイトの映像を中で再生できない
 export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const pct = (v, d = 0) => `${(v * 100).toFixed(d)}%`;
+export const small = (v) => pct(v, v > 0 && v < .1 ? 1 : 0); // 10%未満は、小数1桁まで
 export const yen = (v) => Math.round(v).toLocaleString("ja-JP");
 export const n = (v) => `<span class="n">${v}</span>`;
 // 日本語の名前。馬は Wikidata（CC0）、騎手は Wikipedia の読みから引く。ない馬は英語の登録名のまま出す
@@ -16,4 +17,13 @@ export const store = (key, base) => ({ // この端末の中だけに保存す�
   write(v) { try { localStorage.setItem(key, JSON.stringify(v)); return true; } catch { return false; } },
 });
 export const today = () => new Date().toLocaleDateString("sv-SE");
+// 日付は "2026-12-28"、時刻は "9:50" の形で届く
+export const monthDay = (d) => `${+d.slice(5, 7)}月${+d.slice(8)}日`, slash = (d) => `${+d.slice(5, 7)}/${+d.slice(8)}`;
+export const dayName = (d) => `${monthDay(d)}（${"日月火水木金土"[new Date(`${d}T00:00`).getDay()]}）`;
+export const startOf = ({ date, time }) => new Date(`${date}T${time.padStart(5, "0")}`);
 export const spent = (w) => w.bets.filter((b) => b.on.startsWith(today().slice(0, 7))).reduce((a, b) => a + b.stake, 0);
+export const roomOf = (w) => Math.max(0, w.limit - spent(w)); // 今月、あといくら買えるか
+// 結果の1〜3着
+export const podium = (hs) => `<div class="podium">${hs.map((h) => `<div><span class="n">${h.finish}<small>着</small></span>${cap(h)}<b>${nm(h)}</b><small>${h.odds?.toFixed(1) ?? "―"}倍</small></div>`).join("")}</div>`;
+export const topThree = (r) => r.horses.filter((h) => h.finish > 0 && h.finish < 4).sort((a, b) => a.finish - b.finish).slice(0, 3);
+export function saveFile(name, blob) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }

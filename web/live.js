@@ -1,12 +1,12 @@
 // 「走らせる」の画面と、一覧に出す馬の絵。3Dの部品は、開いたときにだけ読み込む。
 import { tuneFor, prelude } from "./fanfare.js";
-import { inside, esc, pct, cap, load, store, nm, kanaOf } from "./util.js";
+import { inside, esc, small, cap, load, store, nm, kanaOf } from "./util.js";
 import { webgl, saved, lookOf, touched, splitCap, infoOf } from "./dress.js";
 import { Sound, groundOf } from "./sound.js";
 import { lean, styleOf, prepare, run, paceWord, clock, margin, setting } from "./sim.js";
 
 const GOINGS = ["良", "稍重", "重", "不良"], VIEWS = { tv: "中継", side: "並走", rider: "騎手の目線", front: "正面", sky: "空から" }, pathD = { play: "M8 5l11 7-11 7z", pause: "M8 5v14M16 5v14", full: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", on: "M4 10v4h3l5 4V6L7 10zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11", off: "M4 10v4h3l5 4V6L7 10zM16 10l5 5M21 10l-5 5" };
-const ico = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${pathD[k]}"/></svg>`, small = (v) => pct(v, v > 0 && v < .1 ? 1 : 0);
+const ico = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${pathD[k]}"/></svg>`;
 const seg = (name, list, now, label) => `<div class="seg" role="group" aria-label="${label}">${list.map(([k, v]) => `<button data-${name}="${k}" aria-pressed="${k === now}">${v}</button>`).join("")}</div>`;
 let show = null, going = null, camera = "tv", rate = 1; // いま開いているレースの再現
 

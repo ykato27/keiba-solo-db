@@ -1,4 +1,6 @@
 // 画像を1枚作って、共有するか保存する。画像は端末の中で作り、どこにも送らない。
+import { saveFile } from "./util.js";
+
 // 公開先。move.js にも同じ値があるが、あちらは読み込むだけで引っ越しの処理が動くので、ここから使わない
 export const HOME = "https://kaidoki-keiba.pages.dev";
 const FONT = '"Hiragino Sans","Noto Sans JP",sans-serif', BRAND = 92;
@@ -12,5 +14,5 @@ export async function sheet(w, h, draw) { // 生成り色の地に、下の帯�
 export async function send(canvas, name, text = "", path = "") {
   const blob = await new Promise((ok) => canvas.toBlob(ok, "image/png")), file = new File([blob], `${name}.png`, { type: "image/png" }), body = text.includes(HOME) ? text : `${text}\n${HOME}/${path}`;
   if (matchMedia("(pointer:coarse)").matches && navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], text: body }); return "共有しました。"; } catch (e) { if (e.name === "AbortError") return ""; } }
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); return "画像を保存しました。";
+  saveFile(file.name, blob); return "画像を保存しました。";
 }

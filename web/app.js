@@ -151,7 +151,10 @@ const PRESS = { // 案内を消してから動くもの
   empty(d, b, m) { m.cart = []; m.real = {}; return again(); },
   copy(d, b, m) { const p = propose(X.b, { aim: want.aim, cover: want.cover && canCover(), budget: want.budget, axis: X.axis, prefer: X.prefer, drop: X.drop }), c = p.compare.find((q) => q.legs[0].t === picked.type) || p.best; m.cart = pack(X, c.legs); keep(); location.hash = `${X.base}-build`; },
   async save(d) {
-    const tell = (text) => { const s = main.querySelector(".saved, .save p"); s.textContent = text; s.setAttribute("role", "status"); }, room = roomOf(wallet.read());
+    const tell = (text) => { // ボタンのそばに出す。上限を使い切って買い目が消えたときや、買い目がたたまれたときは、画面の上に出す
+      let s = main.querySelector(".saved, .save p"); if (!s || s.closest("details:not([open])")) { s = main.querySelector(".race > [role=status]"); scrollTo(0, 0); }
+      if (s) { s.textContent = text; s.setAttribute("role", "status"); } // 描き直す間に、ほかのページへ移っていたら出さない
+    }, room = roomOf(wallet.read());
     if (+d.stake > room) return tell(`今月の残りは${yen(room)}円です。上限を超えるので記録しませんでした。`);
     const ok = editWallet((w) => w.bets.unshift({ on: today(), memo: d.save, stake: +d.stake, back: 0 })); await again("[data-save]"); tell(ok ? "記録しました。払戻は「収支」で入力できます。" : "この端末では記録を保存できません。");
   },

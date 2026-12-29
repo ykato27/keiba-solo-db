@@ -7,7 +7,7 @@ import { outfit, shown } from "./gear.js";
 const ROWS = 42, CELL = 320, COLS = 6;
 let assets;
 const grab = async (f, kind) => { const r = await fetch(`avatar/${f}`); if (!r.ok) throw new Error(`${f}（${r.status}）`); return r[kind](); };
-export const loadAvatar = () => (assets ??= Promise.all([grab("rig.json", "json"), grab("gait.json", "json"), ...["near", "mid", "far", "flesh"].map(unpack), texture("coat")]).then(([rig, gait, near, mid, far, flesh, coat]) => ({ rig, gait, coat, anim: bake(rig, gait), flesh: muscles(flesh), near: outfit(shape(near)), mid: outfit(shape(mid), .6), far: outfit(shape(far), .35) })).catch((e) => { assets = null; throw e; }));
+export const loadAvatar = () => (assets ??= Promise.all([grab("rig.json", "json"), grab("gait.json", "json"), ...["near", "mid", "far", "flesh"].map(unpack), texture("coat")]).then(([rig, gait, near, mid, far, flesh, coat]) => ({ rig, gait, coat, anim: bake(rig, gait), side: sway(rig, gait), flesh: muscles(flesh), near: outfit(shape(near)), mid: outfit(shape(mid), .6), far: outfit(shape(far), .35) })).catch((e) => { assets = null; throw e; }));
 const unpack = async (n) => { const r = await fetch(`avatar/${n}.bin`); if (!r.ok) throw new Error(`${n}.bin（${r.status}）`); return new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(); };
 export const texture = (name, color) => new Promise((ok, ng) => new T.TextureLoader().load(`avatar/${name}.webp`, (t) => { t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; if (color) t.colorSpace = T.SRGBColorSpace; ok(t); }, undefined, () => ng(new Error(`${name}.webp`))));
 
@@ -29,26 +29,34 @@ function seated(bones) {
   for (const s of ["L", "R"]) Object.assign(a, { [`leg${s}`]: t1 - pelvis, [`calf${s}`]: t2 - t1, [`foot${s}`]: -t2, [`upper${s}`]: u1 - chest, [`lower${s}`]: u2 - u1, [`hand${s}`]: -.25 - u2 }); return { a, shift };
 }
 // 骨ごとの回転と移動を、こま×骨の表にする。並びは、道中48こま、立った姿勢1こま、続けて、追う・左鞭・右鞭・上体を起こす、が48こまずつ。最後の1こまは、騎手が座って待つ姿勢
-function bake(rig, gait) {
+export function bake(rig, gait) {
   const N = gait.frames, B = rig.bones.length, ways = [gait.cruise, gait.drive, gait.whipL, gait.whipR, gait.up], W = N * 5 + 2, sit = seated(rig.bones), d = new Float32Array(W * B * 4), turn = [], px = [], pz = [];
   for (let col = 0; col < W; col++) { const wait = col === W - 1, way = col === N || wait ? null : ways[col < N ? 0 : 1 + Math.floor((col - N - 1) / N)], f = col < N ? col : (col - N - 1) % N; for (let b = 0; b < B; b++) {
     const [name, q, x, , z] = rig.bones[b], a = way ? way.rot[b][f] : wait ? sit.a[name] ?? 0 : 0; let X, Z, A;
     if (q < 0) { X = x; Z = z + (way ? gait.root[f] : 0); A = a; } else { const [, , qx, , qz] = rig.bones[q], c = Math.cos(turn[q]), s = Math.sin(turn[q]); X = px[q] + c * (x - qx) - s * (z - qz); Z = pz[q] + s * (x - qx) + c * (z - qz); A = turn[q] + a; }
     if (name === "hips" && (way || wait)) { const [u, v] = way ? way.hips[f] : sit.shift; X += u; Z += v; }
+    if (way && gait.limb[name]) { X += gait.limb[name][f][0]; Z += gait.limb[name][f][1]; } // 腰と胸のねじれで動く、脚の付け根
     turn[b] = A; px[b] = X; pz[b] = Z; const c = Math.cos(A), s = Math.sin(A); d.set([c, s, X - c * x + s * z, Z - s * x - c * z], (b * W + col) * 4);
   } }
   const t = new T.DataTexture(d, W, B, T.RGBAFormat, T.FloatType); t.needsUpdate = true;
-  // 走っているときの、ひづめの位置 [前後, 左右, 高さ]。足もとの影と、蹴り上げる土に使う
-  const feet = ["hhoofL", "hhoofR", "hoofL", "hoofR"].map((k) => [rig.bones.findIndex((b) => b[0] === k), rig.tip[k]]); t.foot = (k, phase) => { const [b, p] = feet[k], f = ((phase % 1) + 1) % 1 * N, a = Math.floor(f) % N, g = f - Math.floor(f), at = (c) => { const i = (b * W + c) * 4; return [d[i] * p[0] - d[i + 1] * p[2] + d[i + 2], d[i + 1] * p[0] + d[i] * p[2] + d[i + 3]]; }, u = at(a), v = at((a + 1) % N); return [u[0] + (v[0] - u[0]) * g, p[1], u[1] + (v[1] - u[1]) * g]; };
+  // 走っているときの、ひづめの位置 [前後, 左右, 高さ]。足もとの影と、蹴り上げる土に使う。amp は動きの大きさ（0 = 立った姿勢）
+  const feet = ["hhoofL", "hhoofR", "hoofL", "hoofR"].map((k) => [rig.bones.findIndex((b) => b[0] === k), rig.tip[k], k]); t.foot = (k, phase, amp = 1) => { const [b, p] = feet[k], f = ((phase % 1) + 1) % 1 * N, a = Math.floor(f) % N, g = f - Math.floor(f), at = (c) => { const i = (b * W + c) * 4; return [d[i] * p[0] - d[i + 1] * p[2] + d[i + 2], d[i + 1] * p[0] + d[i] * p[2] + d[i + 3]]; }, u = at(a), v = at((a + 1) % N); const e = gait.side[feet[k][2]][Math.round(f) % N], x = u[0] + (v[0] - u[0]) * g, z = u[1] + (v[1] - u[1]) * g; return [p[0] + (x - p[0]) * amp, p[1] + (e[2] - e[0] * z) * amp, p[2] + (z - p[2]) * amp]; };
   return t;
+}
+// 左右の動き。骨×こまの表で、値は [前後の軸まわりの傾き, 上下の軸まわりの向き, 左右のずれ, 胴と騎手は1・脚は0]。並びは、道中・左鞭・右鞭が48こまずつ
+export function sway(rig, gait) {
+  const N = gait.frames, B = rig.bones.length, d = new Float32Array(N * 3 * B * 4); rig.bones.forEach(([name], b) => [gait.side, gait.sideWhip.L, gait.sideWhip.R].forEach((from, w) => { for (let f = 0; f < N; f++) d.set((from[name] ?? gait.side[name])[f], (b * N * 3 + w * N + f) * 4); }));
+  const t = new T.DataTexture(d, N * 3, B, T.RGBAFormat, T.FloatType); t.needsUpdate = true; return t;
 }
 
 const VERT = `
 attribute vec2 aUv; attribute vec4 aBone, aWeight; attribute float aPart, aFlesh; attribute vec4 iPos, iMove, iMore, iMode;
-uniform sampler2D uAnim, uLook, uShift, uFace; uniform float uTime, uEyes, uPix; uniform int uRows, uStand;
+uniform sampler2D uAnim, uSide, uLook, uShift, uFace; uniform float uTime, uEyes, uPix; uniform int uRows, uStand;
 varying vec3 vRest, vRestN; varying vec2 vPat; varying float vAO; flat varying int vPart, vSlot; flat varying float vMir, vMud;
 vec4 frameAt(int from, int b){ float f = fract(iMove.x) * 48.; int a = int(f), c = (a + 1) % 48; return mix(texelFetch(uAnim, ivec2(from + a, b), 0), texelFetch(uAnim, ivec2(from + c, b), 0), fract(f)); }
 vec4 bonePose(int b){ vec4 g = frameAt(0, b); if (iMore.x > .001) g = mix(g, frameAt(49, b), iMore.x); if (iMode.x > .001) g = mix(g, frameAt(iMode.z > 0. ? 97 : 145, b), iMode.x); if (iMode.y > .001) g = mix(g, frameAt(193, b), iMode.y); return mix(texelFetch(uAnim, ivec2(uStand, b), 0), g, iMove.y); }
+vec4 sideAt(int from, int b){ float f = fract(iMove.x) * 48.; int a = int(f), c = (a + 1) % 48; return mix(texelFetch(uSide, ivec2(from + a, b), 0), texelFetch(uSide, ivec2(from + c, b), 0), fract(f)); }
+vec4 sidePose(int b, bool man){ vec4 g = sideAt(0, b); if (man && iMode.x > .001) g = mix(g, sideAt(iMode.z > 0. ? 48 : 96, b), iMode.x); return g; }
 vec3 headAt(vec3 p){ vec2 d = p.xz - vec2(1.185, 1.990); return vec3(.575 * d.x - .818 * d.y, -.818 * d.x - .575 * d.y, p.y); }
 float wrapAt(float z, float soft, float kind){ vec2 r = kind > 2.5 ? vec2(.150, .285) : vec2(.222, .478); return smoothstep(r.x - soft, r.x, z) * smoothstep(r.y + soft, r.y, z); }
 float maskAt(vec3 p, float kind){ if (kind > 7.5 && kind < 8.5) return 0.; vec3 h = headAt(p); if (p.x < 1.02 || p.z < 1.5) return 0.; float ear = step(h.y, -.004) * step(h.x, .06); return max(ear, smoothstep(-.050, -.040, h.x - .42 * h.y) * smoothstep(.292, .282, h.x + .06 * h.y)); }
@@ -68,12 +76,14 @@ void horseSkin(out vec3 P, out vec3 N){
   }
   if (part == 0 && mask.w > .5) p += n * .0055 * maskAt(p, mask.w);
   if (part == 0 && position.z < .24) { float w = texelFetch(uLook, ivec2(slot, position.x > 0. ? 15 : 16), 0).w; if (w > .5) p += n * (w > 1.5 ? .010 : .006) * wrapAt(position.z * 2.4, .012, w); } // 脚に巻いた物の厚み
-  vec4 m = vec4(0.); for (int i = 0; i < 4; i++) if (aWeight[i] > 0.) m += bonePose(int(aBone[i] + .5)) * aWeight[i];
+  vec4 m = vec4(0.), e = vec4(0.); for (int i = 0; i < 4; i++) if (aWeight[i] > 0.) { int b = int(aBone[i] + .5); m += bonePose(b) * aWeight[i]; e += sidePose(b, man) * aWeight[i]; }
   vec3 q = vec3(m.x * p.x - m.y * p.z + m.z, p.y, m.y * p.x + m.x * p.z + m.w); n = normalize(vec3(m.x * n.x - m.y * n.z, n.y, m.y * n.x + m.x * n.z));
+  e.xyz *= iMove.y; q += vec3(-e.w * e.y * q.y, e.z + e.y * q.x - e.x * q.z, e.w * e.x * q.y); n = normalize(n + vec3(-e.y * n.y, e.y * n.x - e.x * n.z, e.x * n.y)); // 左右の動き。腰と胸のねじれ、脚の開き閉じ
   if (part == 1) { float u = aUv.x, k = aUv.y * 40., a = iMove.y, w = sin(uTime * (3. + 7. * a) + k + p.x * 5. + float(slot) * 1.7), tail = step(p.x, -.5);
     q += u * u * vec3(-.13 * a * (1. - tail) - .02, (.018 + .03 * a) * w + a * .03 * (1. - tail), a * (.07 + .05 * sin(iMove.x * 6.283 + k)) * (1. - tail) + .012 * w * a);
     vec3 eye = cameraPosition - iPos.xyz; q += n * min(.007, uPix * length(eye)) * (1. - .85 * u); q.z -= u * u * (.02 + .03 * fract(float(slot) * .618)) * a; // 遠くても細い線が途切れないように、画素の幅まで太らせる
-    q.y += tail * u * .05 * sin(uTime * (1.1 + 5. * a) - u * 2.5 + float(slot)); q.z += tail * u * u * a * .10 * sin(iMove.x * 6.283 - u * 2.2 + .6); }
+    q.y += tail * u * .05 * sin(uTime * (1.1 + 5. * a) - u * 2.5 + float(slot)); q.z += tail * u * u * a * .10 * sin(iMove.x * 6.283 - u * 2.2 + .6);
+    vec3 lump = tail > .5 ? normalize(vec3((p.x + 1.09) * 1.2, p.y, .02)) : normalize(vec3(-.25, sign(p.y + .001) * .45, .85)); lump = vec3(m.x * lump.x - m.y * lump.z, lump.y, m.y * lump.x + m.x * lump.z); n = normalize(mix(n, lump, .7)); } // 光は、毛の1本ずつではなく、束の丸みで受ける
   if (part == 24 || part == 25) { float u = aUv.x; q += iMove.y * u * u * vec3(.0, .020 * sin(uTime * 7. + u * 3. + float(slot)), .034 * (.6 + sin(iMove.x * 6.283 - u * 2.4))); } // 結んだ髪は、背中で跳ねる
   if (part == 6) q += n * iMove.y * .013 * sin(uTime * 34. + p.x * 22. + p.y * 9. + float(slot)) * smoothstep(.95, .1, aUv.x);
   if (part == 3) q += n * iMove.y * .012 * smoothstep(.16, .42, abs(aUv.y)) * (.5 + .5 * sin(uTime * 23. + p.x * 14. + aUv.y * 18. + float(slot)));
@@ -110,7 +120,7 @@ vec3 coatColor(vec3 p, vec3 n){
   if (kind == 5) { vec3 q = p + (vec3(hair(p, n, 2.3).g, hair(p, n, 3.1).g, hair(p, n, 2.7).g) - .5) * .085; float zone = .24 + .78 * smoothstep(.30, .80, hair(p, n, .55).g + (head || p.x > .35 ? .16 : p.x < -.45 ? .10 : -.02)), spot = max(hair(q, n, .62).b, .82 * hair(q + .3, n, 1.35).b) * zone + (t.r - .5) * .10; c = mix(c, vec3(.060, .032, .021) * (.7 + .7 * t.r), smoothstep(.44, .60, spot) * smoothstep(.5, .7, p.z)); } // ぶち
   c *= 1. + (1. - grey) * .10 * (hair(p, n, .95).b - .5) * smoothstep(1.1, 1.4, p.z) * step(p.x, -.1);
   float low = p.z + (big.g - .5) * .16 + (t.r - .5) * .05, pt = L1.w * smoothstep(.72, .46, low); c = mix(c, L1.rgb * (.8 + .4 * t.r), pt);
-  float sweat = smoothstep(.35, .75, big.g + .35 * smoothstep(.55, .2, distance(p.xz, vec2(.78, 1.42))) + .30 * smoothstep(.30, .1, distance(p.xz, vec2(-.55, 1.02)))) * smoothstep(.75, 1., p.z); c *= 1. - .26 * sweat * (1. - .5 * grey); gRough = mix(.50, .37, sweat) + .10 * t.r; gBump = t.r * .0008; gSheen = 1.;
+  float sweat = smoothstep(.35, .75, big.g + .35 * smoothstep(.55, .2, distance(p.xz, vec2(.78, 1.42))) + .30 * smoothstep(.30, .1, distance(p.xz, vec2(-.55, 1.02)))) * smoothstep(.75, 1., p.z); c *= 1. - .26 * sweat * (1. - .5 * grey); gRough = mix(.43, .33, sweat) + .10 * t.r; gBump = t.r * .0006; gSheen = 1.;
   if (head) { float nose = smoothstep(.40, .56, h.x + (big.g - .5) * .10); c = mix(c, L3.rgb * (.85 + .3 * t.r), nose * .88); c = mix(c, L1.rgb, L1.w * smoothstep(-.045, -.09, h.y) * .8);
     float face = L2.w, w = 0., jag = (t.r - .5) * .010 + (big.g - .5) * .016; float f = h.x;
     if (face == 5.) w = .115 * smoothstep(.03, .10, f) * mix(1., .80, smoothstep(.3, .5, f)); if (face == 1. || face == 4.) w = .026 * sqrt(max(0., 1. - pow((f - .135) / .045, 2.))); if (face == 2.) w = .024 * smoothstep(.06, .11, f) * mix(1., .35, smoothstep(.14, .34, f)) * smoothstep(.47, .43, f); if (face == 3.) w = .037 * smoothstep(.04, .10, f) * smoothstep(.62, .56, f) * mix(1., .72, smoothstep(.2, .35, f)); if (face == 4.) w = max(w, .020 * smoothstep(.49, .52, f));
@@ -140,7 +150,7 @@ vec3 paint(){
   if (vPart == 0 && gl_FrontFacing != (vMir > 0.)) discard; // 曲げた所で皮膚が折れ重なった裏側は、描かない
   vec3 p = vRest, n = normalize(vRestN); gRough = .6; gMetal = 0.; gBump = 0.; gSheen = 0.; vec4 a, b; float d;
   if (vPart == 0) return coatColor(p, n);
-  if (vPart == 1) { if (p.x > -.5) { float mane = LOOK(19).w; if (mane > .5 && vPat.x > (mane > 1.5 ? .0 : .16) || LOOK(24).w > .5 && p.x > .39 && p.x < .76) discard; } float s = texture2D(uCoat, vec2(vPat.x * .5, p.y * 5. + p.x * 3. + vPat.y * 7.)).r; gRough = .62; gBump = 0.; gSheen = .5; return LOOK(2).rgb * (.55 + .8 * s) * (.8 + .4 * fract(vPat.y * 91.7)); }
+  if (vPart == 1) { if (p.x > -.5) { float mane = LOOK(19).w; if (mane > .5 && vPat.x > (mane > 1.5 ? .0 : .16) || LOOK(24).w > .5 && p.x > .39 && p.x < .76) discard; } float s = texture2D(uCoat, vec2(vPat.x * .5, p.y * 5. + p.x * 3. + vPat.y * 7.)).r; gRough = .46; gBump = 0.; gSheen = .35; return LOOK(2).rgb * (.72 + .50 * s) * (.90 + .20 * fract(vPat.y * 91.7)) * mix(.80, 1.22, vPat.x); } // 毛束。付け根は暗く、先は日に焼けて明るい
   if (vPart == 2) { gRough = .03; vec3 q = normalize(vec3(.42, sign(p.y) * .72, .55)), iris = vec3(.030, .013, .006); if (mod(LOOK(25).w, 2.) > .5) { vec2 e = headAt(p).xy - vec2(.184, .098); float r = length(p.xz - vec2(1.2466, 1.8084)); iris = mix(vec3(.10, .25, .42) * (.7 + .6 * fract(r * 210.)), vec3(.008), smoothstep(.0095, .0070, length((p.xz - vec2(1.2466, 1.8084)) * vec2(.62, 1.25)))); iris = mix(iris, vec3(.02), smoothstep(.017, .022, r)); } return mix(iris, vec3(1.), smoothstep(.965, .985, dot(n, q)) * .8); }
   if (vPart == 3) { a = LOOK(14); float side = step(0., vPat.y), U = clamp(vPat.x, 0., 1.), V = clamp((abs(vPat.y) - .08) / .38, 0., 1.); U = clamp(U * 1.113 + mix(.262, .135, step(.69, V)), 0., 1.); vec2 cell = vec2(mod(float(vSlot), ${COLS}.), floor(float(vSlot) / ${COLS}.)), uv = (cell + vec2(mix(U, 1. - U, side), V) * .96 + .02) / ${COLS}., k = vec2(1.113, 1. / .38) / ${COLS}.; vec3 c = textureGrad(uCloth, vec2(uv.x, 1. - uv.y), dFdx(vPat) * k, dFdy(vPat) * k).rgb; float w = sin(p.x * 1500.) * sin(vPat.y * 1500.); gRough = .85; gBump = w * .00008; return c * (.97 + .03 * w); }
   if (vPart == 4) { vec3 g = hair(p, n, 5.); gBump = g.r * .0004; gRough = .42; vec3 c = LOOK(19).rgb; if (p.x > 1.) { vec3 h = headAt(p); b = LOOK(20); if (b.w > .5 && h.x > .004 && h.x < .092 && h.y < .050 && p.z > 1.912) { c = b.rgb; if (b.w > 1.5) { float bead = abs(fract(h.z * 46.) - .5); c = mix(vec3(.80), b.rgb, edge((bead - .26) * .02)); gRough = .18; } } }
@@ -179,7 +189,7 @@ function materials(uniforms) {
   coat.onBeforeCompile = (s) => { Object.assign(s.uniforms, uniforms);
     s.vertexShader = add(s.vertexShader, VERT, { "#include <beginnormal_vertex>": "vec3 hP, objectNormal; horseSkin(hP, objectNormal);", "#include <begin_vertex>": "vec3 transformed = hP;" });
     s.fragmentShader = add(s.fragmentShader, FRAG, { "#include <color_fragment>": "diffuseColor.rgb = paint(); if (vMud > .01) { float m = .75 * hair(vRest, normalize(vRestN), 4.3).g + .75 * hair(vRest, normalize(vRestN), 13.).g, face = smoothstep(-.4, .9, normalize(vRestN).x) * .5 + smoothstep(1.3, .5, vRest.z) * .45; float on = smoothstep(1.16, 1.00, m * .62 + vMud * (.22 + face * .75) + .28); diffuseColor.rgb = mix(diffuseColor.rgb, uMud, (1. - on) * .86); gRough = mix(gRough, .6, 1. - on); gSheen *= on; }", "#include <roughnessmap_fragment>": "float roughnessFactor = gRough;", "#include <metalnessmap_fragment>": "float metalnessFactor = gMetal;", "#include <aomap_fragment>": "reflectedLight.indirectDiffuse *= vAO; reflectedLight.indirectSpecular *= vAO * vAO; reflectedLight.directDiffuse *= mix(1., vAO, .35);", "#include <normal_fragment_maps>": "normal = bumped(-vViewPosition, normal, gBump, faceDirection);",
-      "#include <lights_fragment_end>": "#include <lights_fragment_end>\n float rim = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 4.); reflectedLight.indirectSpecular += gSheen * rim * .03 * mix(vec3(.35, .42, .5), diffuseColor.rgb * 2., .5); reflectedLight.directSpecular *= 1. - gSheen * .45; reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, reflectedLight.indirectSpecular * (.22 + diffuseColor.rgb * 3.), gSheen); // 空の映り込みは毛の色に染まり、輪郭が灰色に浮かない\n ", "#include <dithering_fragment>": "#include <dithering_fragment>\n if (uMark > .5) gl_FragColor = vec4(1., 0., 1., 1.); else gl_FragColor.a = uSolid;" }); };
+      "#include <lights_fragment_end>": "#include <lights_fragment_end>\n float rim = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 4.); reflectedLight.indirectSpecular += gSheen * rim * .03 * mix(vec3(.35, .42, .5), diffuseColor.rgb * 2., .5); reflectedLight.directSpecular *= mix(vec3(1.), .50 + diffuseColor.rgb * 1.6, gSheen); reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, reflectedLight.indirectSpecular * (.22 + diffuseColor.rgb * 3.), gSheen); // 空の映り込みは毛の色に染まり、輪郭が灰色に浮かない\n ", "#include <dithering_fragment>": "#include <dithering_fragment>\n if (uMark > .5) gl_FragColor = vec4(1., 0., 1., 1.); else gl_FragColor.a = uSolid;" }); };
   depth.onBeforeCompile = (s) => { Object.assign(s.uniforms, uniforms); s.vertexShader = add(s.vertexShader, VERT, { "#include <begin_vertex>": "vec3 hP, hN; horseSkin(hP, hN); vec3 transformed = hP;" }); };
   return { coat, depth };
 }
@@ -192,7 +202,7 @@ export class Herd {
   constructor(assets, count) {
     this.count = count; this.at = Array.from({ length: count }, () => ({ x: 0, y: 0, z: 0, yaw: 0, phase: 0, amp: 0, roll: 0, pitch: 0, drive: 0, whip: 0, up: 0, hand: 1, mud: 0, size: 1, lead: 1, hide: false }));
     this.look = new T.DataTexture(new Float32Array(count * ROWS * 4), count, ROWS, T.RGBAFormat, T.FloatType); this.board = document.createElement("canvas"); this.board.width = this.board.height = CELL * COLS; this.cloth = new T.CanvasTexture(this.board); this.cloth.colorSpace = T.SRGBColorSpace; this.cloth.anisotropy = 8;
-    this.uniforms = { uAnim: { value: assets.anim }, uLook: { value: this.look }, uCoat: { value: assets.coat }, uCloth: { value: this.cloth }, uShift: { value: assets.flesh.shift }, uFace: { value: assets.flesh.face }, uRows: { value: assets.flesh.rows }, uStand: { value: 48 }, uTime: { value: 0 }, uMark: { value: 0 }, uMud: { value: new T.Color(.16, .13, .10) }, uEyes: { value: -1 }, uArm: { value: assets.rig.arm.map((a) => new T.Vector3(...a)) }, uPix: { value: 0 }, uSolid: { value: 1 } };
+    this.uniforms = { uAnim: { value: assets.anim }, uSide: { value: assets.side }, uLook: { value: this.look }, uCoat: { value: assets.coat }, uCloth: { value: this.cloth }, uShift: { value: assets.flesh.shift }, uFace: { value: assets.flesh.face }, uRows: { value: assets.flesh.rows }, uStand: { value: 48 }, uTime: { value: 0 }, uMark: { value: 0 }, uMud: { value: new T.Color(.16, .13, .10) }, uEyes: { value: -1 }, uArm: { value: assets.rig.arm.map((a) => new T.Vector3(...a)) }, uPix: { value: 0 }, uSolid: { value: 1 } };
     const { coat, depth } = materials(this.uniforms); this.material = coat;
     this.level = ["near", "mid", "far"].map((k) => { const s = assets[k], g = new T.InstancedBufferGeometry(), attr = (n, a, size, unit) => g.setAttribute(n, new T.BufferAttribute(a, size, unit));
       attr("position", s.p, 3, true); attr("aUv", s.u, 2, true); attr("normal", s.n, 4, true); attr("aBone", s.b, 4, false); attr("aWeight", s.w, 4, true); attr("aPart", s.s, 1, false); attr("aFlesh", s.m, 1, false); g.setIndex(new T.BufferAttribute(s.i, 1));

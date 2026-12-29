@@ -5,7 +5,7 @@ import { CAPS } from "./looks.js";
 import { loadCourse, route, sunAt } from "./course.js";
 import { build, blades, ridgeOf, V, mix, clamp, soft, mesh, STALL, FIRST } from "./world.js";
 import { Film, skyDome } from "./film.js";
-import { STEP, STRIDE, strideAt, seeded } from "./sim.js";
+import { STEP, ampAt, seeded } from "./sim.js";
 import { LANDING, crossed, cheer } from "./sound.js";
 
 // 蹴り上げる芝のかけら・砂・水しぶき。1つずつ形・傾き・回り方が違う
@@ -49,15 +49,15 @@ export async function stage(canvas, race, looks, { onTick, sound = () => null } 
       const q = o.x - D - NOSE, w = P.at(q, o.y), H = herd.at[i], slide = (game.y[i][b] - game.y[i][a - 1]) / (2 * STEP) / Math.max(4, o.v), left = D - o.x, bend = w.bend > .0016;
       // 手前。曲がり角は内側の脚、直線に入ると反対に替える。替えるのは、4本の脚が集まる一瞬
       const want = (P.left ? -1 : 1) * (bend ? 1 : left < 60 + o.turn * D * .02 || left > P.straight - 40 - o.turn * 60 ? (left > D - 220 ? -1 : -1) : -1); if (want !== o.lead && ((o.ph % 1) > .76 && (o.ph % 1) < .9 || dt === 0)) o.lead = want;
-      H.x = w.x; H.y = w.h - sink * soft(o.v / 4); H.z = w.z; H.yaw = w.yaw - P.side * slide * (t > 1 ? 1 : 0); H.phase = o.ph; H.amp = soft(o.v / 5) * clamp(strideAt(o.v) * game.gait[i] / STRIDE / o.size, .3, 1.09); H.roll = -P.side * Math.atan(o.v * o.v * w.bend / 9.8) * .55; H.pitch = P.slope(q, o.y); H.lead = o.lead; H.size = o.size;
+      H.x = w.x; H.y = w.h - sink * soft(o.v / 4); H.z = w.z; H.yaw = w.yaw - P.side * slide * (t > 1 ? 1 : 0); H.phase = o.ph; H.amp = ampAt(o.v, game.gait[i], o.size); H.roll = -P.side * Math.atan(o.v * o.v * w.bend / 9.8) * .55; H.pitch = P.slope(q, o.y); H.lead = o.lead; H.size = o.size;
       // 騎手の動き。直線では馬ごとに違う所から追い始め、鞭は4完歩に1回（決まりの回数に収まる）。ゴールの後は上体を起こす
       const after = t - game.finish[i], over = soft((after - .5) / 1.6), beat = Math.floor(o.ph) + i, f = o.ph - Math.floor(o.ph); H.drive = soft((o.ask - left) / 45) * (1 - over); H.hand = o.hand * (P.left ? -1 : 1) * -1; H.whip = o.stick && left < o.ask - 90 && after < 0 && beat % 4 === 0 ? soft(f / .14) * soft((1 - f) / .16) : 0; H.up = over; H.drive = Math.max(H.drive, .9 * soft(o.v / 2) * (1 - soft((o.x - 26) / 40))); H.pitch += .13 * soft(o.v / 2) * (1 - soft((o.x - 2) / 16)); // 発走直後は、後肢で踏み込んで前が浮く
       H.mud = P.turf ? (wet > .5 ? .30 : .06 * wet) * clamp(o.x / D, 0, 1) : (wet > .3 ? .46 : .20) * clamp(o.x / D * 1.3, 0, 1) * (.10 + .90 * soft((Math.max(...now.map((k) => k.x)) - o.x - 2) / 16));
       const c = Math.cos(H.yaw), s = Math.sin(H.yaw), spot = (u, y) => [H.x + c * u - s * y * H.lead, H.z - s * u - c * y * H.lead];
       pool.setMatrixAt(i, M.compose(ear.set(w.x - c * .1, w.h + .015, w.z + s * .1), Q.setFromAxisAngle(UP, H.yaw), V(2.9, under, 1.35)));
-      for (let k = 0; k < 4; k++) { const [u, y, h] = o.v < 1 ? [[-.69, .122], [-.69, -.122], [.575, .125], [.575, -.125]][k].concat(0) : kit.anim.foot(k, o.ph), [a, b] = spot(u, y), near = clamp(1 - Math.max(0, h) / .16, 0, 1); prints.setMatrixAt(i * 4 + k, M.compose(ear.set(a, w.h + .018, b), Q, V(.42 + .3 * (1 - near), .001 + .86 * near * near, .34 + .3 * (1 - near)))); }
+      for (let k = 0; k < 4; k++) { const [u, y, h] = o.v < 1 ? [[-.69, .122], [-.69, -.122], [.575, .125], [.575, -.125]][k].concat(0) : kit.anim.foot(k, o.ph, H.amp), [a, b] = spot(u, y), near = clamp(1 - Math.max(0, h) / .16, 0, 1); prints.setMatrixAt(i * 4 + k, M.compose(ear.set(a, w.h + .018, b), Q, V(.42 + .3 * (1 - near), .001 + .86 * near * near, .34 + .3 * (1 - near)))); }
       if (dt > 0 && sound()) listen(i, before, o.ph, o.v, real, sound());
-      if (dt > 0 && o.v > 5) for (const [at, k] of [[.19, 0], [.315, 1], [.545, 2], [.69, 3]]) { const p0 = (before - at) % 1, p1 = (o.ph - at) % 1; if (p1 < p0 && o.ph > before) { const [u, y] = kit.anim.foot(k, at), [a, b] = spot(u, y); dust.kick(a, w.h, b, c, -s, rnd, soft(o.v / 15)); } } }
+      if (dt > 0 && o.v > 5) for (const [at, k] of [[.19, 0], [.315, 1], [.545, 2], [.69, 3]]) { const p0 = (before - at) % 1, p1 = (o.ph - at) % 1; if (p1 < p0 && o.ph > before) { const [u, y] = kit.anim.foot(k, at, H.amp), [a, b] = spot(u, y); dust.kick(a, w.h, b, c, -s, rnd, soft(o.v / 15)); } } }
     prints.instanceMatrix.needsUpdate = true;
     pool.instanceMatrix.needsUpdate = true; order = now.map((_, i) => i).sort((p, q) => (t >= game.finish[p] || t >= game.finish[q] ? game.finish[p] - game.finish[q] : now[q].x - now[p].x));
   }

@@ -202,7 +202,7 @@ def flesh(body, cage, levels):
     P, N, I, W, S = (np.concatenate([x[k] for x in levels]) for k in range(5)); skin = S == PART["body"]; ctree = cKDTree(cp); far, near = ctree.query(P, k=5); mixw = 1 / (far + .002) ** 2; mixw /= mixw.sum(1, keepdims=True)
     rows = -(-len(P) // WIDE); tex = np.zeros((FLESH, rows * WIDE, 8), np.int8); worst = 0
     for t in range(FLESH):
-        k = t * 48 // FLESH; T = RIG.pose(turn[:, k], (0, up[k])); parts = body.posed(T); x, R = blend(T, ids, w, cp); keep = x.copy()
+        k = t * 48 // FLESH; T = RIG.pose(turn[:, k], (0, up[k]), {n: v[k] for n, v in g["limb"].items()}); parts = body.posed(T); x, R = blend(T, ids, w, cp); keep = x.copy()
         way = _turn(R, m.vertex_normals); d = np.zeros_like(x)
         for _ in range(3):  # 表面へ寄せ、点の並びをならす。隣の脚など、別の場所の表面へ飛んだ点は使わない
             x, n = body.settle(x, parts, 2); d = undo(R, x - keep); bad = (np.linalg.norm(d, axis=1) > .075) | ((n * way).sum(1) < .25)
@@ -260,8 +260,8 @@ def main():
         for i in range(count):  # たてがみ。細い毛束を植え、風で後ろへ流す。近くの毛束どうしを少しまとめる
             t = (i + rng.uniform(-.3, .3)) / count; clump = np.sin(t * 61) * .5 + np.sin(t * 143 + 1) * .5
             root = crest[int(np.clip(t, 0, 1) * 59)] + [rng.normal(0, .004), rng.uniform(-.014, .012), -.006]
-            long = (.066 + .040 * np.sin(np.pi * min(1, t * 1.1 + .1))) * rng.uniform(.6, 1.15) * (1 + .22 * clump); s = np.linspace(0, 1, seg)
-            line = root + np.c_[-long * (.82 * s + .10 * s ** 2), -(.030 * np.minimum(1, s * 2.2) + .020 * s) * (1 + .5 * clump) + rng.normal(0, .010) * s, .012 * np.sin(s * np.pi * .8) * (1 + .6 * clump) - long * 1.02 * s ** 1.35 + rng.normal(0, .010) * s]
+            long = (.070 + .042 * np.sin(np.pi * min(1, t * 1.1 + .1))) * (1.12 - .5 * rng.random() ** 2) * (1 + .26 * clump); s = np.linspace(0, 1, seg)
+            line = root + np.c_[-long * (.82 * s + .10 * s ** 2), -(.030 * np.minimum(1, s * 2.2) + .020 * s) * (1 + .5 * clump) + rng.normal(0, .010) * s, .010 * np.sin(s * np.pi * .8) * (1 + .6 * clump) - long * 1.10 * s ** 1.25 + rng.normal(0, .006) * s]
             p, f, n, u = ribbon(line, (.0028 / scale ** .85) * np.sin(np.pi * np.clip(s * .82 + .18, 0, 1)) ** .7 + .0006, .0022 * (1 - s) + .0006, sides)
             kit.add("hair", p, f, n, near_bones(np.repeat(line[:1], len(p), 0), ["neck1", "neck2", "neck3"], 5), u, rng.random())
         for i in range(int(70 * scale)):  # 前髪
@@ -272,9 +272,10 @@ def main():
         bend = np.array([(-.845, 0, 1.445), (-.92, 0, 1.445), (-1.01, 0, 1.37), (-1.08, 0, 1.20), (-1.115, 0, 1.02), (-1.125, 0, .84), (-1.12, 0, .60)])
         at = np.linspace(0, 1, 7)
         for i in range(int(1400 * scale)):  # 尾
-            a, start, end = rng.uniform(0, 2 * np.pi), rng.uniform(0, .20) ** 1.0, rng.uniform(.62, 1.0)
-            s = np.linspace(start, end, seg + 2); r = (.020 + .070 * np.sin(np.pi * np.clip(s * .9, 0, 1)) ** 1.1 + .055 * np.clip(s - .45, 0, 1) * rng.uniform(0, 1.6)) * rng.uniform(.25, 1) ** .5
-            line = np.c_[[np.interp(s, at, bend[:, k]) for k in range(3)]].T + np.c_[np.cos(a) * r * .75, np.sin(a) * r, .0 * s]
+            # 毛束ごとに長さと波が違い、先へ行くほど細くまとまる
+            a, start, end = rng.uniform(0, 2 * np.pi), rng.uniform(0, .20), 1 - .46 * rng.random() ** 1.6; lock = int(rng.integers(0, 26)); wave, turn = np.sin(lock * 2.4), np.cos(lock * 5.1)
+            s = np.linspace(start, end, seg + 2); r = (.018 + .046 * np.sin(np.pi * np.clip(s, 0, 1) ** .80) ** 1.1 + .012 * s) * rng.uniform(.15, 1) ** .5
+            line = np.c_[[np.interp(s, at, bend[:, k]) for k in range(3)]].T + np.c_[np.cos(a) * r * .75 + .030 * s ** 1.5 * wave * np.sin(s * 7 + lock), np.sin(a) * r + .034 * s ** 1.5 * turn * np.sin(s * 6 + lock * 1.7), .0 * s]
             q = (s - start) / (end - start)
             p, f, n, u = ribbon(line, (.0034 / scale ** .85) * np.sin(np.pi * np.clip(q * .84 + .16, 0, 1)) ** .7 + .0008, .0028 * (1 - q) + .0008, sides)
             kit.add("hair", p, f, n, near_bones(p, ["tail1", "tail2", "tail3", "tail4"], 4), u, rng.random())
@@ -337,10 +338,10 @@ def main():
             p, f, n, u = ribbon(line, .0105, .003, 4); w = np.zeros((len(p), len(BONES))); near, nw = near_bones(p, ["neck1", "neck2", "neck3"], 5); mid = np.clip(np.minimum((u - .12) / .26, (1 - u) / .22), 0, 1)
             np.put_along_axis(w, near, nw * mid[:, None], 1); w[:, INDEX["head"]] += (1 - mid) * (u < .5); w[:, INDEX["hand" + "LR"[k < 0]]] += (1 - mid) * (u >= .5)
             kit.add("rein", p, f, n, pack(np.arange(len(BONES)), w), u, 0)
-            if k > 0:  # 余った手綱。拳から首の横へ垂れる
-                q = np.linspace(0, 1, m); loop = np.c_[.60 + .15 * np.sin(np.pi * q * .5) - .03 * q, np.full(m, .0), 1.71 - .20 * np.sin(np.pi * q)]; side = np.zeros(m)
-                hit, i, _ = mesh.ray.intersects_location(np.c_[loop[:, 0], np.full(m, .6), loop[:, 2]], np.tile([0, -1, 0], (m, 1)), multiple_hits=True); np.maximum.at(side, i, hit[:, 1]); loop[:, 1] = gaussian_filter(np.maximum(side + .026, .05), 1.2, mode="nearest"); loop[0] = hand
-                p, f, n, u = ribbon(loop, .0095, .003, 4); w = np.zeros((len(p), len(BONES))); near, nw = near_bones(p, ["neck1", "chest"], 5); mid = np.clip(u / .3, 0, 1); np.put_along_axis(w, near, nw * mid[:, None], 1); w[:, INDEX["handL"]] += 1 - mid
+            if k > 0:  # 余った手綱。両端を拳で持ち、首の横に輪で垂れる。輪の下は、拳と首の中間の動きで揺れる
+                q = np.linspace(0, 1, m); loop = np.c_[hand[0] - .012 + .042 * np.sin(2 * np.pi * q), np.full(m, .0), hand[2] - .012 - .19 * np.sin(np.pi * q) ** .8]; side = np.zeros(m)
+                hit, i, _ = mesh.ray.intersects_location(np.c_[loop[:, 0], np.full(m, .6), loop[:, 2]], np.tile([0, -1, 0], (m, 1)), multiple_hits=True); np.maximum.at(side, i, hit[:, 1]); loop[:, 1] = gaussian_filter(np.maximum(side + .026, .05), 1.2, mode="nearest"); loop[[0, -1]] = hand
+                p, f, n, u = ribbon(loop, .0095, .003, 4); w = np.zeros((len(p), len(BONES))); near, nw = near_bones(p, ["neck1", "chest"], 5); mid = .55 * np.sin(np.pi * np.clip(u, 0, 1)) ** 2; np.put_along_axis(w, near, nw * mid[:, None], 1); w[:, INDEX["handL"]] += 1 - mid
                 kit.add("rein", p, f, n, pack(np.arange(len(BONES)), w), u, 0)
             s = np.linspace(0, 1, 10 if seg > 12 else 4)[:, None]
             # 鐙革と鐙

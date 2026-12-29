@@ -37,7 +37,7 @@ function groundMaterial(C, maps, { wet, month, P }) {
       vec3 rough = mix(vec3(.088, .165, .030), ${DRY} * .92, ${(cold * .50).toFixed(2)} * (.55 + .9 * smoothstep(.3, .7, big + (mott - .5) * .4))) * tone * (.78 + .44 * big);
       // ダート。砂粒のむらと、ハローをかけた筋、ひづめの跡
       vec3 g1 = texture2D(uSand, gP / 1.9, -1.).rgb, g2 = texture2D(uSand, gP.yx / 8.3 + .3, -.8).rgb; float grain = dot(mix(g1, g2, .45), vec3(.4, .4, .2)) / .267, comb = sin(sd.g * 31. + (vn(gP * 1.3) - .5) * 1.4) * near + sin(sd.g * 5.1 + (vn(gP * .3) - .5) * 2.) * .8 * mid, gd = max(gDent, dent(gP + 7.3, .47, .50) * smoothstep(.10, .02, px));
-      vec3 dirt = vec3(.276, .246, .192) * clamp(1. + (grain - 1.) * 2.1, .25, 2.4) * (.86 + .28 * mott) * (1. + .10 * comb) * (1. - .34 * gd);
+      vec3 dirt = vec3(.292, .252, .188) * clamp(1. + (grain - 1.) * mix(1.5, .95, near), .45, 1.8) * (.90 + .20 * mott) * (1. + .10 * comb) * (1. - .38 * gd);
       vec3 pave = vec3(.29, .265, .24) * (.84 + .22 * small) * (1. - .16 * step(.955, max(fract(gP.x * 1.7 + step(.5, fract(gP.y * 1.7)) * .5), fract(gP.y * 3.4))) * near);
       vec3 c = rough; c = mix(c, pave, on.b); c = mix(c, dirt, on.g); c = mix(c, track, on.r); gSand = on.g * (1. - on.r); gDent = mix(torn, gd, gSand) * (1. - on.b * (1. - gSand));
       // 路肩。境目の土を少しだけ見せる

@@ -6,14 +6,16 @@ const FILM = {
   jra: { id: "ch0tNGGgs-4", by: "EtchuHorse", title: "【JRA】中央競馬 ファンファーレ集" },
   nar: { id: "BLBYLcpgogE", by: "The Legend", title: "【2026年度版】地方競馬 ファンファーレ ver.1.0" },
 };
+const OWN = "レース専用"; // そのレースだけの曲。作曲者が競馬場の曲と同じとは限らないので、分けて出す
 // [競馬場, 作曲, [[曲名, 始まる秒], …]]。曲の終わりは、同じ動画の次の曲が始まる秒。動画の順に並べる
 const JRA = [
   ["札幌・函館", "鷺巣詩郎", [["一般", 4], ["特別", 22], ["重賞", 42]]],
   ["新潟・福島", "服部克久", [["一般", 61], ["特別", 78], ["重賞", 97]]],
   ["東京・中山", "すぎやまこういち", [["一般", 116], ["特別", 129], ["重賞", 147], ["G1（新潟も）", 164]]],
-  ["中京・小倉", "川口真", [["一般", 189], ["特別", 203], ["名鉄杯", 220], ["重賞", 236]]],
-  ["京都・阪神", "宮川泰", [["一般", 255], ["特別", 273], ["栗東ステークス", 292], ["重賞", 313], ["G1（中京も）", 333], ["宝塚記念", 356]]],
+  ["中京・小倉", "川口真", [["一般", 189], ["特別", 203], ["名鉄杯", 220, OWN], ["重賞", 236]]],
+  ["京都・阪神", "宮川泰", [["一般", 255], ["特別", 273], ["栗東ステークス", 292, OWN], ["重賞", 313], ["G1（中京も）", 333], ["宝塚記念", 356, OWN]]],
   ["障害", "三枝成彰", [["一般・特別・重賞", 383], ["J・G1", 405]]],
+  [OWN, "", []],
 ], NAR = [
   ["帯広（ばんえい）", "", [["一般", 8], ["特別", 23], ["重賞", 46], ["ばんえい記念", 69]]],
   ["門別", "", [["一般", 118], ["2歳特別", 134], ["特別", 152], ["重賞", 173]]],
@@ -40,7 +42,7 @@ const LIVE = [
   { name: "大阪杯 2023", who: "大阪音楽大学", id: "DfFi7oVCr0A", by: "高校野球応援チャンネル", title: "[大阪杯2023]関西G1ファンファーレ 大阪音楽大学による生演奏" },
 ];
 const LAST = { jra: 426, nar: 1362 }; // 最後の曲が終わる秒
-const lay = (kind, list) => { const flat = list.flatMap(([course, , songs]) => songs.map(([name, start]) => ({ ...FILM[kind], name: course === name ? name : `${course} ${name}`, short: name, course, start }))); return flat.map((t, i) => ({ ...t, key: `${kind}${i}`, end: flat[i + 1]?.start ?? LAST[kind] })); };
+const lay = (kind, list) => { const flat = list.flatMap(([course, , songs]) => songs.map(([name, start, own]) => ({ ...FILM[kind], name: own || course === name ? name : `${course} ${name}`, short: name, course: own ?? course, start }))); return flat.map((t, i) => ({ ...t, key: `${kind}${i}`, end: flat[i + 1]?.start ?? LAST[kind] })); };
 const jra = lay("jra", JRA), nar = lay("nar", NAR), live = LIVE.map((t, i) => ({ ...t, key: `live${i}`, short: t.name }));
 export const TUNES = [...jra, ...nar, ...live];
 

@@ -1,3 +1,4 @@
+export const inside = typeof location === "undefined" || !/claude/.test(location.hostname); // 見本の置き場所では、ほかのサイトの映像を中で再生できない
 export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const pct = (v, d = 0) => `${(v * 100).toFixed(d)}%`;
 export const yen = (v) => Math.round(v).toLocaleString("ja-JP");

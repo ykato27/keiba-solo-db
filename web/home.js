@@ -45,7 +45,7 @@ export async function homeView(context, pull) {
   const none = race ? "" : `<section><p class="off">${status(ix)}</p></section>`, runs = `${none}${a}${b}`, play = `${quiz}<section><h2>推し馬</h2>${liked}</section>`;
   return `<div class="page home"><header><p class="sub">${dayOf(today())}</p><h1>今日の競馬</h1><p class="intro">中央と地方の全レースの予想が見られます。毎日5問の腕だめしと、馬の着せ替えもできます。</p></header>
   ${big ? `<a class="hero" href="#classic-${big.id}-d${fav.no}"><img src="hero.webp" alt="" width="1600" height="640"><span><b>馬を着せ替えて、3Dのレースで走らせる</b><span class="btn">着せ替えてみる</span></span></a>` : ""}
-  <div class="split"><div>${off ? play : runs}</div><div>${off ? `${none}${res}` : `${play}${res}`}${big ? `<section><h2>この時期の名レース</h2><p><a href="#classic-${big.id}">${n(big.date.slice(0, 4))} ${esc(big.name)}</a>　<span class="sub">予想してから、公式の映像で答え合わせができます。</span></p></section>` : ""}</div></div>
+  <div class="split"><div>${off ? play : runs}</div><div>${off ? `${none}${res}` : `${play}${res}`}${big ? `<section><h2>この時期の名レース</h2><p><a href="#classic-${big.id}">${n(big.date.slice(0, 4))} ${esc(big.name)}</a>　<span class="sub">予想してから、公式の映像で答え合わせができます。</span></p><p><a href="#fanfare">ファンファーレ集を聞く</a></p></section>` : ""}</div></div>
   <section class="truth"><h2>この予想の実力</h2><p>過去5,784レースで試すと、どの買い方も、続けると使った金額より減りました。予想は楽しみのために使い、馬券は余裕のある金額で買ってください。<a href="#record">検証の結果を見る</a></p></section></div>`;
 }
 export async function myView(wallet) {

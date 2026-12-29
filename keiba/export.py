@@ -29,6 +29,7 @@ PAST = DATA_DIR / "predictions_past.parquet"  # 終わったレースの予想�
 CLASSICS = ("SATSUKI SHO", "OKA SHO", "YUSHUN HIMBA", "KIKUKA SHO")
 RUNS = 10
 CALENDAR = DATA_DIR / "calendar.json"  # 中央の開催日の一覧（YYYYMMDD）。更新のたびに取り直す
+OPENING = ["2027-01-04"]  # 翌年の最初の開催日（JRAの発表）。取得元の日程には年内は翌年の分が載らないので、年末の「次の開催日」に使う。毎年1つ足す
 LOOKS = DATA_DIR / "looks.json"  # 毛色と勝負服（keiba/looks.py）
 FILMS = DATA_DIR / "films.json"  # 公式の映像（keiba/videos.py）
 KEY = DATA_DIR / "stable.key"  # 馬主の番号を作る鍵。なくすと、仮の勝負服の色が変わるだけ
@@ -155,6 +156,11 @@ def write(name: str, value) -> None:
     (WEB_DATA / f"{name}.json").write_text(json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
 
 
+def coming(dates: list[str], last: str) -> list[str]:
+    """画面に載せた最後の日より先の開催日。取得元の日程が翌年に届いたら、OPENING は使わない。"""
+    return sorted(d for d in [*dates, *(d for d in OPENING if d > max(dates, default=""))] if d > last)[:12]
+
+
 def main(only: set | None = None) -> None:
     """only に開催日（YYYY-MM-DD）を渡すと、その日だけを書き直し、ほかの日と名レースは、いまあるものを残す。"""
     races, runners, payouts, ahead, horses = load()
@@ -190,7 +196,7 @@ def main(only: set | None = None) -> None:
             old.unlink()
     sets = quiz.pick(runners, races["title"], END)
     dates = [f"{d[:4]}-{d[4:6]}-{d[6:]}" for d in json.loads(CALENDAR.read_text())] if CALENDAR.exists() else []
-    write("index", {"quiz": len(sets), "next": sorted(d for d in dates if d > max(days))[:12], "days": [{"date": d, **({"ahead": True} if d in set(ahead["date"]) else {})} for d in days]})
+    write("index", {"quiz": len(sets), "next": coming(dates, max(days)), "days": [{"date": d, **({"ahead": True} if d in set(ahead["date"]) else {})} for d in days]})
     if only is not None:
         return print(f"{sorted(only)} を書き直した。全{len(days)}開催日")
 

@@ -52,6 +52,15 @@ def test_2026年の予想は画面に載せても_成績の集計に混ぜない
     assert [r["d"] for r in json.loads((tmp_path / "record_input.json").read_text())] == ["2025-12-28"]
 
 
+def test_年末でも_次の開催日が分かる():
+    """取得元の日程には、年内は翌年の分が載らない。補わないと、最後の開催日のあと、画面に次の開催日が出なくなる。"""
+    this = ["2026-12-26", "2026-12-27"]
+    assert export.coming(this, "2026-12-26") == ["2026-12-27", "2027-01-04"]
+    assert export.coming(this, "2026-12-27") == ["2027-01-04"]
+    assert export.coming([*this, "2027-01-05", "2027-01-09"], "2026-12-27") == ["2027-01-05", "2027-01-09"], "翌年の日程が載ったら、そちらに従う"
+    assert export.coming([*this, "2027-01-04", "2027-01-05"], "2027-01-04") == ["2027-01-05"]
+
+
 def test_四半期のモデルがなければ_それより前のいちばん新しいモデルを使う(tmp_path, monkeypatch):
     monkeypatch.setattr(forecast, "MODELS", tmp_path)
     for q, last in (("2026Q3", "202606280612"), ("2026Q4", "202609270612")):

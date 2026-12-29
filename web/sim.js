@@ -62,7 +62,7 @@ export function run(ready, seed) {
   const total = ready.time * (1 + .005 * normal(r)), k = Math.ceil(D / 200), laps = ready.laps?.length === k ? ready.laps : Array.from({ length: k }, (_, i) => (i ? 12.2 : (D - 200 * (k - 1)) / 200 * 12.2 + 1)), tilt = laps.map((v, i) => v * (1 - .018 * hot * (1 - 2 * (i + .5) / k))), sum = tilt.reduce((a, b) => a + b, 0);
   const first = D - 200 * (k - 1), ts = [0], xs = [0]; tilt.forEach((v, i) => { ts.push(ts[i] + v / sum * total); xs.push(i ? xs[i] + 200 : first); });
   // 発走直後は止まった状態から加速する
-  const v1 = xs[1] / ts[1], go = Math.min(3, ts[1] * .3), quick = ((xs[1] - 0) / (ts[1] - go / 2)); ts.splice(1, 0, go * .5, go); xs.splice(1, 0, quick * go * .125, quick * go * .5);
+  const go = Math.min(3, ts[1] * .3), quick = ((xs[1] - 0) / (ts[1] - go / 2)); ts.splice(1, 0, go * .5, go); xs.splice(1, 0, quick * go * .125, quick * go * .5);
   const lead = curve(ts, xs), vf = 200 / (ts[ts.length - 1] - ts[ts.length - 2]), last = Math.max(...gap), front = (t) => (t <= total ? lead(t) : D + vf * (t - total));
   // 先頭からの差（m）。序盤→道中→4コーナー→ゴールと移り変わる
   const wideE = 2.0 * (n - 1) * (1 - .15 * hot), wide4 = 1.55 * (n - 1), jitter = () => .85 + .3 * r(), turn = Math.max(D * .55, D - 420);

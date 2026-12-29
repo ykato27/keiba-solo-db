@@ -1,5 +1,5 @@
 // 推し馬。端末の中だけに残す
-import { esc, cap, store, load, nm, names, icon, today } from "./util.js";
+import { esc, store, load, nm, names, icon, today } from "./util.js";
 const book = store("fans", {}), faces = store("faces", {}), HEART = icon("M12 20s-7-4.500-7-10a4 4 0 0 1 7-2.600A4 4 0 0 1 19 10c0 5.500-7 10-7 10z");
 export const fans = () => Object.entries(book.read()).map(([name, v]) => ({ name, ...v })).sort((a, b) => b.since.localeCompare(a.since)), isFan = (h) => h.name in book.read();
 // 日本語名は、分かるときだけ残す（あとから名前が分かった馬が、英語のまま残らないように）

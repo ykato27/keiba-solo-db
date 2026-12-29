@@ -1,7 +1,7 @@
 // 「着せ替え」の画面と、着せ替えの記録。3Dの部品は、開いたときにだけ読み込む。
 import { esc, cap, store, nm, jn, kanaOf, names as kana } from "./util.js";
 import { star, portrait } from "./fans.js";
-import { COLORS, JRA, COATS, FACES, BODY, SLEEVE, MASKS, MANES, BROWS, COLLARS, WRAPS, TAILS, HAIRS, HAIRDYE, SKINS, LENSES, BOOTS, CAPWAYS, natural, dressed } from "./looks.js";
+import { COLORS, JRA, COATS, FACES, BODY, SLEEVE, MASKS, MANES, BROWS, COLLARS, WRAPS, TAILS, HAIRS, HAIRDYE, SKINS, LENSES, BOOTS, CAPWAYS, dressed } from "./looks.js";
 import { sheet, send } from "./share.js";
 
 export const webgl = () => { try { return !!document.createElement("canvas").getContext("webgl2"); } catch { return false; } };

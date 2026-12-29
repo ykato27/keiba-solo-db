@@ -3,7 +3,7 @@ import * as T from "./vendor/three.js";
 import { loadAvatar, Herd, studio, texture, skyPhoto } from "./avatar.js";
 import { CAPS } from "./looks.js";
 import { loadCourse, route, sunAt } from "./course.js";
-import { build, blades, ridgeOf, V, mix, clamp, soft, mesh, STALL, FIRST } from "./world.js";
+import { build, blades, ridgeOf, V, mix, clamp, soft, STALL, FIRST } from "./world.js";
 import { Film, skyDome } from "./film.js";
 import { STEP, ampAt, seeded } from "./sim.js";
 import { LANDING, crossed, cheer } from "./sound.js";
@@ -26,7 +26,6 @@ class Dust {
 }
 
 const loadMaps = async (mask) => { const [turf, sand, sandBump, trees, treesBump, cells, lines] = await Promise.all([texture("turf", true), texture("sand", true), texture("sand-normal"), texture("trees", true), texture("trees-normal"), fetch("avatar/trees.json").then((r) => { if (!r.ok) throw new Error(`trees.json（${r.status}）`); return r.json(); }), new Promise((ok, ng) => new T.TextureLoader().load(mask, (t) => { t.generateMipmaps = false; t.minFilter = T.LinearFilter; ok(t); }, undefined, () => ng(new Error(mask))))]); return { turf, sand, sandBump, trees, treesBump, cells, mask: lines }; };
-export const CAMERAS = { tv: "中継", side: "並走", rider: "騎手の目線", front: "正面", sky: "空から" };
 const NOSE = 1.62; // 馬の原点から鼻先まで。位置は鼻先で数える
 
 export async function stage(canvas, race, looks, { onTick, sound = () => null } = {}) { // sound は、音を出すときだけ Sound を返す
@@ -71,7 +70,7 @@ export async function stage(canvas, race, looks, { onTick, sound = () => null } 
   // 離れた場所から、望遠で範囲を収める画角。span は写したい横幅（m）
   const tele = (from, to, span, least) => { const wide = Math.min(1.9, camera.aspect); return clamp(2 * Math.atan(span / wide / 2 / from.distanceTo(to)) * 180 / Math.PI, least, 58); };
   // 前の a から後ろの b までの馬を、画面の幅の share に収める向きと画角。横に広がった馬も入れる。広すぎて入り切らないときは、先頭を優先する
-  const fill = (from, a, b, y, { share = .78, least = 1.6, most = 46, h = 1.15, lift = .06, all = null } = {}) => { const p = spot(a - D + .5, y, h), q = spot(b - D - NOSE * 2, y, h), dist = from.distanceTo(p) * .5 + from.distanceTo(q) * .5, base = Math.atan2(p.z - from.z, p.x - from.x), wide = Math.min(1.9, camera.aspect), turn = (v) => { const t = Math.atan2(v.z - from.z, v.x - from.x) - base; return Math.atan2(Math.sin(t), Math.cos(t)); }, tail = turn(q), way = Math.sign(tail) || 1; let lo = 0, hi = Math.abs(tail);
+  const fill = (from, a, b, y, { share = .78, least = 1.6, most = 46, h = 1.15, lift = .06, all = null } = {}) => { const p = spot(a - D + .5, y, h), q = spot(b - D - NOSE * 2, y, h), base = Math.atan2(p.z - from.z, p.x - from.x), wide = Math.min(1.9, camera.aspect), turn = (v) => { const t = Math.atan2(v.z - from.z, v.x - from.x) - base; return Math.atan2(Math.sin(t), Math.cos(t)); }, tail = turn(q), way = Math.sign(tail) || 1; let lo = 0, hi = Math.abs(tail);
     for (const i of all ?? []) for (const e of [0, -NOSE * 2]) { const t = turn(spot(now[i].x - D + e, now[i].y, h)) * way; lo = Math.min(lo, t); hi = Math.max(hi, t); }
     const range = hi - lo, across = clamp(range / share, 2 * Math.atan(Math.tan(least * Math.PI / 360) * wide), 2 * Math.atan(Math.tan(most * Math.PI / 360) * wide)), aim = base + way * (lo + Math.min(range / 2, across * .40)), flat = Math.hypot((p.x + q.x) / 2 - from.x, (p.z + q.z) / 2 - from.z), to = V(from.x + Math.cos(aim) * flat, (p.y + q.y) / 2, from.z + Math.sin(aim) * flat); return { from, to, fov: 2 * Math.atan(Math.tan(across / 2) / wide) * 180 / Math.PI, up: lift }; };
   function program(me) { // 中継の割り付け

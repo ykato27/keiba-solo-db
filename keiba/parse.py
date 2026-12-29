@@ -48,16 +48,6 @@ def seconds(value: str) -> float | None:
     return int(m.group(1) or 0) * 60 + float(m.group(2)) if m else None
 
 
-def leaf_tables(doc, needle: str):
-    """needle を含む表のうち、最も内側のものを返す。"""
-    for table in doc.iter("table"):
-        if needle in table.text_content() and not any(
-            needle in t.text_content() for t in table.iterdescendants("table")
-        ):
-            return table
-    return None
-
-
 def parse_runners(doc) -> list[dict]:
     runners = []
     for link in doc.xpath("//a[@horseno]"):

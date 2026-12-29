@@ -1,6 +1,6 @@
 // 「走らせる」の画面と、一覧に出す馬の絵。3Dの部品は、開いたときにだけ読み込む。
 import { tuneFor, prelude } from "./fanfare.js";
-import { inside, esc, pct, n, cap, load, store, nm, kanaOf } from "./util.js";
+import { inside, esc, pct, cap, load, store, nm, kanaOf } from "./util.js";
 import { webgl, saved, lookOf, touched, splitCap, infoOf } from "./dress.js";
 import { Sound, groundOf } from "./sound.js";
 import { lean, styleOf, prepare, run, paceWord, clock, margin, setting } from "./sim.js";

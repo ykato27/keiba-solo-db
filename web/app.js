@@ -1,4 +1,4 @@
-import { board, propose, analyse, allot, expand, NAME, RATE, SIZE, ORDERED, AIMS } from "./plan.js";
+import { board, propose, analyse, allot, expand, NAME, SIZE, ORDERED, AIMS } from "./plan.js";
 import { RULE, decide, within, flowOf } from "./stake.js";
 import { chance } from "./pools.js";
 import { forest } from "./charts.js";
@@ -11,7 +11,7 @@ import { duelView, pick as duelPick } from "./duel.js";
 import { cheer, leave, back, press, star, portrait, search, face, horseLink, calendar } from "./fans.js";
 import { sheet, send } from "./share.js";
 import { fanfareView, playTune } from "./fanfare.js";
-import { tunes, pulls, shift, forget, saveTunes, steppers, tuneView } from "./tune.js";
+import { pulls, shift, forget, saveTunes, steppers, tuneView } from "./tune.js";
 import { inside, esc, pct, yen, n, icon, cap, load, store, today, spent, nm, jn, kanaOf, namesReady } from "./util.js";
 
 const main = document.getElementById("main"), wide = () => matchMedia("(min-width:900px)").matches;
@@ -156,7 +156,7 @@ function outcome(x) {
 // ---- おすすめ ---------------------------------------------------------------
 let sell = false; // 閉じてある買い目を、開いて見ているか
 function autoView(x, judge) {
-  const { b, hs, r } = x, live = soon(r), room = (() => { const w = wallet.read(); return Math.max(0, w.limit - spent(w)); })(), cap100 = Math.floor(room / 100) * 100;
+  const { b, r } = x, live = soon(r), room = (() => { const w = wallet.read(); return Math.max(0, w.limit - spent(w)); })(), cap100 = Math.floor(room / 100) * 100;
   if (live && room < 100) return `<h2>今月の上限まで使いました</h2><p class="sub">来月になるか、上限を変えるまで、買い目は出しません。<a href="#money">記録と上限を見る</a></p>`;
   const budget = live ? Math.min(want.budget, cap100) : want.budget, cover = want.cover && want.aim > 1 && want.aim < 30, p = propose(b, { aim: want.aim, cover, budget, axis: x.axis, prefer: x.prefer, drop: x.drop });
   const m = p.compare.find((c) => c.legs[0].t === type) || p.best;
@@ -264,9 +264,8 @@ const oddsForm = ({ r, m, now }) => `<details ${m.odds ? "open" : ""}><summary>�
 const TIPS = ["◎", "○", "▲", "△", "△"];
 function sideHorses(x) {
   return `<section><div class="lead"><h2>出走馬</h2><a class="sub" href="${x.base}-card">出馬表で比べる</a></div><p class="hhead"><span>予想の印と馬</span><span>勝つ確率</span><span>単勝</span><span>自分</span></p>
-  <div class="field2 ${x.b.rank.length > 6 ? "long" : ""}">${x.b.rank.map((i, k) => { const h = x.hs[i]; return `<div class="horse2"><a href="${x.base}-h${h.no}"><b class="omen">${TIPS[k] ?? ""}</b>${cap(h)}<span class="name">${nm(h)}<small class="runs">近走 ${h.runs.slice(0, 5).map((q) => q[7]).join(" ") || "なし"}</small></span></a><span class="n">${SMALL(x.b.p[i])}</span><span class="n">${h.odds.toFixed(1)}</span>${markBox(h)}</div>`; }).join("")}</div>${x.b.rank.length > 6 ? `<button class="btn line small allin" data-allin>残りの${x.b.rank.length - 5}頭も見る</button>` : ""}<p class="row cardrow"><button class="btn line small" data-racecard>予想を画像にする</button><span class="sub" data-carded role="status"></span></p>${oddsForm(x)}${result(x)}</section>`;
+  <div class="field2 ${x.b.rank.length > 6 ? "long" : ""}">${x.b.rank.map((i, k) => { const h = x.hs[i]; return `<div class="horse2"><a href="${x.base}-h${h.no}"><b class="omen">${TIPS[k] ?? ""}</b>${cap(h)}<span class="name">${nm(h)}<small class="runs">近走 ${h.runs.slice(0, 5).map((q) => q[7]).join(" ") || "なし"}</small></span></a><span class="n">${SMALL(x.b.p[i])}</span><span class="n">${h.odds.toFixed(1)}</span>${markBox(h)}</div>`; }).join("")}</div>${x.b.rank.length > 6 ? `<button class="btn line small allin" data-allin>残りの${x.b.rank.length - 5}頭も見る</button>` : ""}<p class="row cardrow"><button class="btn line small" data-racecard>予想を画像にする</button><span class="sub" data-carded role="status"></span></p>${oddsForm(x)}</section>`;
 }
-function result(x) { const { r, tickets } = x; if (r.video || !tickets?.length) return ""; const back = tickets?.length ? settle(r, nosOf(x, tickets)).reduce((a, t) => a + t.back, 0) : null; const top = r.horses.filter((h) => h.finish && h.finish < 4).sort((a, b) => a.finish - b.finish); return top.length < 3 ? "" : `<details><summary>いま出ている買い目の払戻を見る</summary>${back === null ? "" : `<p>いま出ている買い目では、${back ? `${yen(back)}円の払戻でした。` : "当たりはありませんでした。"}</p>`}</details>`; }
 
 function raceView(x, view) {
   const { r, day, hs, b } = x, tab = view?.startsWith("h") ? "card" : view?.startsWith("d") ? "run" : view || "auto";

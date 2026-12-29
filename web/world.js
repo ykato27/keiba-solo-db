@@ -1,6 +1,5 @@
 // 競馬場の景色。地面・ラチ・標識・スタンド・木・街・山並みを、実在の形（course.js）から組み立てる。
 import * as T from "./vendor/three.js";
-import { CAPS } from "./looks.js";
 import { seeded } from "./sim.js";
 
 export const V = (x, y, z) => new T.Vector3(x, y, z), mix = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), soft = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };

@@ -18,7 +18,6 @@
 """
 
 import fcntl
-import logging
 import re
 import time
 from contextlib import contextmanager
@@ -29,8 +28,6 @@ import requests
 from bs4 import BeautifulSoup
 
 from keiba.paths import DATA_DIR
-
-logger = logging.getLogger(__name__)
 
 BASE_URL = "https://jra.jp/JRAEN"
 USER_AGENT = "keiba-solo-db/1.0 (personal research; data fetch with 6s interval)"

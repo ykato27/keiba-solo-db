@@ -8,8 +8,8 @@ import { latest, poolsOf, tunable } from "./odds.js";
 import { cap, nm, kanaOf } from "./util.js";
 
 export const MARKS = ["◎", "○", "▲", "△", "☆", "消"];
-export function context(r, day, cal, info) {
-  const m = note(r.id), now = latest(r), hs = r.horses.map((h) => ({ ...h, ...(info[`${r.id}/${h.no}`] || info[h.name]), odds: m.odds?.[h.no] ?? (now ? now.odds[h.no] || 0 : h.odds || 0), mark: m.marks[h.no] || "" })).map((h) => ({ ...h, kana: kanaOf(h) })).filter((h) => h.odds >= 1).sort((a, b) => a.no - b.no);
+export function context(r, day, cal, info, m = note(r.id)) { // m は、このレースのメモ
+  const now = latest(r), hs = r.horses.map((h) => ({ ...h, ...(info[`${r.id}/${h.no}`] || info[h.name]), odds: m.odds?.[h.no] ?? (now ? now.odds[h.no] || 0 : h.odds || 0), mark: m.marks[h.no] || "" })).map((h) => ({ ...h, kana: kanaOf(h) })).filter((h) => h.odds >= 1).sort((a, b) => a.no - b.no);
   const x = { r, day, m, hs, now, info, base: r.video ? `#classic-${r.id}` : `#${areaOf(r)}-${day.date}-${r.id}`, at: new Map(hs.map((h, i) => [h.no, i])) };
   if (hs.length < 5) return x;
   // 馬番の組み合わせで覚えている実際のオッズを、並び順の番号に直す

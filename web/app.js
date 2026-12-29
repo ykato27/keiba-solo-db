@@ -51,7 +51,7 @@ function swap(html, top) { // 表を横へ動かした位置は、描き直し�
 }
 const PAGE = {
   home: async () => plain(await homeView(context, pull)),
-  my: async () => plain(myView(wallet.read())),
+  my: async () => plain(await myView(wallet.read())),
   quiz: async () => plain(await quizView(quizDay())),
   duel: async () => plain(await duelView(context, pull)),
   money: async () => plain(moneyView(wallet.read())),

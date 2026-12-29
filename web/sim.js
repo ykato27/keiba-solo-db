@@ -51,7 +51,10 @@ export function prepare(race, pace) {
 export function decide(ready, r) { const { early, late } = ready.places(r), u = late.map((v, i) => ready.base[i] + ready.edge * v + gumbel(r)); return { early, late, u, order: u.map((_, i) => i).sort((a, b) => u[b] - u[a]) }; }
 
 export const STEP = .1, STRIDE = 7.3; // 0.1秒ごとに計算する。1完歩は、競走の速さ（毎秒16.7m）で7.3m
-export const strideAt = (v) => STRIDE * Math.pow(clamp(v, 3, 20) / 16.7, .62);
+// 1完歩の長さ。毎秒9.5mで4.7m、12.5mで6.0m（Parsons ら 2008、サラブレッドの実測）と、競走の速さの7.3mに合わせた曲線
+export const strideAt = (v) => STRIDE * Math.pow(clamp(v, 3, 20) / 16.7, .74);
+// 脚の振りの大きさ。1完歩の長さに合わせ、着地した足が地面の上で滑らないようにする。止まる直前だけ、立った姿勢へ戻す
+export const ampAt = (v, gait = 1, size = 1) => { const k = clamp(v / 2.4, 0, 1); return k * k * (3 - 2 * k) * clamp(strideAt(v) * gait / STRIDE / size, .2, 1.12); };
 // 1回ぶんのレース。0.1秒ごとの、進んだ距離 x・内からの幅 y・脚の動き phase を持つ
 export function run(ready, seed) {
   const r = seeded(seed), { distance: D, surface, horses } = ready, n = horses.length, { early, late, u, order } = decide(ready, r), best = u[order[0]];

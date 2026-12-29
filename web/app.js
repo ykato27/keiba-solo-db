@@ -10,6 +10,7 @@ import { quizView, quizPick, quizNext, quizShare, sets, answers, tally, words, n
 import { duelView, pick as duelPick } from "./duel.js";
 import { cheer, leave, back, press, star, portrait, search, face, horseLink, calendar } from "./fans.js";
 import { sheet, send } from "./share.js";
+import { fanfareView, playTune } from "./fanfare.js";
 import { esc, pct, yen, n, icon, cap, load, store, today, spent, nm, jn, kanaOf, namesReady } from "./util.js";
 
 const main = document.getElementById("main"), wide = () => matchMedia("(min-width:900px)").matches;
@@ -129,7 +130,7 @@ function duel(x) {
 }
 function classicList(cards) {
   const done = cards.filter((r) => all[r.id]?.duel?.open).map((r) => { const w = settle(r, all[r.id].duel.bets); return [w.reduce((a, t) => a + t.stake, 0), w.reduce((a, t) => a + t.back, 0)]; }), stake = done.reduce((a, d) => a + d[0], 0), back = done.reduce((a, d) => a + d[1], 0), years = [...new Set(cards.map((r) => r.date.slice(0, 4)))];
-  return `<h1>名レース</h1><p class="sub">買い目を決めてからJRA公式の映像を見て、実際の払戻で答え合わせできます。絵は1番人気の馬です。</p>
+  return `<h1>名レース</h1><p class="sub">買い目を決めてからJRA公式の映像を見て、実際の払戻で答え合わせできます。絵は1番人気の馬です。</p><p><a href="#fanfare">ファンファーレ集を聞く</a></p>
   ${done.length ? `<dl class="key3"><div><dt>予想したレース</dt><dd class="n">${done.length}</dd></div><div><dt>的中</dt><dd class="n">${done.filter((d) => d[1]).length}回</dd></div><div><dt>収支</dt><dd class="n ${back >= stake ? "good" : ""}">${back >= stake ? "+" : "−"}${yen(Math.abs(back - stake))}円</dd></div></dl>` : ""}
   ${years.map((y) => `<section><h2>${n(y)}年</h2><div class="posters">${cards.filter((r) => r.date.startsWith(y)).map((r) => { const d = all[r.id]?.duel, w = d?.open ? settle(r, d.bets).reduce((a, t) => a + t.back, 0) : null; return `<a class="poster ${r.surface === "芝" ? "" : "dirt"}" href="#classic-${r.id}">${d?.open && inside ? `<img src="https://i.ytimg.com/vi/${r.video}/hqdefault.jpg" alt="" loading="lazy">` : `<canvas data-poster="${r.id}" aria-hidden="true"></canvas>`}<span class="state ${w ? "" : "miss"}">${w === null ? (d ? "映像待ち" : "") : w ? `的中 ${yen(w)}円` : "外れ"}</span><b>${esc(r.name)}</b><small>${esc(r.course)} ${r.surface}${r.distance}m　${r.horses.length}頭</small></a>`; }).join("")}</div></section>`).join("")}`;
 }
@@ -285,13 +286,14 @@ async function render(top) {
   const my = ++turn, late = () => my !== turn; await Promise.all([seenReady, namesReady]); if (late()) return;
   const hash = location.hash.slice(1) || "home", tab = hash.split("-")[0], [, date, id, view] = hash.match(/^(?:race|nar)(?:-(\d{4}-\d\d-\d\d)(?:-(\d+)(?:-(build|card|run|[hd]\d+))?)?)?$/) || [];
   if (AREA[tab]) area = tab;
-  document.querySelectorAll("[data-tab]").forEach((a) => (a.dataset.tab === ({ nar: "race", duel: "quiz", record: "my", guide: "my", money: "my" }[tab] ?? tab) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
+  document.querySelectorAll("[data-tab]").forEach((a) => (a.dataset.tab === ({ nar: "race", duel: "quiz", record: "my", guide: "my", money: "my", fanfare: "classic" }[tab] ?? tab) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   try {
     if (["home", "my", "quiz", "duel"].includes(tab)) { const html = await { home: () => homeView(context, pull), my: () => myView(wallet.read()), quiz: () => quizView(quizDay()), duel: () => duelView(context, pull) }[tab](); if (late()) return; X = null; leaveRun(); main.innerHTML = html; }
     else if (tab === "record") { const [R, F] = await Promise.all([load("record"), load("forward").catch(() => null)]); if (late()) return; X = null; leaveRun(); main.innerHTML = recordView(R, F);
       forest(main.querySelector("[data-chart]"), [{ head: "ねらう倍率に合わせた買い目" }, ...R.rows.map((o) => ({ name: `${times(o.aim)}${o.cover ? "＋押さえ" : ""}`, roi: o.roi, ci: o.ci, own: true })), { head: "比較用の単純な買い方" }, ...Object.entries(R.base).map(([name, v]) => ({ name, ...v }))]);
       forest(main.querySelector("[data-value]"), R.value.map((o) => ({ ...o, name: `${o.name}（${yen(o.bets)}点）`, own: true })));
     } else if (tab === "money" || tab === "guide") { X = null; leaveRun(); main.innerHTML = tab === "money" ? moneyView(wallet.read()) : guideView(); }
+    else if (tab === "fanfare") { X = null; leaveRun(); main.innerHTML = fanfareView(inside); }
     else if (tab === "classic") {
       const [cards, info, R] = await Promise.all([load("classic"), load("classic-horses"), load("record")]), [, cid, cview] = hash.match(/^classic(?:-(\d+)(?:-(build|card|run|[hd]\d+))?)?$/) || [], now = cards.find((r) => r.id === cid); if (late()) return;
       X = now ? context(now, { date: now.date }, R.cal, info) : null; posters = cards; stable = info; const sx = main.querySelector(".scroll")?.scrollLeft;
@@ -347,6 +349,7 @@ main.addEventListener("click", async (e) => {
   if ("quizshare" in d) { b.disabled = true; const t = await quizShare(quizDay()); main.querySelector("[data-said]").textContent = t; b.disabled = false; return; }
   if ("quizcopy" in d) { const day = quizDay(), t = tally(await sets(day), answers(day)); main.querySelector("[data-said]").textContent = await navigator.clipboard.writeText(words(day, t)).then(() => "コピーしました。", () => "この端末ではコピーできません。"); return; }
   if (runClick(b, (sel) => render().then(() => main.querySelector(sel)?.focus({ preventScroll: true })))) return;
+  if (d.tune) return playTune(main, d.tune);
   if (d.film) { const f = document.createElement("iframe"); f.className = "film"; f.title = `${d.name}のレース映像`; f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen"; f.allowFullscreen = true; f.referrerPolicy = "strict-origin-when-cross-origin"; f.src = `https://www.youtube-nocookie.com/embed/${d.film}?autoplay=1&playsinline=1&rel=0`; b.replaceWith(f); return; }
   if ("fight" in d) { m.duel = { bets: nosOf(X, X.tickets), open: false }; return again().then(() => main.querySelector("#real").scrollIntoView({ block: "start" })); }
   if ("open" in d) { m.duel.open = true; return again().then(() => main.querySelector("#real").scrollIntoView({ block: "start" })); }
@@ -371,7 +374,7 @@ main.addEventListener("click", async (e) => {
   if (d.del) { if (d.sure) { const w = wallet.read(); w.bets.splice(+d.del, 1); wallet.write(w); again(); } else { d.sure = 1; b.textContent = "本当に消す"; } }
 });
 let left = [today(), Date.now()];
-document.addEventListener("visibilitychange", () => { if (document.hidden) { left = [today(), Date.now()]; return; } if ((left[0] !== today() || Date.now() - left[1] > 18e5) && !main.querySelector("form :focus, [data-run], [data-dress]")) render(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { left = [today(), Date.now()]; return; } if ((left[0] !== today() || Date.now() - left[1] > 18e5) && !main.querySelector("form :focus, [data-run], [data-dress], iframe[data-player]")) render(); });
 main.addEventListener("redraw", () => render());
 main.addEventListener("toggle", (e) => { if (e.target.matches("[data-sell]")) sell = e.target.open; }, true);
 main.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && e.target.matches("input[type=number]") && !e.target.form) e.target.blur(); });

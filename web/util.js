@@ -3,6 +3,7 @@ export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.char
 export const pct = (v, d = 0) => `${(v * 100).toFixed(d)}%`;
 export const small = (v) => pct(v, v > 0 && v < .1 ? 1 : 0); // 10%未満は、小数1桁まで
 export const yen = (v) => Math.round(v).toLocaleString("ja-JP");
+export const times = (a) => (a === 1 ? "1倍以上" : `${a}倍以上`);
 export const n = (v) => `<span class="n">${v}</span>`;
 // 日本語の名前。馬は Wikidata（CC0）、騎手は Wikipedia の読みから引く。ない馬は英語の登録名のまま出す
 export const names = { horse: {}, jockey: {} }, namesReady = typeof fetch === "function" && typeof document === "object" ? fetch("names.json", { signal: AbortSignal.timeout(4000) }).then((r) => (r.ok ? r.json() : {})).then((v) => Object.assign(names, v)).catch(() => {}) : null;

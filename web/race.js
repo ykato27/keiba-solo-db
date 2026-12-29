@@ -1,0 +1,38 @@
+// レース1つの画面。見出しと切り替えを出し、選んだ表示を中に入れる
+import { areaOf } from "./areas.js";
+import { verdict, outcome, autoView } from "./advice.js";
+import { buildView } from "./build.js";
+import { cardView, horseView, entryList, oddsForm, sideHorses } from "./card.js";
+import { duel, filmButton, spoil } from "./classic.js";
+import { dressView } from "./dress.js";
+import { runView } from "./live.js";
+import { ended, soon, tunable } from "./odds.js";
+import { tuneView } from "./tune.js";
+import { esc, n, icon, monthDay, slash, startOf } from "./util.js";
+
+// いま出ている予想が、いつのオッズと馬場で計算した値か
+const NEXT = "発走の30分前・10分前・5分前に、新しい値へ変わります。";
+function basis({ r, m, now }) {
+  if (!soon(r)) return r.nar ? "終わったレースです。発走前の最後に取ったオッズで計算しています。" : `終わったレースです。勝つ確率は、${r.early ? "発走前に計算した能力の補正" : "前日までの成績"}と確定オッズから出した値で、結果は使っていません。`;
+  const odds = m.odds ? "オッズは、あなたが入れた値です。" : `オッズは${now ? "今日" : `${slash(r.asOfDay)} `}${esc(now?.asOf || r.asOf)}の時点の値です。`, started = startOf(r) < new Date();
+  if (r.nar) return started ? `発走時刻を過ぎました。結果は翌日の朝に入ります。${odds}` : `${odds}${NEXT}`;
+  return `${started ? `発走時刻を過ぎました。結果はまだ取り込んでいません。${odds}` : `${odds}${now ? "" : NEXT}`}馬場は${r.goingFrom ? `${slash(r.goingFrom)}と同じ${esc(r.going)}` : "良"}、天気は晴れとして予想しました。`;
+}
+const PANEL = { auto: forecast, build: buildView, card: cardView, tune: (x) => tuneView(x, tunable(x.r)), run: runView, d: dressView, h: horseView };
+const panel = (x, view) => (PANEL[view] ?? PANEL[view[0]])(x, +view.slice(1));
+function forecast(x) {
+  const judge = x.r.video || ended(x.r) ? null : verdict(x), front = outcome(x) || judge?.html || "";
+  return `<div class="cols">${front ? `<div class="c1">${front}</div>` : ""}<div class="c2">${sideHorses(x)}</div><div class="c3">${autoView(x, judge)}</div></div>`;
+}
+
+// view は、URLの最後に付く表示の名前。h と d のあとの数字は馬番
+export function raceView(x, view = "auto", message = "") {
+  const { r, day, hs, b } = x, tab = view[0] === "h" ? "card" : view[0] === "d" ? "run" : view;
+  const head = `<a class="back" href="${r.video ? "#classic" : `#${areaOf(r)}-${day.date}`}">${icon("M15 5l-7 7 7 7")}${r.video ? "名レース一覧" : "レース一覧"}</a><h1>${r.video ? `${n(r.date.slice(0, 4))} ${esc(r.name)}` : `${esc(r.course)}${n(r.no)}R${r.title && !r.nar ? `　${esc(r.title)}` : ""}`}</h1><p class="sub">${r.video ? `${monthDay(r.date)} ${esc(r.course)}　` : ""}${esc(r.time)}発走　${r.surface}${r.distance}m　${r.asOf ? `${esc(r.going)}（見込み）` : esc(r.going)}　${hs.length || r.horses.length}頭${r.title && r.nar ? `　${esc(r.title)}` : ""}</p>`;
+  if (!b) return `${head}${r.nar && r.horses.length > 4 ? `<p class="sub ended">${!soon(r) ? "このレースのオッズは残っていません。" : startOf(r) < new Date() ? "発走時刻を過ぎました。結果は翌日の朝に入ります。" : "オッズはまだ入っていません。最初のレースの30分前ごろから入ります。"}</p>${entryList(x)}` : `<p class="empty">出走馬が5頭より少ないため、買い目を計算できません。</p>${oddsForm(x)}`}`;
+  const mine = Object.keys(x.m.mine).length, quiet = r.video || ["card", "run", "tune"].includes(tab); // quiet は、オッズの説明を出さない表示
+  const body = panel(x, view); // 映像との勝負（duel）は、ここで決まる買い目 x.tickets を読むので、先に作る
+  const scene = r.video && ["auto", "build"].includes(view) ? `<div id="real">${duel(x)}</div>` : r.film && view === "auto" ? `<div class="onefilm">${filmButton(r.film, `${r.course}${r.no}R`)}${spoil}</div>` : "";
+  return `${head}<nav class="views" aria-label="レースの表示">${[["auto", "予想", ""], ["card", "出馬表", "-card"], ...(tunable(r) ? [["tune", "補正", "-tune"]] : []), ["build", "自分で組む", "-build"], ...(r.nar ? [] : [["run", "3Dレース", "-run"]])].map(([k, name, h]) => `<a href="${x.base}${h}" ${k === tab ? 'aria-current="page"' : ""}>${name}</a>`).join("")}</nav>
+  ${quiet ? "" : `<p class="sub ended">${basis(x)}</p>`}<p class="sub" role="status">${message}</p>${x.over ? `<p class="bad" style="margin-bottom:12px">自分の勝率の合計が100%以上になっているため、入れた勝率を使わずに計算しています。</p>` : mine ? `<p class="sub mineon">自分の勝率を${mine}頭に入れて計算しています。<button class="btn line small" data-unmine>入れた勝率を消す</button></p>` : ""}${b.start !== b.site && tab !== "tune" ? `<p class="sub mineon">自分の補正を入れて計算しています。<a href="${x.base}-tune">補正を見る</a></p>` : ""}${scene}${body}`;
+}

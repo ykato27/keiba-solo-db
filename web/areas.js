@@ -11,3 +11,4 @@ export const loadHorses = (area, date) => load(AREA[area].horses + date); // 馬
 let local = null;
 // オッズから確率を出すときの係数。地方は nar.json、中央は実績と同じ record.json にある
 export async function loadCal(area) { return area === "nar" ? (local ??= await fetch("nar.json").then((q) => q.json())) : (await load("record")).cal; }
+export const areaOf = (r) => (r.nar ? "nar" : "race");

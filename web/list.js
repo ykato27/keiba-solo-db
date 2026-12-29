@@ -1,0 +1,17 @@
+// レースの一覧。開催日と競馬場を選ぶ
+import { AREA } from "./areas.js";
+import { all } from "./desk.js";
+import { esc, n, icon, dayName } from "./util.js";
+
+const feel = (r) => { const s = r.horses.map((h) => 1 / h.odds), top = Math.max(...s) / s.reduce((a, b) => a + b, 0); return top >= .42 ? "堅め" : top < .24 ? "混戦" : ""; };
+const months = (days) => Object.entries(Object.groupBy(days, (d) => `${+d.date.slice(0, 4)}年${+d.date.slice(5, 7)}月`));
+export const coursesOf = (cards) => [...new Set(cards.map((r) => r.course))];
+// now は開いているレース、area と place は見ている主催と競馬場
+export function listView({ area, place, days, day, cards, now }) {
+  const at = days.indexOf(day);
+  const step = (d, label, p) => (d ? `<a href="#${area}-${d.date}" aria-label="${label}">${icon(p)}</a>` : `<span aria-hidden="true">${icon(p)}</span>`);
+  return `<div class="seg areas" role="group" aria-label="主催">${Object.entries(AREA).map(([k, v]) => `<button data-area="${k}" aria-pressed="${k === area}">${v.name}</button>`).join("")}</div>
+  <div class="day"><h1><label><span class="sr">開催日</span><select data-day>${months(days).map(([m, list]) => `<optgroup label="${m}">${list.map((d) => `<option value="${d.date}" ${d === day ? "selected" : ""}>${dayName(d.date)}</option>`).join("")}</optgroup>`).join("")}</select></label></h1><div class="step">${step(days[at + 1], "前の開催日", "M15 5l-7 7 7 7")}${step(days[at - 1], "次の開催日", "M9 5l7 7-7 7")}</div></div>
+  <div class="seg" role="group" aria-label="競馬場">${coursesOf(cards).map((c) => `<button data-place="${esc(c)}" aria-pressed="${c === place}">${esc(c)}</button>`).join("")}</div>
+  <ol class="races">${cards.filter((r) => r.course === place).map((r) => `<li><a href="#${area}-${day.date}-${r.id}" ${r === now ? 'aria-current="true"' : ""}><span class="n no">${r.no}</span><span class="n t">${esc(r.time)}</span><span class="dist ${r.surface === "芝" ? "" : "dirt"}">${r.surface}${n(r.distance)}m</span><span class="feel">${r.grade ? `<b>${esc(r.title)}</b>` : ""}${all[r.id]?.cart.length ? "買い目あり" : Object.keys(all[r.id]?.marks || {}).length ? "印あり" : r.grade ? "" : feel(r)}</span></a></li>`).join("")}</ol>`;
+}

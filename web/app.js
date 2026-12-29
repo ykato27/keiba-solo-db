@@ -10,6 +10,7 @@ import { duelView, pick as duelPick } from "./duel.js";
 import { cheer, leave, back, press, portrait, search, face, horseLink, calendar } from "./fans.js";
 import { send } from "./share.js";
 import { fanfareView, playTune } from "./fanfare.js";
+import { jot, close, keepUp } from "./ledger.js";
 import { shift, forget, saveTunes } from "./tune.js";
 import { inside, esc, yen, cap, load, today, nm, namesReady, slash, times, roomOf, saveFile } from "./util.js";
 import { AREA, areaOf, loadDays, loadCards, loadHorses, loadCal } from "./areas.js";
@@ -26,10 +27,11 @@ const main = document.getElementById("main"), wide = () => matchMedia("(min-widt
 let area = "race", place = null, message = "", X = null; // 見ている主催と競馬場、操作のあとの案内、開いているレース
 
 // 開いているレースの直前オッズを、1分ごとに見に行く
-setInterval(async () => {
+async function refresh() {
   const r = X?.r, was = r && latest(r)?.asOf; if (!r || !soon(r) || document.hidden || document.activeElement?.matches("input, select")) return;
-  await pull(r.date, r.id, areaOf(r)); if (X?.r === r && latest(r)?.asOf !== was) render();
-}, 60e3);
+  await pull(r.date, r.id, areaOf(r)); if (X?.r === r && latest(r)?.asOf !== was) await render();
+}
+setInterval(async () => { await refresh(); if (!document.hidden) keepUp(); }, 60e3);
 
 // ---- 馬の絵 -----------------------------------------------------------------
 let posters = [], stable = {};
@@ -51,7 +53,7 @@ function swap(html, top) { // 表を横へ動かした位置は、描き直し�
 }
 const PAGE = {
   home: async () => plain(await homeView(context, pull)),
-  my: async () => plain(await myView(wallet.read())),
+  my: async () => { await close(); return plain(await myView(wallet.read())); },
   quiz: async () => plain(await quizView(quizDay())),
   duel: async () => plain(await duelView(context, pull)),
   money: async () => plain(moneyView(wallet.read())),
@@ -75,7 +77,7 @@ async function races(hash) {
   const [ix, cal, F] = await Promise.all([loadDays(here), loadCal(here), load("forward").catch(() => null)]), rule = { ...RULE, ...(here === "nar" ? F?.nar : F)?.rule };
   const day = ix.days.find((d) => d.date === date) || ix.days[0], [cards, info] = await Promise.all([loadCards(here, day.date), loadHorses(here, day.date)]); await pull(day.date, id, here);
   return (top) => {
-    const now = cards.find((r) => r.id === id) || (wide() ? cards.find((r) => r.course === place) || cards[0] : null), courses = coursesOf(cards);
+    jot(cards, day, cal); const now = cards.find((r) => r.id === id) || (wide() ? cards.find((r) => r.course === place) || cards[0] : null), courses = coursesOf(cards);
     X = now && Object.assign(context(now, day, cal, info), { rule }); if (!courses.includes(place)) place = now?.course ?? courses[0];
     swap(`<div class="shell ${id ? "open" : ""}"><div class="list">${listView({ area, place, days: ix.days, day, cards, now })}</div><div class="race">${X ? raceView(X, view, message) : ""}</div></div>`, top);
   };
@@ -90,6 +92,7 @@ async function render(top) {
   catch (e) { if (late()) return; main.innerHTML = `<p class="empty">データを読み込めませんでした。${esc(e.message)}<br><button class="btn" data-retry style="margin-top:12px">もう一度読み込む</button></p>`; }
   const title = (main.querySelector(".race h1") ?? main.querySelector(":scope > .page h1, :scope > h1"))?.textContent.replace(/\s+/g, " ").trim(); document.title = title && tab !== "home" ? `${title}｜買いどき競馬` : "買いどき競馬";
   if (top) { scrollTo(0, 0); main.focus({ preventScroll: true }); }
+  keepUp(); // 補正した予想を、発走前に残す
 }
 const focus = (sel) => main.querySelector(sel)?.focus({ preventScroll: true }), say = (sel, text) => { main.querySelector(sel).textContent = text; };
 const again = async (sel) => { keep(); keepWant(); await render(); if (sel) focus(sel); }; // 選んだことを残して、描き直す

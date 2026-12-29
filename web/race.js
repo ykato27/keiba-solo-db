@@ -5,6 +5,7 @@ import { buildView } from "./build.js";
 import { cardView, horseView, entryList, oddsForm, sideHorses } from "./card.js";
 import { duel, filmButton, spoil } from "./classic.js";
 import { dressView } from "./dress.js";
+import { keptLine } from "./ledger.js";
 import { runView } from "./live.js";
 import { ended, soon, tunable } from "./odds.js";
 import { tuneView } from "./tune.js";
@@ -18,7 +19,7 @@ function basis({ r, m, now }) {
   if (r.nar) return started ? `発走時刻を過ぎました。結果は翌日の朝に入ります。${odds}` : `${odds}${NEXT}`;
   return `${started ? `発走時刻を過ぎました。結果はまだ取り込んでいません。${odds}` : `${odds}${now ? "" : NEXT}`}馬場は${r.goingFrom ? `${slash(r.goingFrom)}と同じ${esc(r.going)}` : "良"}、天気は晴れとして予想しました。`;
 }
-const PANEL = { auto: forecast, build: buildView, card: cardView, tune: (x) => tuneView(x, tunable(x.r)), run: runView, d: dressView, h: horseView };
+const PANEL = { auto: forecast, build: buildView, card: cardView, tune: (x) => tuneView(x, tunable(x.r), keptLine(x.r)), run: runView, d: dressView, h: horseView };
 const panel = (x, view) => (PANEL[view] ?? PANEL[view[0]])(x, +view.slice(1));
 function forecast(x) {
   const judge = x.r.video || ended(x.r) ? null : verdict(x), front = outcome(x) || judge?.html || "";

@@ -4,6 +4,7 @@
 
 - `plan.yaml`・`confirm.yaml`・`extra.yaml`・`discount.yaml`: 結果を見る前に書いた決まりと、そのあとの経過
 - `jockey.yaml`・`jockey_features.py`・`improve5.py`: 騎手と馬の相性、騎手の調子を足した比較
+- `comments.yaml`・`comments.py`: G1の前の陣営のコメントをAIに読ませて、オッズへの上積みがあるかの比較。効いたとは言えず、使っていない
 - `backtest.py`・`confirm.py`・`improve*.py`・`tickets.py`: 採点のコード。結果は `reports/` にある
 - `colab/`: 比較のときに使った学習のコード
 - `timing.yaml`・`timing.py`・`timing.mjs`: 発走前のオッズで選んだ場合と、確定オッズで選んだ場合の比較。開催日の記録がたまるたびに動かす

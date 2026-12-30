@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { prepare, run, decide, seeded, outcomes, count, suppose, TIMES } from "./sim.js";
+import { prepare, run, decide, seeded, outcomes, count, suppose, recall, TIMES } from "./sim.js";
 const pace = { front: .2, early: [.1, .55, -.04, .27], late: [-.03, .8, -.03, .15], edge: Object.fromEntries(["芝", "ダート"].flatMap((s) => ["短", "中", "長"].flatMap((d) => [["良", -1.7], ["稍重", -2.1], ["重", -3]].map(([g, v]) => [`${s}/${d}/${g}`, v])))), crowd: { 芝: 1.6, ダート: 2.1 }, par: {}, laps: {} };
 const w = Array.from({ length: 14 }, (_, i) => Math.exp(-i * .28)), S = w.reduce((a, b) => a + b, 0), race = { course: "中山", surface: "芝", going: "良", distance: 2000, horses: w.map((v, i) => ({ no: i + 1, frame: 1, name: `H${i}`, p: v / S, lean: (i * 5 % 14) / 14 })) }, site = prepare(race, pace);
 test("1,000回の勝つ回数は、予想の勝つ確率と偶然の範囲で合う", () => { const c = count(outcomes(site), 14); assert.equal(c.reduce((a, b) => a + b, 0), TIMES); c.forEach((v, i) => { const p = race.horses[i].p; assert.ok(Math.abs(v - p * TIMES) < 4 * Math.sqrt(TIMES * p * (1 - p)) + 8, `${i}: ${v} / ${p * TIMES}`); }); });
@@ -7,3 +7,5 @@ test("3Dで見せる回は、1,000回の中の同じ番号の回と同じ馬が�
 test("何も変えなければ同じ結果で、逃げと最後方は、どの回でもそのとおりの位置になる", () => {
   assert.equal(suppose(site, race, pace), site); const i = 6, front = suppose(site, race, pace, { horse: i, pin: -1 }), back = suppose(site, race, pace, { horse: i, pin: 1 }); for (let s = 0; s < 200; s++) { assert.equal(decide(front, seeded(s)).early[i], 0); assert.equal(decide(back, seeded(s)).early[i], 1); }
   for (const s of [1, 2, 3]) { const g = run(front, s), k = g.x[i].findIndex((v) => v > 900); assert.equal(Math.max(...g.x.map((x) => x[k])), g.x[i][k]); } const wins = (r) => count(outcomes(r), 14)[i]; assert.ok(wins(front) > wins(back)); });
+test("取り消しで並びがずれても同じ馬を選び、その馬がいなければ選択だけ初めに戻る", () => { const kept = { id: "a", no: 4, sel: 3, going: "重", pin: -1 }, without = (no) => race.horses.filter((h) => h.no !== no);
+  assert.equal(recall(kept, "a", without(1)).sel, 2); assert.equal(recall(kept, "a", race.horses).sel, 3); assert.equal(recall(kept, "b", race.horses), null); const gone = recall(kept, "a", without(4)); assert.equal(gone.sel, undefined); assert.equal(gone.pin, null); assert.equal(gone.going, "重"); });

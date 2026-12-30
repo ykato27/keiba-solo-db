@@ -102,3 +102,7 @@ export const paceWord = (hot) => (hot > .35 ? "速い流れ" : hot < -.35 ? "ゆ
 export const clock = (t) => `${t >= 60 ? `${Math.floor(t / 60)}:` : ""}${t >= 60 ? (t % 60).toFixed(1).padStart(4, "0") : (t % 60).toFixed(1)}`;
 // 着差を競馬の言い方にする。1馬身は約0.17秒
 export function margin(sec) { const b = sec / .17; if (sec <= 0) return "同着"; const t = [[.12, "ハナ"], [.25, "アタマ"], [.4, "クビ"], [.62, "1/2馬身"], [.87, "3/4馬身"], [1.12, "1馬身"], [1.37, "1 1/4馬身"], [1.62, "1 1/2馬身"], [1.87, "1 3/4馬身"]].find(([v]) => b < v); return t ? t[1] : b > 10 ? "大差" : `${Math.round(b * 2) / 2}馬身`.replace(".5", " 1/2"); }
+// 画面を開き直したときに、前に選んでいた馬と条件を戻す。取り消しで並びがずれるので、馬番で探す。その馬がいなければ、馬の選択だけ初めに戻す
+export function recall(kept, id, horses) {
+  if (kept?.id !== id) return null; const sel = horses.findIndex((h) => h.no === kept.no); return sel < 0 ? { ...kept, sel: undefined, pin: null } : { ...kept, sel };
+}

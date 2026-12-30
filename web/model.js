@@ -5,7 +5,7 @@ import { loadCourse, route } from "./course.js";
 import { CAPS } from "./looks.js";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t, soft = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, V = (x, y, z) => new T.Vector3(x, y, z), UP = V(0, 1, 0);
-const PAPER = { light: { sky: "#e9e5d8", land: "#ded9c9", turf: "#9db07a", dirt: "#cdb08a", wall: "#fbfaf5", city: "#e6e1d3", tree: "#8ea06d", sun: 2.6, sky2: 1.5 }, dark: { sky: "#1f1e1d", land: "#33312c", turf: "#5b6c42", dirt: "#7d6345", wall: "#8d887a", city: "#45423b", tree: "#4b5a38", sun: 2.3, sky2: .9 } };
+const PAPER = { light: { sky: "#e6ede6", land: "#d9e0d5", turf: "#9db07a", dirt: "#cdb08a", wall: "#fbfaf5", city: "#e9ede6", tree: "#8ea06d", sun: 2.6, sky2: 1.5 }, dark: { sky: "#1a201d", land: "#2c332e", turf: "#5b6c42", dirt: "#7d6345", wall: "#8d887a", city: "#45423b", tree: "#4b5a38", sun: 2.3, sky2: .9 } };
 const RISE = 2.2, D = 3.6, TAN = Math.tan(17 * Math.PI / 180), SIDE = 372; // 高さの強調、玉の直径（m）、画角の半分、広い画面で右に置く説明の幅（px）
 
 export async function model(box, race, ready, { buttons, first, onPick, onStack, onRun }) {
@@ -22,7 +22,7 @@ export async function model(box, race, ready, { buttons, first, onPick, onStack,
   const goal = P.at(0, 0), o1 = P.at(0, 30), side = V(o1.x - goal.x, 0, o1.z - goal.z).normalize(), along = V(Math.cos(goal.yaw), 0, -Math.sin(goal.yaw)); // side は、内からスタンドのある外へ
   { const list = course.C.city.filter(([x, y]) => (x - goal.x) * side.x + (-y - goal.z) * side.z < 60), m = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), mat(C.city), Math.max(1, list.length)); m.count = list.length; list.forEach(([x, y, w, d, a, h], i) => m.setMatrixAt(i, M.compose(V(x, high(x, y) + h * .7, -y), Q.setFromAxisAngle(UP, a), V(w, h * 1.4, d)))); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); Q.identity();
     const r = seeded(4), pts = course.C.wood.flatMap((w) => w.flatMap(([x, y]) => [0, 1].map(() => [x + (r() - .5) * 26, y + (r() - .5) * 26, 5 + r() * 7]))).filter(([x, y]) => (x - goal.x) * side.x + (-y - goal.z) * side.z < 60), t = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), mat(C.tree, { flatShading: true }), Math.max(1, pts.length)); t.count = pts.length; pts.forEach(([x, y, s], i) => t.setMatrixAt(i, M.compose(V(x, high(x, y) + s * .7, -y), Q, V(s, s * 1.1, s)))); t.castShadow = true; t.frustumCulled = false; scene.add(t); } // スタンド側の街と林は、塔の手前をふさぐので置かない
-  { const p = put(new T.CylinderGeometry(.8, .8, 26, 12), mat("#a84b2b"), 1), d = put(new T.CylinderGeometry(6, 6, 1.4, 32).rotateX(Math.PI / 2), mat("#d3202b"), 1); p.position.set(goal.x - side.x * 3, goal.h * RISE + 13, goal.z - side.z * 3); d.position.copy(p.position).setY(goal.h * RISE + 28); d.lookAt(d.position.clone().add(side)); }
+  { const p = put(new T.CylinderGeometry(.8, .8, 26, 12), mat("#17653f"), 1), d = put(new T.CylinderGeometry(6, 6, 1.4, 32).rotateX(Math.PI / 2), mat("#d3202b"), 1); p.position.set(goal.x - side.x * 3, goal.h * RISE + 13, goal.z - side.z * 3); d.position.copy(p.position).setY(goal.h * RISE + 28); d.lookAt(d.position.clone().add(side)); }
 
   // ---- 走る点。1回ぶんの出走馬を、回の数だけ重ねる ----
   const caps = CAPS.map((c) => new T.Color(c || "#fff")), runs = [], dots = new T.InstancedMesh(new T.CapsuleGeometry(.85, 2.2, 4, 10).rotateZ(Math.PI / 2), mat("#fff", { roughness: .6 }), SHOW * size); dots.frustumCulled = false; dots.castShadow = true; scene.add(dots);

@@ -8,6 +8,7 @@
   "scripts": {
     "test": "node --test \"server/*.test.js\" \"web/*.test.js\" \"scripts/*.test.js\" \"experiments/*.test.js\"",
     "test:screen": "npm --prefix e2e test",
+    "invite": "node scripts/invite.mjs",
     "dev": "node server/preview.mjs",
     "deploy": "wrangler deploy --config server/wrangler.jsonc",
     "deploy:url": "cd server/entry && wrangler pages deploy --branch main"

@@ -22,11 +22,12 @@ document.addEventListener("visibilitychange", () => { if (sound) document.hidden
 // ---- 実況。文は映像に重ね、声は選んだ人にだけ出す ----
 const mouth = store("talk", { on: false }); let aloud = mouth.read().on;
 const talkFace = () => (aloud ? "実況の声を消す" : "実況の声を出す");
-export const aloudButton = () => (canSpeak() ? `<button class="btn line small" data-aloud aria-pressed="${aloud}">${talkFace()}</button>` : ""), greet = () => { if (aloud) speak({ text: "まもなく発走です。", hot: 1 }); }; // 押した操作の中で1度話すと、iPhoneでも続きが話せる
+export const aloudButton = () => (canSpeak() ? `<button class="btn line small" data-aloud aria-pressed="${aloud}">${talkFace()}</button>` : ""), greet = (text) => { if (aloud) speak({ text, hot: 1 }); }; // 押した操作の中で1度話すと、iPhoneでも続きが話せる
 
 // ---- ほかの画面で選んだ1回。残り640mから見せる。whole を付けると、発走から見せる ----
 const LATE = 640; let one = null;
-export function replay(o) { one = o; going = o.going; wake(); } // { id, ready, seed, going, mine, title, back: [戻る先, 文], whole, at: 全員が見始める時刻, race: 出走馬が画面と違うとき, done(着順の出た展開) }
+export function replay(o) { one = o; going = o.going; if (o.at) rate = 1; wake(); } // { id, ready, seed, going, mine, title, back: [戻る先, 文], whole, at: 全員が見始める時刻, race: 出走馬が画面と違うとき, done(着順の出た展開) }
+export const foretold = (id) => one?.id === id && !!one.race; // 予言のレースを見せているか
 const oneLine = (x) => { const [to, text] = one?.back ?? ["-worlds", "1,000回の結果に戻る"]; return one?.id === x.r.id ? `<p class="sub one" data-one>${one.title}<a href="${to[0] === "#" ? to : x.base + to}">${text}</a></p>` : ""; };
 
 // ---- 走らせる ---------------------------------------------------------------

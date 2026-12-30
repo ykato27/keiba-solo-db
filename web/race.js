@@ -6,7 +6,7 @@ import { cardView, horseView, entryList, oddsForm, sideHorses } from "./card.js"
 import { duel, filmButton, spoil } from "./classic.js";
 import { dressView } from "./dress.js";
 import { keptLine } from "./ledger.js";
-import { runView } from "./live.js";
+import { runView, foretold } from "./live.js";
 import { worldsView } from "./worlds.js";
 import { boothView } from "./booth.js";
 import { ended, soon, tunable } from "./odds.js";
@@ -47,5 +47,5 @@ export function raceView(x, view = "auto", message = "") {
   const note = r.video && !sim ? `<p class="sub">終わったG1を予想して、映像で答え合わせをします。</p>` : "";
   const views = sim ? `<nav class="views" aria-label="シミュレーションの表示">${link("3Dで走らせる", "-run", tab === "run")}${link("1,000回走らせる", "-worlds", tab === "worlds")}${link("AIの実況席", "-booth", tab === "booth")}</nav>` : `<nav class="views" aria-label="予想の表示">${[["auto", "サイトの予想", ""], ["card", "出馬表", "-card"], ...(x.voice ? [["voice", "コメント", "-voice"]] : []), ...(tunable(r) ? [["tune", "補正", "-tune"]] : []), ["build", "買い目を組む", "-build"]].map(([k, name, h]) => link(name, h, k === tab)).join("")}</nav>`;
   return `${head}${side}${note}${views}
-  ${quiet ? "" : `<p class="sub ended">${basis(x)}</p>`}<p class="note" role="status">${message}</p>${x.over ? `<p class="bad" style="margin-bottom:12px">自分の勝率の合計が100%以上になっているため、入れた勝率を使わずに計算しています。</p>` : mine ? `<p class="sub mineon">自分の勝率を${mine}頭に入れて計算しています。<button class="btn line small" data-unmine>入れた勝率を消す</button></p>` : ""}${b.start !== b.site && tab !== "tune" ? `<p class="sub mineon">自分の補正を入れて計算しています。<a href="${x.base}-tune">補正を見る</a></p>` : ""}${scene}${body}`;
+  ${quiet ? "" : `<p class="sub ended">${basis(x)}</p>`}<p class="note" role="status">${message}</p>${tab === "run" && foretold(r.id) ? "" : x.over ? `<p class="bad" style="margin-bottom:12px">自分の勝率の合計が100%以上になっているため、入れた勝率を使わずに計算しています。</p>` : mine ? `<p class="sub mineon">自分の勝率を${mine}頭に入れて計算しています。<button class="btn line small" data-unmine>入れた勝率を消す</button></p>` : ""}${b.start !== b.site && tab !== "tune" && !(tab === "run" && foretold(r.id)) ? `<p class="sub mineon">自分の補正を入れて計算しています。<a href="${x.base}-tune">補正を見る</a></p>` : ""}${scene}${body}`;
 }

@@ -39,15 +39,35 @@ def blend(market: np.ndarray, parts: list[np.ndarray], starts: np.ndarray) -> np
     return model.softmax(lm + sum(np.log(p) - lm for p in parts) / len(parts), starts)
 
 
-def nets(folder: Path, spec: dict, X, offset, ids) -> np.ndarray:
-    """ニューラルネットの予想。numpy 用に直した重みがあれば、それで計算する。なければ、net.py に書いた理由で別の処理で動かす。"""
+def nets(folder: Path, spec: dict, offset, ids):
+    """ニューラルネットの予想を返す関数。numpy 用に直した重みがあれば、それで計算する。なければ、net.py に書いた理由で別の処理で動かす。"""
     if (folder / "nets.npz").exists():
-        return light.predict(folder, spec, X, offset, ids)
-    with TemporaryDirectory() as tmp:
-        given, answer = Path(tmp) / "in.npz", Path(tmp) / "out.npy"
-        np.savez(given, folder=str(folder), spec=json.dumps(spec), X=X, offset=offset, ids=ids.astype(str))
-        subprocess.run([sys.executable, "-m", "keiba.net", given, answer], check=True, cwd=ROOT)
-        return np.load(answer)
+        return light.ready(folder, spec, offset, ids)
+
+    def apart(X) -> np.ndarray:
+        with TemporaryDirectory() as tmp:
+            given, answer = Path(tmp) / "in.npz", Path(tmp) / "out.npy"
+            np.savez(given, folder=str(folder), spec=json.dumps(spec), X=X, offset=offset, ids=ids.astype(str))
+            subprocess.run([sys.executable, "-m", "keiba.net", given, answer], check=True, cwd=ROOT)
+            return np.load(answer)
+
+    return apart
+
+
+def ready(frame: pd.DataFrame, folder: Path):
+    """特徴量を渡すと予想を返す関数。モデルは1回だけ読み、同じレースを何度も計算できるようにする（why.py）。"""
+    meta = json.loads((folder / "meta.json").read_text())
+    ids, spec = frame["race_id"].to_numpy(), meta["spec"]
+    starts, offset = model.group_index(ids), meta["market_power"] * frame["log_market"].to_numpy()
+    market, boosters, net_of = model.softmax(offset, starts), [lgb.Booster(model_file=folder / f"tree_{s}.txt") for s in spec["tree"]["seeds"]], nets(folder, spec["net"], offset, ids)
+
+    def answer(X: np.ndarray) -> dict[str, np.ndarray]:
+        trees = [model.softmax(b.predict(X) + offset, starts) for b in boosters]
+        tree, net = sum(trees) / len(trees), blend(market, list(net_of(X)), starts)
+        p = blend(market, [tree, net], starts)
+        return {"p_market": market, "tree": tree, "net": net, "p": p, "edge": np.log(p / market)}
+
+    return answer
 
 
 def predict(frame: pd.DataFrame, folder) -> pd.DataFrame:
@@ -58,10 +78,4 @@ def predict(frame: pd.DataFrame, folder) -> pd.DataFrame:
     missing = set(meta["columns"]) - set(frame)
     if missing:
         raise ValueError(f"学習したときの列がない: {sorted(missing)[:5]}")
-    X, ids, spec = frame[meta["columns"]].to_numpy(np.float32), frame["race_id"].to_numpy(), meta["spec"]
-    starts, offset = model.group_index(ids), meta["market_power"] * frame["log_market"].to_numpy()
-    market = model.softmax(offset, starts)
-    trees = [model.softmax(lgb.Booster(model_file=folder / f"tree_{s}.txt").predict(X) + offset, starts) for s in spec["tree"]["seeds"]]
-    tree, net = sum(trees) / len(trees), blend(market, list(nets(folder, spec["net"], X, offset, ids)), starts)
-    p = blend(market, [tree, net], starts)
-    return frame[["race_id", "horse_no", "odds"]].assign(p_market=market, tree=tree, net=net, p=p, edge=np.log(p / market))
+    return frame[["race_id", "horse_no", "odds"]].assign(**ready(frame, folder)(frame[meta["columns"]].to_numpy(np.float32)))

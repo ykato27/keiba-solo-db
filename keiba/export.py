@@ -18,7 +18,7 @@ import secrets
 import numpy as np
 import pandas as pd
 
-from keiba import graded, quiz, table
+from keiba import graded, quiz, table, why
 from keiba.paths import DATA_DIR, ROOT
 from keiba.upcoming import OUT as FORECASTS
 
@@ -58,6 +58,12 @@ def forecasts() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     return tuple(pd.concat(x, ignore_index=True) for x in (races, runners, pred))
 
 
+def reasons(pred: pd.DataFrame) -> list:
+    """予想の理由（why.py）。まとまりごとのずれを、千分の一の単位の整数で並べる。付いていない予想は None。"""
+    values = pred.reindex(columns=why.COLUMNS).to_numpy(float) * 1000
+    return [None if np.isnan(v).any() else v.round().astype(int).tolist() for v in values]
+
+
 def films() -> dict:
     return json.loads(FILMS.read_text()) if FILMS.exists() else {}
 
@@ -81,9 +87,10 @@ def load() -> tuple:
     past = pd.read_parquet(PAST) if PAST.exists() else pred.iloc[:0]
     pred = pd.concat([p for p in (pred, past[~past["race_id"].isin(early)], fresh) if len(p)])
     pred["edge"] = pred["edge"].round(4)
-    runners = runners.merge(pred[["race_id", "horse_no", "edge"]], on=table.KEYS, how="left").sort_values(table.KEYS)
+    pred["why"] = reasons(pred)
+    runners = runners.merge(pred[["race_id", "horse_no", "edge", "why"]], on=table.KEYS, how="left").sort_values(table.KEYS)
     ahead = ahead[~ahead["race_id"].isin(races.index)].set_index("race_id")  # 結果が出たレースは、結果の表の方を使う
-    horses = horses[horses["race_id"].isin(ahead.index)].merge(pred[["race_id", "horse_no", "edge"]], on=table.KEYS, how="left")
+    horses = horses[horses["race_id"].isin(ahead.index)].merge(pred[["race_id", "horse_no", "edge", "why"]], on=table.KEYS, how="left")
     payouts = pd.read_parquet(DATA_DIR / "payouts.parquet")
     payouts = payouts[payouts["race_id"].isin(races.index) & (payouts["bet"] != "bracket")]
     races["early"] = races.index.isin(early)
@@ -145,7 +152,7 @@ def cloth(title, condition="") -> str:
 
 def card(race_id: str, race: pd.Series, entries: pd.DataFrame, pay: dict) -> dict:
     horses = [{"no": int(r.horse_no), "frame": int(r.frame_no), "name": r.horse_name, "sexAge": f"{SEX[r.sex]}{r.age}", "carried": float(r.carried),
-               "jockey": r.jockey, "odds": float(r.odds), **({"finish": int(r.finish_pos)} if pd.notna(getattr(r, "finish_pos", None)) else {}), **({"edge": r.edge} if pd.notna(r.edge) else {})}
+               "jockey": r.jockey, "odds": float(r.odds), **({"finish": int(r.finish_pos)} if pd.notna(getattr(r, "finish_pos", None)) else {}), **({"edge": r.edge} if pd.notna(r.edge) else {}), **({"why": r.why} if isinstance(r.why, list) else {})}
               for r in entries.itertuples()]
     ahead = {"asOf": race["as_of"], "asOfDay": race["as_of_day"], "goingFrom": race["going_from"] if isinstance(race["going_from"], str) else None} if "as_of" in race else {}
     return {"id": race_id, "date": race["date"], "course": race["course"], "no": int(race["race_no"]), "time": race["post_time"],

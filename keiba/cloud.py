@@ -30,7 +30,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from keiba import backfill, download, export, forecast, learn, parse, snapshot, table, upcoming, update, videos
+from keiba import backfill, download, export, forecast, learn, parse, snapshot, table, upcoming, update, videos, why
 from keiba.jraen import FetchBlocked
 from keiba.nar import daily
 from keiba.paths import DATA_DIR, RAW_DIR, ROOT
@@ -185,7 +185,17 @@ def predict(day: str | None, results: bool) -> None:
         backfill.add(frame[~frame["race_id"].isin(ids)])
     if card:
         rows = frame[frame["race_id"].isin(ids)].reset_index(drop=True)
-        upcoming.keep(day, *card, forecast.predict(rows, forecast.folder_for(upcoming.dashed(day), min(ids))))
+        folder = forecast.folder_for(upcoming.dashed(day), min(ids))
+        upcoming.keep(day, *card, why.attach(forecast.predict(rows, folder), rows, folder))
+
+
+def explain_last() -> bool:
+    """ほかに計算がない回に、最後に出した予想へ理由を付ける。失敗しても、更新は続ける。"""
+    try:
+        return upcoming.explain_last()
+    except Exception as e:
+        print(f"理由は付けずに進む: {type(e).__name__}: {e}", flush=True)
+        return False
 
 
 def shell(*args: str) -> None:
@@ -273,6 +283,7 @@ def run(store, dry: bool) -> int:
     export.FILMS.write_text(json.dumps(films, ensure_ascii=False))
     live = take_live(store, results)
     predict(day, bool(results))
+    told = bool(again) and not (day or results) and explain_last()
     fame = any(films.get(r, old.get(r))["grade"] == "G1" for r in {**old, **films} if r[:8] in filmed)  # 名レースの一覧も変わる
     changed = None if again or fame or not manifest["groups"].get("pages") else {upcoming.dashed(d) for d in [*results, *([day] if day else []), *filmed]}
     if dry:
@@ -284,7 +295,7 @@ def run(store, dry: bool) -> int:
         manifest.setdefault("raw", {})[d] = upload(store, pack(sorted((RAW_DIR / d).glob("*")), DATA_DIR))
     manifest["films"] = films
     manifest["waiting"] = True  # 公開まで終わらなければ、次の回に公開からやり直す
-    save(store, manifest, [*(["tables"] if results else []), *(["forecasts"] if day else []), *(["live"] if live else []), *(["nar"] if away else [])])
+    save(store, manifest, [*(["tables"] if results else []), *(["forecasts"] if day or told else []), *(["live"] if live else []), *(["nar"] if away else [])])
     publish(changed)
     shell("npm", "run", "deploy")
     manifest |= {"waiting": False, "commit": commit or manifest.get("commit")}

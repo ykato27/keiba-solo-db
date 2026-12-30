@@ -64,7 +64,7 @@ export async function myView(wallet) {
   <section><h2>自分の補正の成績</h2>${ledgerView()}</section>
   <section><h2>今月の馬券</h2><p>上限${yen(wallet.limit)}円のうち、${yen(used)}円を使いました。<a href="#money">記録と上限を見る</a></p></section>
   <section><h2>記録の引っ越しと控え</h2><p class="sub">記録は、すべてこの端末の中だけにあります。長く開かないと、端末の設定によっては消えることがあります。ホーム画面に追加しておくと消えにくくなります。</p><p class="row"><button class="btn line small" data-backup>控えを保存する</button><label class="btn line small">控えから戻す<input type="file" accept="application/json" data-restore class="sr"></label></p><p class="sub" data-kept role="status"></p></section>
-  <section><h2>予想について</h2><ul class="links"><li><a href="#start">はじめての方へ（使い方）</a></li><li><a href="#record">予想の実績と検証の結果</a></li><li><a href="#guide">買い方の考え方と用語</a></li></ul></section></div></div></div>`;
+  <section><h2>予想について</h2><ul class="links"><li><a href="#start">はじめての方へ（使い方）</a></li><li><a href="#record">予想の実績と検証の結果</a></li><li><a href="#how">AIは何を見ているか</a></li><li><a href="#guide">買い方の考え方と用語</a></li></ul></section></div></div></div>`;
 }
 // 控え。この端末の記録を1つのファイルにまとめる
 const KEYS = ["wallet", "prefs", "notes", "looks", "sound", "quiz", "duel", "fans", "faces", "tune", "ledger"];

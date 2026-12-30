@@ -27,6 +27,7 @@ import { raceCard } from "./card.js";
 import { pack, choose, clear, setWay, setKind, fill, add } from "./build.js";
 import { listView, coursesOf } from "./list.js";
 import { raceView } from "./race.js";
+import { howView } from "./why.js";
 
 const main = document.getElementById("main"), wide = () => matchMedia("(min-width:900px)").matches;
 let area = "race", place = null, message = "", X = null; // 見ている主催と競馬場、操作のあとの案内、開いているレース
@@ -74,6 +75,7 @@ const PAGE = {
   duel: async () => plain(await duelView(context, pull)),
   money: async () => plain(moneyView(wallet.read())),
   guide: async () => plain(guideView()),
+  how: async () => plain(howView(await fetch("influence.json").then((r) => { if (!r.ok) throw new Error(`influence（${r.status}）`); return r.json(); }))),
   fanfare: async () => plain(fanfareView(inside)),
   oracle: async () => plain(await oracleView(), () => mountOracle(main)),
   async record() {
@@ -99,7 +101,7 @@ async function races(hash) {
     swap(`<div class="shell ${id ? "open" : ""}"><div class="list">${listView({ area, place, days: ix.days, day, cards, now })}</div><div class="race">${X ? raceView(X, view, message) : ""}</div></div>`, top);
   };
 }
-const GROUP = { nar: "race", quiz: "play", duel: "play", classic: "play", fanfare: "play", oracle: "play", start: "home", record: "my", guide: "my", money: "my" }; // 下の並びで、どの見出しを選んだ形にするか
+const GROUP = { nar: "race", quiz: "play", duel: "play", classic: "play", fanfare: "play", oracle: "play", start: "home", how: "race", record: "my", guide: "my", money: "my" }; // 下の並びで、どの見出しを選んだ形にするか
 let turn = 0;
 const toHorse = () => X?.tuning && main.querySelector(`[data-tuning="${X.tuning}"]`)?.scrollIntoView({ block: "center" }); // 馬番つきのリンクで開いた補正は、その馬まで送る
 async function render(top) {

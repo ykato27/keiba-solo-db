@@ -168,6 +168,23 @@ def test_コードが変わったときは_結果がなくても公開する(wor
     assert done == []
 
 
+def test_コードが変わった回に_予想へ理由を足して残す_失敗しても公開する(world):
+    _, done, at, patch = world
+    kept, save = [], cloud.save
+    patch.setattr(cloud, "save", lambda store, manifest, groups, *a: kept.extend(groups) or save(store, manifest, groups, *a))
+    patch.setattr(cloud.upcoming, "explain_last", lambda: True)
+    patch.setenv("WORKERS_CI_COMMIT_SHA", "b")
+    assert at(2026, 12, 22, 12, 0) == 0 and "公開" in done and "forecasts" in kept
+
+    def broken():
+        raise MemoryError("x")
+
+    kept.clear()
+    patch.setattr(cloud.upcoming, "explain_last", broken)
+    patch.setenv("WORKERS_CI_COMMIT_SHA", "c")
+    assert at(2026, 12, 22, 13, 0) == 0 and "公開" in done and "forecasts" not in kept
+
+
 def test_時刻の合図でも_版の番号はGitから渡す(tmp_path):
     root = Path(cloud.__file__).resolve().parents[1]
     tools, bare = tmp_path / "bin", tmp_path / "bare"

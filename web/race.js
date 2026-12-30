@@ -12,6 +12,7 @@ import { boothView } from "./booth.js";
 import { ended, soon, tunable } from "./odds.js";
 import { tuneView } from "./tune.js";
 import { voiceView } from "./voices.js";
+import { gapView } from "./why.js";
 import { esc, n, icon, monthDay, slash, startOf, toPlay } from "./util.js";
 
 // いま出ている予想が、いつのオッズと馬場で計算した値か
@@ -27,7 +28,7 @@ const panel = (x, view) => (PANEL[view] ?? PANEL[view[0]])(x, +view.slice(1));
 function forecast(x) {
   const judge = x.r.video || ended(x.r) ? null : verdict(x), front = outcome(x) || judge?.html || "";
   const say = x.voice ? `<p class="voiceline">調教師や騎手のコメントを、日本語の要点で読めます。<a href="${x.base}-voice">${x.voice.said.size}頭分のコメントを読む</a></p>` : "";
-  return `${say}<div class="cols">${front ? `<div class="c1">${front}</div>` : ""}<div class="c2">${sideHorses(x)}</div><div class="c3">${autoView(x, judge)}</div></div>`;
+  return `${say}<div class="cols">${front ? `<div class="c1">${front}</div>` : ""}<div class="c2">${sideHorses(x)}</div><div class="c3">${gapView(x)}${autoView(x, judge)}</div></div>`;
 }
 
 // view は、URLの最後に付く表示の名前。h と d のあとの数字は馬番

@@ -14,7 +14,7 @@ export function callOf({ b, hs, r, now, m }) { const first = early(r), flow = fi
 export function verdict(x) {
   const { b, hs, r } = x; if (!b.model && !b.own) return null; const w = wallet.read(), room = soon(r) ? roomOf(w) : Infinity; if (room < 100) return null;
   const bank = w.limit, { picks, top, ev } = decide(callOf(x), bank, x.rule), buy = within(picks, room), cut = buy.reduce((a, q) => a + q.stake, 0) < picks.reduce((a, q) => a + q.stake, 0), back = (v) => `${yen(v * 100)}円`;
-  const left = x.now ? (startOf(r) - startOf({ date: r.date, time: x.now.asOf })) / 6e4 : 1e3, yet = soon(r) && left > 10 && !x.m.odds, wait = yet ? `<p class="sub">発走の5分前のオッズで、もう一度判定します。</p>` : "";
+  const left = x.now ? (startOf(r) - startOf({ date: r.date, time: x.now.asOf })) / 6e4 : 1e3, yet = soon(r) && startOf(r) > new Date() && left > 10 && !x.m.odds, wait = yet ? `<p class="sub">発走の5分前のオッズで、もう一度判定します。</p>` : "";
   if (!buy.length) return { buy: false, html: `<div class="verdict"><h2>${yet ? "今のところ見送り" : "このレースは見送り"}</h2><p class="sub">${picks.length ? `条件に合う馬はいますが、上限${yen(bank)}円では100円でも賭けすぎです。` : top < 0 ? "1.5〜50倍の馬がいません。" : `いちばん高い${hs[top].no}番でも、100円が平均${back(ev[top])}になる計算です。${back(x.rule.need)}以上の馬がいれば買います。`}</p>${wait}</div>` };
   return { buy: true, html: `<div class="verdict"><h2>${yet ? "今のところ単勝を買う" : "単勝を買う"}</h2><header class="tick"><span></span><span>購入</span><span>100円あたり</span></header><ul>${buy.map((q) => `<li class="tick">${combo(x, { t: "win", key: `${q.i}` })}<span class="n">${yen(q.stake)}<small>円</small></span><b class="n">${back(q.ev).slice(0, -1)}<small>円</small></b></li>`).join("")}</ul><p class="sub">この買い方で勝てることは、まだ確かめられていません。</p>${wait}${more("金額の見かた", `<p class="sub">「100円あたり」は、100円買うと平均で戻る見込みの金額です。購入の金額は、1か月の上限${yen(bank)}円をもとに計算し${cut ? `、今月の残り${yen(room)}円に収まるように減らし` : ""}ました。</p>`)}</div>` };
 }
@@ -46,7 +46,7 @@ export function autoView(x, judge) {
     <details class="fold"><summary>期待値を見る</summary>${numbers(x, m)}</details>
     ${own ? "" : `<details class="fold"><summary>この買い目にした理由</summary>${why(x, p, cover)}</details>`}
     <details class="fold" ${own ? "open" : ""}><summary>ほかの券種と比べる</summary><section><p class="sub">押すと、その券種だけの買い目に変わります。</p><p class="phead"><span>券種</span><span>${times(want.aim)}の確率</span><span>点数と払戻の見込み</span></p>
-    ${p.compare.map((c) => { const l = c.legs[0], w = c.tickets.map((t) => t.stake * b.pay(t.t, t.key)), lo = Math.min(...w), hi = Math.max(...w); return `<button class="pick" data-type="${l.t}" aria-pressed="${m === c || (!own && m.legs.length === 1 && l.t === lead.t)}"><b>${NAME[l.t]}</b>${n(c.at[want.aim] < .0005 ? "0%" : small(c.at[want.aim]))}<span class="sub">${c.tickets.length}点、当たると約${yen(lo)}${hi - lo > 99 ? `〜${yen(hi)}` : ""}円</span>${icon("M5 12l5 5 9-10")}</button>`; }).join("")}</section></details>`);
+    ${p.compare.map((c) => { const l = c.legs[0], w = c.tickets.map((t) => t.stake * b.pay(t.t, t.key)), lo = Math.min(...w), hi = Math.max(...w); return `<button class="pick" data-type="${l.t}" aria-pressed="${m === c || (!own && m.legs.length === 1 && l.t === lead.t)}"><b>${NAME[l.t]}</b>${n(c.at[want.aim] < .0005 ? "0%" : small(c.at[want.aim]))}<span class="sub">${c.tickets.length}点、当たると<wbr><span class="nb">約${yen(lo)}${hi - lo > 99 ? "〜" : "円"}</span>${hi - lo > 99 ? `<wbr><span class="nb">${yen(hi)}円</span>` : ""}</span>${icon("M5 12l5 5 9-10")}</button>`; }).join("")}</section></details>`);
 }
 
 // おすすめの理由。そのレースの数字だけで説明する

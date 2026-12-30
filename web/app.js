@@ -97,7 +97,7 @@ async function render(top) {
   const my = ++turn, late = () => my !== turn; await Promise.all([seenReady, namesReady]); if (late()) return;
   const hash = location.hash.slice(1) || "home", tab = hash.split("-")[0]; if (AREA[tab]) area = tab;
   document.querySelectorAll("[data-tab]").forEach((a) => (a.dataset.tab === (GROUP[tab] ?? tab) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
-  try { const draw = await (PAGE[tab] ?? races)(hash); if (late()) return; draw(top); }
+  try { const draw = await (PAGE[tab] ?? races)(hash); if (late()) return; draw(top); message = ""; } // 案内は1回だけ出す。オッズの更新で描き直したときに、もう一度出さない
   catch (e) { if (late()) return; main.innerHTML = `<p class="empty">データを読み込めませんでした。${esc(e.message)}<br><button class="btn" data-retry style="margin-top:12px">もう一度読み込む</button></p>`; }
   const title = (main.querySelector(".race h1") ?? main.querySelector(":scope > .page h1, :scope > h1"))?.textContent.replace(/\s+/g, " ").trim(); document.title = title && tab !== "home" ? `${title}｜買いどき競馬` : "買いどき競馬";
   if (top) { scrollTo(0, top === true ? 0 : top.y); main.focus({ preventScroll: true }); }
@@ -107,6 +107,7 @@ const focus = (sel) => main.querySelector(sel)?.focus({ preventScroll: true }), 
 const again = async (sel) => { keep(); keepWant(); await render(); if (sel) focus(sel); }; // 選んだことを残して、描き直す
 const showAt = (sel) => again().then(() => main.querySelector(sel)?.scrollIntoView({ block: "start" }));
 const money = (v, least) => Math.min(1000000, Math.max(least, Math.floor(v / 100) * 100 || least)); // 馬券は100円単位
+const unit = (v) => (v > 1000000 ? "入力できるのは100万円までなので、" : "馬券は100円単位なので、");
 const editWallet = (change) => { const w = wallet.read(); change(w); return wallet.write(w); };
 // 「戻る」で前の画面へ来たときは、見ていた位置から見せる。履歴の1件ごとに番号を付け、離れるときの位置を覚える
 const spots = (() => { try { return JSON.parse(sessionStorage.getItem("spots")) ?? {}; } catch { return {}; } })(); let spot = history.state?.spot, count = 0;
@@ -169,7 +170,7 @@ const PRESS = { // 案内を消してから動くもの
       if (s) { s.textContent = text; s.setAttribute("role", "status"); } // 描き直す間に、ほかのページへ移っていたら出さない
     }, room = roomOf(wallet.read());
     if (+d.stake > room) return tell(`今月の残りは${yen(room)}円です。上限を超えるので記録しませんでした。`);
-    if (!d.sure && wallet.read().bets.some((v) => v.on === today() && v.memo === d.save && v.stake === +d.stake)) { d.sure = 1; b.textContent = "もう1件として記録する"; return tell("同じ買い目を、今日すでに記録しています。"); }
+    if (!d.sure && wallet.read().bets.some((v) => v.on === today() && v.memo === d.save && v.stake === +d.stake)) { d.sure = 1; b.textContent = "もう1件として記録する"; return tell("同じレース・券種・金額の記録が、今日すでにあります。"); }
     const ok = editWallet((w) => w.bets.unshift({ on: today(), memo: d.save, stake: +d.stake, back: 0 })); await again("[data-save]"); tell(ok ? "記録しました。払戻は「収支」で入力できます。" : "この端末では記録を保存できません。");
   },
   del(d, b) { if (!d.sure) { d.sure = 1; b.textContent = "本当に消す"; return; } editWallet((w) => w.bets.splice(+d.del, 1)); return again(); },
@@ -204,8 +205,8 @@ const FIELD = { // 案内を消してから動くもの
   sort(t) { picked.sort = t.value; return keepAt(t); },
   multi(t, _, m) { m.b.multi = t.checked; return keepAt(t); },
   how(t, _, m) { m.b.how = t.value; return keepAt(t); },
-  bmoney(t, _, m) { m.b.money = money(+t.value, 100); if (m.b.money !== +t.value) message = `馬券は100円単位なので、${yen(m.b.money)}円にしました。`; return keepAt(t); },
-  stakeAt(t, at, m) { const [i, j] = at.split("/"); const v = (m.cart[i].tickets[j].stake = money(+t.value, 0)); if (v !== +t.value) message = `馬券は100円単位なので、${yen(v)}円にしました。`; return keepAt(t); },
+  bmoney(t, _, m) { m.b.money = money(+t.value, 100); if (m.b.money !== +t.value) message = `${unit(+t.value)}${yen(m.b.money)}円にしました。`; return keepAt(t); },
+  stakeAt(t, at, m) { const [i, j] = at.split("/"); const v = (m.cart[i].tickets[j].stake = money(+t.value, 0)); if (v !== +t.value) message = `${unit(+t.value)}${yen(v)}円にしました。`; return keepAt(t); },
   real(t, key, m) { if (+t.value >= 1) m.real[key] = +t.value; else { delete m.real[key]; if (t.value) message = "オッズは1.0以上の数字で入れてください。"; } return keepAt(t); },
   back(t, i) { editWallet((w) => { w.bets[i].back = Math.max(0, +t.value || 0); }); return again(); },
 };

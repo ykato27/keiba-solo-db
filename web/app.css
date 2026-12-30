@@ -249,6 +249,6 @@ button.filmlink{width:100%;border:0;font:inherit;text-align:left;cursor:pointer}
 main :is(p,.lead,.links) a:not(.btn){padding-block:11px}.card .name a{min-height:52px}.race a.btn{text-decoration:none}.data.field :is(td,th):nth-child(3),.data.field td:last-child{white-space:nowrap}
 .topline{display:flex;align-items:center;justify-content:space-between}.hops{align-items:center;margin:-12px -8px 4px 0;color:var(--main)}.hops b{width:auto;color:var(--ink)}@media(min-width:900px){.hops{display:none}}
 /* 操作の案内。画面のどこにいても見えるように上へ重ね、少したつと消す */
-.note:not(:empty){position:fixed;top:calc(8px + env(safe-area-inset-top));left:50%;translate:-50% 0;z-index:20;width:max-content;max-width:calc(100% - 32px);padding:12px 16px;border-radius:12px;background:var(--ink);color:var(--bg);font-size:.9375rem;line-height:1.5;animation:note 9s forwards}@keyframes note{90%{opacity:1;visibility:visible}to{opacity:0;visibility:hidden}}
+.note:not(:empty){pointer-events:none;position:fixed;top:calc(8px + env(safe-area-inset-top));left:50%;translate:-50% 0;z-index:20;width:max-content;max-width:calc(100% - 32px);padding:12px 16px;border-radius:12px;background:var(--ink);color:var(--bg);font-size:.9375rem;line-height:1.5;animation:note 9s forwards}@keyframes note{90%{opacity:1;visibility:visible}to{opacity:0;visibility:hidden}}
 .pair :is(input,select){scroll-margin-bottom:96px} /* 下に留まる「買い目に入れる」の帯に隠れないように */
 .other{margin-bottom:20px;padding-top:20px;border-top:1px solid var(--line)}

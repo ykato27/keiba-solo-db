@@ -111,3 +111,23 @@ test.describe("遊ぶ・マイページ", () => {
   });
   test("記録を残せない端末でも、画面は動く", async ({ page }) => { await page.addInitScript(() => { Storage.prototype.setItem = () => { throw new Error("full"); }; }); await open(page, `${RACE}-h4`); await page.locator("[data-fan]").click(); await expect(page.locator("#main [role=status]").filter({ hasText: /\S/ }).first()).toBeVisible(); for (const h of [RACE, "my", "money", "quiz"]) { await open(page, h); await healthy(page, `#${h}`); } });
 });
+
+test.describe("読みやすさ", () => {
+  test("言葉の「?」を押すと補足が画面の中に出て、もう一度押すか、ほかの所を押すか、Escで閉じる", async ({ page }) => {
+    for (const h of [RACE, `${RACE}-h4`, "how"]) {
+      await open(page, h); const words = page.locator("[data-term]"), hint = page.locator("#hint"); await expect(words).toHaveCount(2);
+      for (const i of [0, 1]) { const b = words.nth(i); await b.click(); await expect(hint).toBeVisible(); await expect(hint).toHaveText(/\S{10}/); await expect(b).toHaveAttribute("aria-expanded", "true"); const at = await hint.boundingBox(), size = page.viewportSize(); expect(at.x).toBeGreaterThanOrEqual(0); expect(at.x + at.width).toBeLessThanOrEqual(size.width); expect(at.y).toBeGreaterThanOrEqual(0); expect(at.y + at.height).toBeLessThanOrEqual(size.height); }
+      await words.nth(1).click(); await expect(hint).toBeHidden(); await words.nth(0).click(); await expect(hint).toBeVisible(); await page.keyboard.press("Escape"); await expect(hint).toBeHidden(); await words.nth(0).click(); await page.locator("#main h1:visible").first().click(); await expect(hint).toBeHidden();
+    }
+  });
+  // 文節で折り返す機能のないブラウザ（Safari）でも、言葉の途中で折り返さない。機能のあるブラウザでは、ないふりをして確かめる
+  test("文の折り返しは、文節の切れ目だけで起きる", async ({ page }) => {
+    await page.addInitScript(() => { const had = CSS.supports.bind(CSS); CSS.supports = (...a) => (a[1] === "auto-phrase" ? false : had(...a)); }); await page.setViewportSize({ width: 375, height: 800 });
+    for (const h of ["home", "start", "my", "record", RACE]) {
+      await open(page, h); await expect(page.locator("html")).toHaveClass(/phrased/); await healthy(page, `#${h}`);
+      const bad = await page.evaluate(() => { const out = []; for (const p of document.querySelectorAll("#main p, #main li, footer p")) { if (!p.checkVisibility()) continue; const walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT); while (walk.nextNode()) { const t = walk.currentNode, r = document.createRange(); let was = null; for (let i = 0; i < t.length; i++) { r.setStart(t, i); r.setEnd(t, i + 1); const y = r.getBoundingClientRect().top; if (was !== null && y - was > 8 && /[ぁ-ん一-龠]/.test(t.data[i]) && !/[、。」）　 ]/.test(t.data[i - 1])) out.push(`${t.data.slice(0, i)}|${t.data.slice(i)}`); was = y; } } } return out; });
+      expect(bad, `#${h}`).toEqual([]);
+    }
+  });
+  test("ガイドラインで、予想が出る時刻が最初に見える", async ({ page }) => { await open(page, "home"); await page.locator('.tabs [data-tab="start"]').click(); await expect(page.locator(".when table")).toBeInViewport({ ratio: .9 }); });
+});

@@ -54,7 +54,12 @@ def past(frame: pd.DataFrame, spec: dict, quarter: str) -> tuple:
     return b, names, rows, b * rows["log_market"].to_numpy(), ages(rows["race_id"].to_numpy(), spec.get("half_life"))
 
 
-def tree(frame: pd.DataFrame, spec: dict, quarter: str, out: Path) -> None:
+def parts(spec: dict) -> list[str]:
+    """学習を分けて進めるときの単位。無料の実行環境では、全部を1回で終えられない（study.py）。"""
+    return [f"tree_{seed}" for seed in spec["tree"]["seeds"]] + [f"{kind}_{seed}" for kind in spec["net"]["kinds"] for seed in spec["net"]["seeds"]]
+
+
+def tree(frame: pd.DataFrame, spec: dict, quarter: str, out: Path, seed: int) -> None:
     import lightgbm as lgb  # torch と同じ処理では動かさない（net.py の説明を参照）
 
     b, names, rows, offset, weight = past(frame, spec, quarter)
@@ -70,13 +75,11 @@ def tree(frame: pd.DataFrame, spec: dict, quarter: str, out: Path) -> None:
 
     params = {**spec["tree"]["params"], "verbose": -1, "num_threads": THREADS}
     data = lgb.Dataset(rows[names].to_numpy(np.float32), label=y, params=params, free_raw_data=True)
-    for seed in spec["tree"]["seeds"]:
-        lgb.train({**params, "objective": objective, "seed": seed}, data, spec["tree"]["rounds"]).save_model(out / f"tree_{seed}.txt")
-        print(time.strftime("%H:%M:%S"), "木", seed, flush=True)
+    lgb.train({**params, "objective": objective, "seed": seed}, data, spec["tree"]["rounds"]).save_model(out / f"tree_{seed}.txt")
     (out / "meta.json").write_text(json.dumps({"quarter": quarter, "market_power": b, "last_race": str(ids.max()), "columns": names, "spec": spec}, ensure_ascii=False))
 
 
-def nets(frame: pd.DataFrame, spec: dict, quarter: str, out: Path) -> None:
+def nets(frame: pd.DataFrame, spec: dict, quarter: str, out: Path, kind: str, seed: int) -> None:
     import torch
 
     from keiba import net
@@ -91,12 +94,15 @@ def nets(frame: pd.DataFrame, spec: dict, quarter: str, out: Path) -> None:
     first = np.unique(ids, return_index=True)[1]
     learn, check = (torch.nonzero(torch.as_tensor(w, device=net.D) & one).squeeze(1) for w in (when[first] < stop, when[first] >= stop))
     heavy = None if weight is None else torch.as_tensor(weight[first], dtype=torch.float32, device=net.D)
-    saved = {}
-    for kind in spec["net"]["kinds"]:
-        for seed in spec["net"]["seeds"]:
-            saved |= {f"{kind}_{seed}/{k}": v.cpu().numpy() for k, v in net.train(kind, data, learn, check, seed, heavy).state_dict().items()}
-        print(time.strftime("%H:%M:%S"), "ネット", kind, flush=True)
-    np.savez(out / "nets.npz", **saved)
+    np.savez(out / f"{kind}_{seed}.npz", **{f"{kind}_{seed}/{k}": v.cpu().numpy() for k, v in net.train(kind, data, learn, check, seed, heavy).state_dict().items()})
+
+
+def join(out: Path, spec: dict) -> None:
+    """分けて学習したネットを、予想が読む1つのファイルにまとめる。"""
+    made = [out / f"{part}.npz" for part in parts(spec) if not part.startswith("tree")]
+    np.savez(out / "nets.npz", **{k: v for path in made for k, v in np.load(path).items()})
+    for path in made:
+        path.unlink()
 
 
 def load(folder: Path) -> pd.DataFrame:
@@ -106,11 +112,12 @@ def load(folder: Path) -> pd.DataFrame:
 
 
 def run(features: Path, spec: dict, quarter: str, out: Path) -> None:
-    """木とネットを、別の処理で順に学習する。"""
+    """木とネットを、1つずつ別の処理で順に学習する。"""
     out.mkdir(parents=True, exist_ok=True)
     (out / "spec.json").write_text(json.dumps(spec))
-    for part in ("tree", "nets"):
+    for part in parts(spec):
         subprocess.run([sys.executable, "-m", "keiba.fit", part, str(features), quarter, str(out)], cwd=ROOT, check=True)
+    join(out, spec)
     (out / "spec.json").unlink()
 
 
@@ -118,8 +125,10 @@ def main(*args: str) -> None:
     if len(args) == 1:
         return run(table.CACHE, base(), args[0], DATA_DIR / "models" / args[0])
     part, features, quarter, out = args
-    frame = load(Path(features))
-    {"tree": tree, "nets": nets}[part](frame[frame["quarter"] < quarter].reset_index(drop=True), json.loads((Path(out) / "spec.json").read_text()), quarter, Path(out))
+    frame, spec, (kind, seed), begun = load(Path(features)), json.loads((Path(out) / "spec.json").read_text()), part.rsplit("_", 1), time.time()
+    frame = frame[frame["quarter"] < quarter].reset_index(drop=True)
+    tree(frame, spec, quarter, Path(out), int(seed)) if kind == "tree" else nets(frame, spec, quarter, Path(out), kind, int(seed))
+    print(f"{part} の学習 {time.time() - begun:.0f}秒", flush=True)
 
 
 if __name__ == "__main__":

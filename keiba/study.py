@@ -2,7 +2,7 @@
 
 無料枠の1回は20分・メモリ8GBまでなので、仕事を小さく分け、1回に1つだけ進めて Cloudflare KV に残す。
     features:<年>       特徴量の表を1年分作る。過去の分は変わらないので、1回だけ作って貯める
-    base:<四半期>       もとの予想を、前の四半期までの結果で学習し直す
+    base:<四半期>       もとの予想を、前の四半期までの結果で学習し直す。木とネットの12個に分け、時間が来たら続きを次の回に回す
     rival:<名前>:<四半期>  改良案を1つ学習する
 毎日の更新（cloud.py）が残りの仕事を調べ（plan）、残っていれば、夜の合図（server/worker.js）が30分おきにここ（night）を起こす。
 
@@ -32,6 +32,7 @@ FEATURES = DATA_DIR / "features"
 CODE = ["features", "extra", "ratings", "ridge", "surprise", "model", "table"]  # 特徴量の計算。変わったら、貯めた表を作り直す
 MADE = ["tree_1.txt", "tree_2.txt", "nets.npz", "scale.npz", "meta.json"]
 TRIES, LIMIT, SLOT = 3, 900, 20  # 1つの仕事を試す回数、1か月に使ってよい分（無料枠は3,000分）、1回の上限（分）
+BEGIN = 9  # 学習で、次の1個を始めてよいのは、起きてから何分までか。いちばん長い1個が約5分かかる
 HOURS = range(1, 5)  # 日本時間
 RECENT = 300  # 点検に使う、直前のレースの数
 
@@ -45,7 +46,7 @@ def code() -> str:
 
 
 def recall(store) -> dict:
-    """途中経過。{todo, code, features: [{quarters, keys}], roster, renewed, tries, spent, stuck}"""
+    """途中経過。{todo, code, features: [{quarters, keys}], roster, renewed, tries, spent, stuck, half: 途中まで学習したモデル}"""
     try:
         return json.loads(store.get("study"))
     except subprocess.CalledProcessError:
@@ -142,26 +143,56 @@ def sound(folder: Path, quarter: str, spec: dict, frame: pd.DataFrame, old: Path
     return "いまのモデルより、はっきり悪い" if better < -0.02 else None  # 学習に使ったレースなので、少なくとも同じくらいは当たるはず
 
 
-def train(folder: Path, spec: dict, quarter: str) -> None:
-    """torch は大きいので、毎日の更新では入れず、ここでだけ足す。"""
-    folder.mkdir(parents=True)
-    (folder / "spec.json").write_text(json.dumps(spec))
-    for part in ("tree", "nets"):
-        subprocess.run(["uv", "run", "--frozen", "--no-default-groups", "--group", "learn", "python", "-m", "keiba.fit", part, str(FEATURES), quarter, str(folder)], cwd=ROOT, check=True, timeout=(SLOT - 4) * 60)
+def train(folder: Path, quarter: str, part: str, minutes: float) -> None:
+    """1個だけ学習する。torch は大きいので、毎日の更新では入れず、ここでだけ足す。"""
+    subprocess.run(["uv", "run", "--frozen", "--no-default-groups", "--group", "learn", "python", "-m", "keiba.fit", part, str(FEATURES), quarter, str(folder)], cwd=ROOT, check=True, timeout=minutes * 60)
 
 
-def model_of(state: dict, manifest: dict, home: Path, spec: dict, quarter: str) -> bool:
-    """1つ学習し、点検に通れば home/<四半期> に置く。"""
+def drop_half(state: dict, store) -> None:
+    keys = [k for part in state.get("half", {}).get("parts", {}).values() for k in part]
+    state["half"] = {}
+    keep(store, state)  # 先に忘れてから消す。途中で止まっても、ないものを読みに行かない
+    for key in keys:
+        store.delete(key)
+
+
+def model_of(state: dict, store, job: str, home: Path, spec: dict, quarter: str, begun: float) -> bool | None:
+    """1つのモデルの学習を、時間の許すところまで進める。できあがって点検に通れば home/<四半期> に置いて True。続きがあれば None。"""
+    from keiba import cloud
+
     old = [f for f in sorted(forecast.MODELS.glob("20*Q*")) if f.name <= quarter][-1]
+    mark = hashlib.sha256((json.dumps([job, spec, code()]) + "".join((ROOT / "keiba" / f"{n}.py").read_text() for n in ("fit", "net"))).encode()).hexdigest()[:16]
+    if state.get("half", {}).get("mark") != mark:
+        drop_half(state, store)
+        state["half"] = {"mark": mark, "parts": {}}
+    ready, wanted = state["half"]["parts"], fit.parts(spec)
     with tempfile.TemporaryDirectory() as tmp:
         made = Path(tmp) / quarter
-        train(made, spec, quarter)
-        if bad := sound(made, quarter, spec, recent(quarter), old):
-            print(f"新しいモデルは使わない: {bad}", flush=True)
-            return False
-        (home / quarter).mkdir(parents=True, exist_ok=True)
-        for name in MADE:
-            shutil.copy(made / name, home / quarter / name)
+        made.mkdir()
+        for keys in ready.values():
+            cloud.unpack(cloud.fetch(store, keys), made)
+        (made / "spec.json").write_text(json.dumps(spec))
+        for part in [p for p in wanted if p not in ready]:
+            used = (time.time() - begun) / 60
+            if used > BEGIN:
+                print(f"{len(ready)}/{len(wanted)}個まで学習した。続きは次の回", flush=True)
+                return None
+            train(made, quarter, part, SLOT - 4 - used)
+            fresh = [made / f"{part}.txt", made / "meta.json"] if part.startswith("tree") else [made / f"{part}.npz", made / "scale.npz"]
+            ready[part] = cloud.upload(store, cloud.pack(fresh, made))
+            state["tries"].pop(job, None)  # 1個でも進めば、失敗の回数は数え直す
+            keep(store, state)
+        fit.join(made, spec)
+        bad = sound(made, quarter, spec, recent(quarter), old)
+        if not bad:
+            (home / quarter).mkdir(parents=True, exist_ok=True)
+            for name in MADE:
+                shutil.copy(made / name, home / quarter / name)
+    if bad:
+        print(f"新しいモデルは使わない: {bad}", flush=True)
+        state["tries"][job] = TRIES  # 同じ種から学習するので、やり直しても同じ結果になる
+        drop_half(state, store)
+        return False
     for stale in sorted(home.glob("20*Q*"))[:-3]:
         shutil.rmtree(stale)
     return True
@@ -224,11 +255,11 @@ def night(store, now: datetime) -> int:
             for part in state["features"]:
                 (FEATURES / f"{part['quarters'][0]}.parquet").write_bytes(cloud.fetch(store, part["keys"]))
             if kind == "base":
-                if done := model_of(state, manifest, forecast.MODELS, fit.base(), name):
+                if done := model_of(state, store, job, forecast.MODELS, fit.base(), name, begun):
                     manifest["trained"], changed = sorted({*manifest.get("trained", []), name})[-8:], ["models"]
             else:
                 one, quarter = next(o for o in state["roster"] if o["id"] == name), more[0]
-                if done := model_of(state, manifest, rivals.HOME / name, rivals.spec(one["change"]), quarter):
+                if done := model_of(state, store, job, rivals.HOME / name, rivals.spec(one["change"]), quarter, begun):
                     one["quarters"], changed = [*one["quarters"], quarter][-4:], ["rivals"]
     except Exception as e:
         print(f"{job} に失敗した: {type(e).__name__}: {e}", flush=True)
@@ -238,10 +269,12 @@ def night(store, now: datetime) -> int:
         (rivals.HOME / "roster.json").write_text(json.dumps(state["roster"], ensure_ascii=False))
         cloud.save(store, manifest, changed, DATA_DIR)
     if done:
-        state["tries"].pop(job)
+        state["tries"].pop(job, None)
+        if state.get("half"):
+            drop_half(state, store)
     state["spent"][month] = spent + round((time.time() - begun) / 60 + 3)  # 準備の時間を足す
     left = jobs(state, manifest, state.get("days", []), now)
     state["todo"] = choose(state, left) is not None
     keep(store, state)
-    print(f"{job} {'できた' if done else 'できなかった'}。{(time.time() - begun) / 60:.0f}分。残り{len(left)}件、今月{state['spent'][month]}分", flush=True)
+    print(f"{job} {'途中まで' if done is None else 'できた' if done else 'できなかった'}。{(time.time() - begun) / 60:.0f}分。残り{len(left)}件、今月{state['spent'][month]}分", flush=True)
     return 0

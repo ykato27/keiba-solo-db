@@ -36,11 +36,14 @@ def place(tmp_path, monkeypatch):
         done.append(year)
         state["features"].append({"quarters": [q for q in QUARTERS if q[:4] == year], "keys": cloud.upload(store, year.encode())})
 
-    def train(folder, spec, quarter):
-        done.append(("学習", quarter, json.dumps(spec, sort_keys=True)))
-        folder.mkdir(parents=True)
-        for name in study.MADE:
-            (folder / name).write_text("{}")
+    def train(folder, quarter, part, minutes):
+        done.append(("学習", quarter, (folder / "spec.json").read_text(), part))
+        if part.startswith("tree"):
+            (folder / f"{part}.txt").write_text(part)
+            (folder / "meta.json").write_text("{}")
+        else:
+            np.savez(folder / f"{part}.npz", **{f"{part}/w": np.ones(2)})
+            (folder / "scale.npz").write_bytes(b"x")
 
     monkeypatch.setattr(study, "features", features)
     monkeypatch.setattr(study, "train", train)
@@ -63,7 +66,8 @@ def test_表_もとの予想_改良案の順に_1回に1つずつ進めて終わ
     store, done, *_ = place
     assert nights(store) == 9 + 1 + 1 + 3
     assert done[:9] == [str(y) for y in range(2018, 2027)]
-    assert [d[1] for d in done[9:]] == ["2027Q1"] * 4 and done[9][2] == json.dumps(fit.base(), sort_keys=True) and len({d[2] for d in done[9:]}) == 4
+    assert {d[1] for d in done[9:]} == {"2027Q1"} and [d[3] for d in done[9:21]] == fit.parts(fit.base()) and json.loads(done[9][2]) == fit.base()
+    assert len(done[9:]) == 12 * 4 and len({d[2] for d in done[9:]}) == 4
     kept, manifest = study.recall(store), cloud.load(store)
     assert manifest["trained"] == ["2026Q4", "2027Q1"] and all(o["quarters"] == ["2027Q1"] for o in kept["roster"]) and kept["tries"] == {}
     before = dict(store.kept)
@@ -97,13 +101,46 @@ def test_次の四半期は_増えた分の表だけを作り_モデルを学習
     assert left == ["features:2027", "base:2027Q2", "renew:2027Q2"]
 
 
-def test_もとの予想が3回失敗したら_止めて知らせる_改良案だけの失敗は飛ばす(place):
+def test_時間が来たら続きを次の回に回し_学習し直さない(place):
+    store, done, _, patch = place
+    clock, train = [0.0], study.train
+    patch.setattr(study.time, "time", lambda: clock[0])
+
+    def slow(*a):
+        clock[0] += 240  # 1個に4分
+        train(*a)
+
+    patch.setattr(study, "train", slow)
+    assert nights(store) == 9 + 1 + 4 * 4, "1回に3個ずつ、12個を4回で"
+    learnt = [(d[2], d[3]) for d in done[9:]]
+    assert len(learnt) == len(set(learnt)) == 48
+    kept = study.recall(store)
+    used = {k for keys in cloud.load(store)["groups"].values() for k in keys} | {k for part in kept["features"] for k in part["keys"]}
+    assert kept["half"] == {} and {k for k in store.kept if k.startswith("blob/")} == used, "途中のモデルは残さない"
+
+
+def test_1個も進まない失敗が3回続いたら_止めて知らせる(place):
+    store, done, _, patch = place
+    train = study.train
+
+    def broken(folder, quarter, part, minutes):
+        if part == "mean_2":
+            raise RuntimeError
+        train(folder, quarter, part, minutes)
+
+    patch.setattr(study, "train", broken)
+    assert nights(store) == 9 + 1 + study.TRIES, "3個進んでから、4個目で3回"
+    assert [d[3] for d in done[9:]] == ["tree_1", "tree_2", "mean_1"]
+    assert study.plan(store, cloud.load(store), DAYS, NIGHT) is True
+
+
+def test_点検に通らないモデルは使わず_もとの予想なら止めて知らせ_改良案なら飛ばす(place):
     store, done, says, patch = place
     says["sound"] = "いまのモデルと予想が違いすぎる"
-    assert nights(store) == 9 + study.TRIES
+    assert nights(store) == 9 + 1, "同じ種から学習するので、やり直さない"
     assert study.plan(store, cloud.load(store), DAYS, NIGHT) is True and cloud.load(store)["trained"] == ["2026Q4"]
     store.put("manifest", json.dumps(cloud.load(store) | {"trained": ["2027Q1"]}).encode())
-    assert nights(store) == 1 + 3 * study.TRIES and study.plan(store, cloud.load(store), DAYS, NIGHT) is False
+    assert nights(store) == 1 + 3 and study.plan(store, cloud.load(store), DAYS, NIGHT) is False
 
 
 def test_途中で切られても_回数が増えるので_くり返し続けない(place):

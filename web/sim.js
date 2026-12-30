@@ -50,6 +50,16 @@ export function prepare(race, pace) {
 // 着順だけを決める（試験と、何度も走らせるときに使う）
 export function decide(ready, r) { const { early, late } = ready.places(r), u = late.map((v, i) => ready.base[i] + ready.edge * v + gumbel(r)); return { early, late, u, order: u.map((_, i) => i).sort((a, b) => u[b] - u[a]) }; }
 
+// ---- 1,000回走らせる。s 番目の回は run(ready, s) と同じ馬が勝つ ----
+export const TIMES = 1000;
+// 1,000回の結果。w は勝った馬、at はその馬の4コーナーの順位
+export const outcomes = (ready) => Array.from({ length: TIMES }, (_, s) => { const d = decide(ready, seeded(s)), w = d.order[0]; return { w, at: Math.round(d.late[w] * (d.order.length - 1)) + 1 }; });
+export const count = (worlds, size) => { const c = new Array(size).fill(0); worlds.forEach((v) => c[v.w]++); return c; };
+// 条件を変えたレース。馬の力（base）は元のまま、位置取りとその効き方だけを変える
+export function suppose(site, race, pace, { going = race.going, horse = null, lean = null } = {}) {
+  if (going === race.going && lean == null) return site; const r = { ...race, going, horses: race.horses.map((h, i) => (i === horse && lean != null ? { ...h, lean } : h)) }; return { ...prepare(r, pace), base: site.base, edge: setting(r, pace).edge };
+}
+
 export const STEP = .1, STRIDE = 7.3; // 0.1秒ごとに計算する。1完歩は、競走の速さ（毎秒16.7m）で7.3m
 // 1完歩の長さ。毎秒9.5mで4.7m、12.5mで6.0m（Parsons ら 2008、サラブレッドの実測）と、競走の速さの7.3mに合わせた曲線
 export const strideAt = (v) => STRIDE * Math.pow(clamp(v, 3, 20) / 16.7, .74);

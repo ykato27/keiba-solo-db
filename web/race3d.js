@@ -115,7 +115,7 @@ export async function stage(canvas, race, looks, { onTick, sound = () => null } 
   }
   let hold = false; const stop = () => { live = false; sound()?.hush(); film.dispose(); gl.dispose(); gl.forceContextLoss(); };
   requestAnimationFrame(frame);
-  return { start(g) { game = g; t = 0; closed = true; done = false; playing = true; cut = true; now.forEach((o) => { o.ph = 0; o.lead = P.left ? -1 : 1; }); }, play(on) { playing = on; if (on && done) this.start(game); }, speed(v) { speed = v; }, view(v) { view = v; cut = true; }, follow(i) { follow = i; }, seek(v) { t = clamp(v, 0, game.end); done = false; cut = true; }, dress(i, look) { herd.dress(i, look, { ...race.horses[i], cloth: race.cloth }); }, stop,
+  return { straight: P.straight, start(g) { game = g; t = 0; closed = true; done = false; playing = true; cut = true; now.forEach((o) => { o.ph = 0; o.lead = P.left ? -1 : 1; }); }, play(on) { playing = on; if (on && done) this.start(game); }, speed(v) { speed = v; }, view(v) { view = v; cut = true; }, follow(i) { follow = i; }, seek(v) { t = clamp(v, 0, game.end); done = false; cut = true; }, dress(i, look) { herd.dress(i, look, { ...race.horses[i], cloth: race.cloth }); }, stop,
     // 検査用。時刻を決めて1こまだけ描く
     debug: { gl, camera, scene, herd, P, now, grass, still(v, dt = 0) { hold = true; if (dt) { t = Math.min(game.end, t + dt); draw(t * 1000, dt, dt); } else { t = Math.max(0, v - .75); cut = true; place(0); while (t < v - .02) { t += 1 / 40; place(1 / 40); shoot(1 / 40); dust.step(1 / 40); } const step = 1 / 60; t = v - step; draw(t * 1000, step, step); t = v; draw(t * 1000, step, step); } return { shot, left: D - now[order[0]].x }; },
       // 馬だけに印を付けて描き、[画面に占める割合, 見えるはずの面積のうち見えている割合] を返す

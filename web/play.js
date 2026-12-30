@@ -9,7 +9,7 @@ export async function playView() {
   return `<div class="page play"><header><h1>遊ぶ</h1><p class="intro">馬券とは関係なく楽しむ場所です。ここで何をしても、サイトの予想は変わりません。</p></header>
   ${big ? `<section class="show"><a class="hero" href="#classic-${big.id}-run"><img src="hero.webp" alt="" width="1600" height="640"><span><b>3Dシミュレーション</b><span class="btn">走らせてみる</span></span></a>
   <p>実在の競馬場を、3Dの馬が走ります。勝つ確率の高い馬ほど勝ちやすく、結果は走らせるたびに変わります。実際の結果を当てるものではありません。</p><p class="sub">走るのは、${n(big.date.slice(0, 4))}年の${esc(big.name)}の出走馬です。${soon ? `<a href="#race-${soon.date}-${soon.id}-run">${monthDay(soon.date)}の${esc(soon.title || `${soon.course}${soon.no}R`)}で走らせる</a>こともできます。` : ""}</p></section>` : ""}
-  <div class="games">${big ? tile("dress", "馬の着せ替え", "毛色、メンコ、勝負服などを選び、その姿のまま3Dで走らせます。", `#classic-${big.id}-d${fav.no}`, "着せ替える") : ""}
+  <div class="games">${big ? tile("thousand", "1,000回走らせる", "同じレースを1,000回走らせ、勝った馬ごとに玉を積みます。雨が降ったら、逃げたら、も試せます。", `#classic-${big.id}-worlds`, "走らせてみる") + tile("dress", "馬の着せ替え", "毛色、メンコ、勝負服などを選び、その姿のまま3Dで走らせます。", `#classic-${big.id}-d${fav.no}`, "着せ替える") : ""}
   ${tile("daily", "腕だめし", `馬名を隠した過去の5レースで、1着の馬を当てます。問題は毎日変わります。${run > 1 ? `いま${n(run)}日連続です。` : ""}`, "#quiz", done === 5 ? "今日の結果を見る" : done ? `${done + 1}問目から続ける` : "今日の5問を解く", `<a href="#duel">これから走るレースで挑む</a>`)}
   ${tile("great", "名レース", "過去のG1を予想してから、公式の映像と実際の払戻で答え合わせをします。", "#classic", "レースを選ぶ")}
   ${tile("tunes", "ファンファーレ集", "中央と地方の競馬場で流れる曲を、選んで聞けます。", "#fanfare", "曲を選ぶ")}</div></div>`;

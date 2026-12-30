@@ -19,4 +19,4 @@
 - 動きの測定には、著作権の切れたマイブリッジの連続写真（1887年）だけを使います。体格の測定に使った写真（ダノンプラチナ、CC BY-SA 3.0）は、寸法を読み取っただけで、画像も輪郭もリポジトリに入れません。
 - 3Dの馬と騎手は自作です。描画には three.js（MITライセンス、`web/vendor/three-LICENSE.txt`）を使います。
 - 書体は Noto Serif JP と JetBrains Mono（どちらも SIL Open Font License 1.1）です。
-- 陣営のコメントの検証（`experiments/comments.py`）には、JRAの英語サイト [Horse Racing in Japan](https://japanracing.jp/) がG1などの前に無料で載せる記事を使いました。無断の複製と転載は認められていないので、文章も馬ごとの点もリポジトリと画面には入れず、分析した結果の数字だけを `reports/comments_dev.json` に残します。取得は1件ずつ3秒以上空け、403か429が返ったら止めます。新聞社などの厩舎コメントは使いません。
+- 陣営のコメントの検証（`experiments/comments.py`）には、日本の競馬を紹介する英語サイト [Horse Racing in Japan](https://japanracing.jp/)（© Japan Association for International Racing and Stud Book）がG1などの前に無料で載せる記事を使いました。無断の複製と転載は認められていないので、文章も馬ごとの点もリポジトリと画面には入れず、分析した結果の数字だけを `reports/comments_dev.json` に残します。取得は1件ずつ3秒以上空け、403か429が返ったら止めます。新聞社などの厩舎コメントは使いません。

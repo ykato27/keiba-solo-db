@@ -36,3 +36,5 @@ test("馬どうしが重なって走る時間は、ごくわずか", () => {
 test("同じ番号からは同じレースになり、近走のない馬も走れる", () => {
   const ready = prepare(race(), pace); assert.deepEqual(run(ready, 5).order, run(ready, 5).order); assert.equal(lean([]), null); assert.equal(margin(0), "同着"); assert.equal(margin(.17), "1馬身"); assert.equal(margin(.42), "2 1/2馬身");
 });
+
+test("脚質は3コーナーの位置で決める。通過順が2つの古い形でも、4つの形でも同じ", () => { const run = (at) => [, , , , , , 11, , , , , , at]; for (const at of [[3, 9], [8, 7, 3, 9]]) assert.equal(lean([run(at)]), .2); assert.equal(lean([run([3])]), .2); });

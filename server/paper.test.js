@@ -73,3 +73,9 @@ test("開いた日を残せないときは、成功と言わない", async () =>
   const SECRET = "s".repeat(64), HOME = "https://kaidoki-keiba.pages.dev", env = { SECRET, LOGIN_LIMIT: { limit: async () => ({ success: true }) }, WORDS: JSON.stringify({ me: await sign(SECRET, "word:mine") }), PAPER: { idFromName: (n) => n, get: () => ({ fetch: async () => Response.json({ error: "" }, { status: 409 }) }) } };
   const Cookie = (await worker.fetch(new Request(`${HOME}/login`, { method: "POST", body: new URLSearchParams({ word: "mine" }) }), env)).headers.get("Set-Cookie").split(";")[0]; for (const method of ["GET", "POST"]) assert.equal((await worker.fetch(new Request(`${HOME}/seen`, { method, headers: { Cookie } }), env)).status, 502);
 });
+test("馬のメモは、合言葉ごとに残り、買い目の記録とは混ざらず、空にすると消える", async () => {
+  const w = world(), { env } = w, box = env.PAPER.get("member:me"), other = env.PAPER.get("member:friend"), ask = async (to, v) => { const r = await to.fetch(new Request("https://x/memos", v ? { method: "PUT", body: JSON.stringify(v) } : {})); return [r.status, await r.json()]; };
+  await w.ask("PUT", plan([win(1, 10000)])); const [, a] = await ask(box, { name: "A", text: "出遅れ" }); assert.deepEqual(a.list.map((m) => [m.name, m.text]), [["A", "出遅れ"]]); assert.deepEqual((await ask(other))[1].list, []); assert.equal((await w.list()).length, 1);
+  assert.deepEqual((await ask(box, { name: "A", text: "直した" }))[1].list.map((m) => m.text), ["直した"]); assert.equal((await ask(box, { name: "A", text: "あ".repeat(201) }))[0], 409); assert.deepEqual((await ask(box, { name: "A", text: "" }))[1].list, []);
+  for (let i = 0; i < 300; i++) await ask(box, { name: `H${i}`, text: "x" }); assert.equal((await ask(box, { name: "多い", text: "x" }))[0], 409); assert.equal((await ask(box, { name: "H1", text: "y" }))[0], 200); // 上限でも、書いてある分は直せる
+});

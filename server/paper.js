@@ -3,6 +3,7 @@
 // - 決められるのも、取り消せるのも、発走の前だけ。時刻はサーバーが見るので、結果を見てから足したり消したりはできない。
 // - 1レースに残るのは1件。発走の前に決め直したら、新しい方だけを残す。
 // - サイトを開いた日も、同じ所に1人1行で残す（/seen）。日付だけで、時刻・見たページ・操作は残さない。
+// - 馬のメモ（memos）も、同じ人ごとの場所に置く。
 // - 結果は画面用のデータ（day-・nar-）から読んで採点し、採点の結果も残す。地方のデータは30日で消えるため。
 import { AIMS, ORDERED, SIZE } from "../web/plan.js";
 import { FLAT } from "../web/stake.js";
@@ -34,6 +35,14 @@ export function settle(r, bets) {
   return { paid, stake: sum(bets.map((b, i) => (paid[i] === null ? 0 : b.stake))), back: sum(paid), win: first.map(who) };
 }
 
+// 馬のメモ。1頭に1つ、合言葉ごとに残す。端末を変えても同じものが見える
+const MEMOS = 300, LONG = 200;
+export function readMemo(v) {
+  const name = v?.name, text = typeof v?.text === "string" ? v.text.replace(/\r\n?/g, "\n").trim() : null;
+  must(typeof name === "string" && name.length > 0 && name.length <= 60 && !/[\u0000-\u001f]/.test(name) && text !== null, "メモの形が違います。"); must([...text].length <= LONG, `メモは${LONG}文字までです。`);
+  return { name, text, ...(typeof v.kana === "string" && v.kana !== name && /^[ァ-ヶー・]{1,20}$/.test(v.kana) ? { kana: v.kana } : {}) };
+}
+
 export class Paper {
   constructor(state, env, tools = {}) { this.box = state.storage; this.env = env; this.now = tools.now || Date.now; }
 
@@ -59,9 +68,21 @@ export class Paper {
     return add ? null : days;
   }
 
-  // GET・POST /seen、GET /list、PUT・DELETE /<race か nar>/<日付>/<レースの番号>
+  // GET・PUT /memos。中身が空なら、そのメモを消す
+  async memos(request) {
+    try {
+      if (request.method === "PUT") {
+        const m = readMemo(await request.json().catch(() => null)), key = `memo:${m.name}`;
+        if (!m.text) await this.box.delete(key);
+        else { must(await this.box.get(key) || (await this.box.list({ prefix: "memo:" })).size < MEMOS, `メモは${MEMOS}頭までです。マイページで古いメモを消してください。`); await this.box.put(key, { ...m, at: this.now() }); }
+      }
+      return Response.json({ list: [...(await this.box.list({ prefix: "memo:" })).values()].sort((a, b) => b.at - a.at || (a.name < b.name ? -1 : 1)) });
+    } catch (e) { if (e instanceof Refused) return Response.json({ error: e.message }, { status: 409 }); throw e; }
+  }
+
+  // GET・POST /seen、GET・PUT /memos、GET /list、PUT・DELETE /<race か nar>/<日付>/<レースの番号>
   async fetch(request) {
-    const [, area, day, id] = new URL(request.url).pathname.split("/"); if (area === "seen") return Response.json({ days: await this.seen(request.method === "POST") }); if (area === "list") return Response.json({ list: await this.close() });
+    const [, area, day, id] = new URL(request.url).pathname.split("/"); if (area === "seen") return Response.json({ days: await this.seen(request.method === "POST") }); if (area === "memos") return this.memos(request); if (area === "list") return Response.json({ list: await this.close() });
     try {
       const r = (await this.cards(area, day))?.find((q) => q.id === id); must(r, "レースが見つかりません。"); const post = postAt(day, r.time); must(this.now() < post && !r.horses.some((h) => h.finish), "発走時刻を過ぎたので、変えられません。");
       if (request.method === "DELETE") { await this.box.delete(`bet:${id}`); return Response.json({ kept: null }); }

@@ -42,6 +42,16 @@ export function checkHorses(cards, info) {
   return bad;
 }
 
+// 「データ」の集計（keiba/stats.py）。予想とは別なので、おかしくても公開は止めず、書き出すだけ
+export function checkNumbers(read, days) {
+  const note = [], need = (ok, what) => { if (!ok) note.push(what); }, tally = (v) => Array.isArray(v) && v.length >= 4 && v.slice(0, 3).every(count) && v[1] <= v[2] && v[2] <= v[0] && (v[3] === null || v[3] >= 0), d = read("data"); if (!d) return ["データの集計: ファイルがない"];
+  need(DAY.test(d.until) && d.weeks?.length > 0 && d.weeks.every((w) => w.places.length && w.places.every((p) => p.days.length && p.days.every((q) => DAY.test(q.day) && q.top5.length === 3 && q.low.length === 3))), "馬場の傾向の形");
+  need(d.weeks?.every((w) => w.places.every((p) => p.days.every((q) => !q.fav || q.day < "2026-01-01" || q.day > "2026-12-20"))), "見せない期間（2026-01-01〜12-20）の人気の成績が入っている");
+  for (const [key] of d.courses ?? []) { const c = read(`course-${key}`); need(c && ["gate", "style", "fav", "rest", "trip", "jockey", "sire", "damsire", "trainer"].every((k) => c[k]?.every(([, ...v]) => tally(v))), `course-${key} の形`); }
+  for (const { date } of days.slice(0, 40)) { const s = read(`sheet-${date}`), info = read(`horses-${date}`) ?? {}; if (!s) { note.push(`sheet-${date} がない`); continue; } need(Object.entries(s).every(([id, hs]) => Object.entries(hs).every(([no, h]) => !info[`${id}/${no}`] || h.runs.length === Math.min(10, info[`${id}/${no}`].runs.length))), `sheet-${date} の近走の数が、出馬表と合わない`); }
+  return note.map((v) => `データの集計: ${v}`);
+}
+
 export function check(dir) {
   const bad = [], nar = [], note = [], isNar = (file) => file.startsWith("nar-"), say = (file, list, to = isNar(file) ? nar : bad) => list.forEach((v) => to.push(`${file}: ${v}`));
   const read = (name) => { try { return JSON.parse(fs.readFileSync(path.join(dir, `${name}.json`), "utf8")); } catch (e) { say(name, [e.code === "ENOENT" ? "ファイルがない" : `読めない（${e.message}）`]); return null; } };
@@ -61,6 +71,7 @@ export function check(dir) {
   group("classic", read("classic"), read("classic-horses"), {});
   const record = read("record"), forward = read("forward"); if (record && !(some(record.cal?.b) && record.rows?.length)) say("record", ["実績か、確率の係数がない"]); if (forward) for (const o of [forward, forward.nar]) if (!(Number.isFinite(o?.rule?.s) && o.rule.s >= 0 && Number.isFinite(o.rule.a) && Number.isFinite(o.rule.g))) say("forward", ["買うかを決める値がない"]);
   const pace = read("pace"); if (pace && !(some(pace.front) && pace.early?.length === 4 && pace.late?.length === 4 && ["芝", "ダート"].every((k) => Number.isFinite(pace.crowd?.[k]) && ["短", "中", "長"].every((d) => ["良", "稍重", "重"].every((g) => Number.isFinite(pace.edge?.[`${k}/${d}/${g}`])))) && pace.par && pace.laps)) say("pace", ["シミュレーションの係数が足りない"]);
+  { const quiet = (name) => { try { return JSON.parse(fs.readFileSync(path.join(dir, `${name}.json`), "utf8")); } catch { return null; } }; try { note.push(...checkNumbers(quiet, quiet("index")?.days ?? [])); } catch (e) { note.push(`データの集計: 点検の途中で止まった（${e.message}）`); } }
   return { bad, nar, note, races };
 }
 

@@ -131,3 +131,23 @@ test.describe("読みやすさ", () => {
   });
   test("ガイドラインで、予想が出る時刻が最初に見える", async ({ page }) => { await open(page, "home"); await page.locator('.tabs [data-tab="start"]').click(); await expect(page.locator(".when table")).toBeInViewport({ ratio: .9 }); });
 });
+
+test.describe("データと馬のメモ", () => {
+  const enter = async (page, word) => { expect((await page.request.post("/login", { form: { word } })).ok()).toBeTruthy(); }, memos = async (page) => (await (await page.request.get("/memos")).json()).list;
+  test("メモは合言葉ごとに残り、次に走る馬としてホームに出て、消しても戻せる", async ({ page }, { project: { name } }) => {
+    await enter(page, `test-${name}`); await open(page, `${RACE}-h4`); await page.locator("#memotext").fill("出遅れ。次は見直す"); await open(page, `${RACE}-h3`); await expect(page.locator("#memotext")).toHaveValue(""); await open(page, `${RACE}-h4`); await page.locator("#memotext").fill("出遅れ。次は見直す"); await page.locator("#memo button").click(); await expect.poll(async () => (await memos(page)).length).toBe(1);
+    await page.reload(); await ready(page); await expect(page.locator("#memotext")).toHaveValue("出遅れ。次は見直す"); await open(page, "home"); const near = page.locator(`.memos a[href="#${RACE}-h4"]`); await expect(near).toBeVisible(); await open(page, `${RACE}-data`); await expect(page.locator(".compare .memoline")).toHaveCount(1);
+    await page.clock.setFixedTime(new Date(`${TODAY}T23:00:00+09:00`)); await open(page, "my"); await page.locator("[data-unmemo]").click(); await expect(page.locator("[data-rememo]")).toBeVisible(); expect(await memos(page)).toHaveLength(0); await page.locator("[data-rememo]").click(); await expect(page.locator("[data-unmemo]")).toBeVisible(); expect(await memos(page)).toHaveLength(1);
+    await enter(page, `test-${name}-friend`); expect(await memos(page)).toHaveLength(0); await enter(page, `test-${name}`); await page.locator("[data-unmemo]").click(); await expect(page.locator("[data-rememo]")).toBeVisible(); expect(await memos(page)).toHaveLength(0);
+  });
+  test("書きかけのメモは、ほかの馬を見て戻っても残る", async ({ page }) => { await open(page, `${RACE}-h4`); await page.locator("#memotext").fill("書きかけ"); await page.evaluate((h) => { location.hash = h; }, `${RACE}-h3`); await expect(page.locator("#memo")).toHaveAttribute("data-memo", "3"); await page.evaluate((h) => { location.hash = h; }, `${RACE}-h4`); await expect(page.locator("#memotext")).toHaveValue("書きかけ"); });
+  test("出走馬の見比べは、見出しで大きい順に並び、種類を変えられる", async ({ page }) => {
+    await open(page, `${RACE}-data`); const col = page.locator(".compare tbody tr td:nth-child(2)"), sort = page.locator('[data-pick="sort:1"]'); await sort.click(); await expect(page.locator(".compare th").nth(1)).toHaveAttribute("aria-sort", "descending"); const v = (await col.allInnerTexts()).map((t) => parseInt(t)).map((n) => (Number.isNaN(n) ? -1 : n)); expect(v).toEqual([...v].sort((a, b) => b - a));
+    expect(await page.locator(".compare th.right").first().evaluate((e) => getComputedStyle(e).textAlign)).toBe("right"); const no = page.locator(".compare tbody .num"); await page.locator('[data-pick="sort:0"]').click(); await expect.poll(async () => (await no.allInnerTexts()).map(Number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]); for (const by of ["level", "jockey", "blood", "barn"]) { await page.locator(`[data-pick="by:${by}"]`).click(); await expect(page.locator(`[data-pick="by:${by}"]`)).toHaveAttribute("aria-pressed", "true"); await healthy(page, by); }
+  });
+  test("レースからコースの成績へ行き、元のレースに戻れる。封印した期間の人気の成績は出さない", async ({ page }) => {
+    await open(page, `${RACE}-data`); await page.locator('a[href^="#course-"]').click(); await expect(page).toHaveURL(/#course-/); await page.locator('[data-pick="who:sire"]').click(); await expect(page.locator('[data-pick="who:sire"]')).toHaveAttribute("aria-pressed", "true"); await page.locator("a.back").click(); await expect(page).toHaveURL(new RegExp(`${RACE}-data$`));
+    await open(page, "data"); const fav = page.locator(".ground").first().locator("tr").last().locator("b"); await expect(fav).toHaveCount(2); await page.locator('[data-pick="week:1"]').click(); await expect(page.locator('[data-pick="week:1"]')).toHaveAttribute("aria-pressed", "true"); await expect(fav).toHaveCount(0);
+  });
+  test("馬場の傾向は、狭い画面でも、隣の日の文字に重ならない", async ({ page }) => { for (const width of [320, 375]) { await page.setViewportSize({ width, height: 800 }); await open(page, "data"); expect(await page.locator(".ground :is(td, th), .numbers .seg button").evaluateAll((l) => l.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent)), `幅${width}`).toEqual([]); } });
+});

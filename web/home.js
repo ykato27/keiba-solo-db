@@ -6,7 +6,6 @@ import { fans, fanRow, outings, choices, face, horseLink } from "./fans.js";
 import { waiting, review, counted } from "./duel.js";
 import { saved } from "./dress.js";
 import { ledgerOk, ledgerView } from "./ledger.js";
-import { about } from "./mode.js";
 import { startLine } from "./play.js";
 
 const safe = (p) => p.catch(() => "");
@@ -49,10 +48,10 @@ export async function homeView(context, pull) {
   const [race, nar] = await Promise.all([next("race"), next("nar")]), ix = await load("index").catch(() => null), last = race ? null : await latest("race"), off = !race && !nar;
   const [a, b, res, quiz, liked] = await Promise.all([race ? safe(ahead(race, context, pull)) : "", nar ? safe(ahead(nar, context, pull)) : "", last ? safe(results(last, context)) : "", safe(trial()), safe(fanList())]);
   const none = race ? "" : `<section><p class="off">${status(ix)}</p></section>`, first = [race, nar].filter(Boolean).flatMap((s) => s.list.map((r) => ({ r, area: s.area }))).sort((p, q) => startOf(p.r) - startOf(q.r))[0];
-  const soon = first ? `次は${first.r.date === today() ? "" : `${dayName(first.r.date)} `}${n(esc(first.r.time))} ${esc(first.r.course)}${n(first.r.no)}R です。` : "いまは、これから走るレースがありません。";
-  return `<div class="page home"><header><p class="sub">${dayName(today())}</p><h1>どちらで楽しみますか</h1></header>
-  <div class="ways"><section class="way real"><h2>本気で予想</h2>${about("real")}<p>これから走るレースの勝つ確率と、買うか見送るかを見ます。</p><p class="sub">${soon}</p><p><a class="btn" href="#${first?.area ?? "race"}">レースを選ぶ</a></p></section>
-  <section class="way play"><img src="hero.webp" alt="" width="1600" height="640"><h2>シミュレーションで遊ぶ</h2>${about("play")}<p>3Dで馬を走らせる、着せ替える、過去のレースで腕だめしをする。</p><p><a class="btn line" href="#play">遊びを選ぶ</a></p></section></div>
+  const soon = first ? `次は${first.r.date === today() ? "" : `${dayName(first.r.date)} `}${n(esc(first.r.time))} ${esc(first.r.course)}${n(first.r.no)}Rです。` : "いまは、これから走るレースがありません。";
+  return `<div class="page home"><h1>どちらで楽しみますか</h1>
+  <div class="ways"><a class="way" href="#${first?.area ?? "race"}"><span><b>本気で予想</b><span>本物のレースの勝つ確率と、買うか見送るかを見ます。</span><small>${soon}</small></span><span class="btn">レースを選ぶ</span></a>
+  <a class="way play" href="#play"><img src="hero.webp" alt="" width="1600" height="640"><span><b>シミュレーションで遊ぶ</b><span>3Dで馬を走らせたり、過去のレースで腕だめしをします。馬券は関係ありません。</span></span><span class="btn line">遊びを選ぶ</span></a></div>
   ${startLine()}
   <div class="split"><div>${off ? `${none}${res}` : `${none}${a}${b}`}</div><div><section><h2>推し馬</h2>${liked}</section>${quiz}${off ? "" : res}</div></div>
   <section class="truth"><h2>この予想の実力</h2><p>過去5,784レースで試すと、どの買い方も、続けると使った金額より減りました。予想は楽しみのために使い、馬券は余裕のある金額で買ってください。<a href="#record">検証の結果を見る</a></p></section></div>`;

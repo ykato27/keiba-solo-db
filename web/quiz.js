@@ -2,9 +2,8 @@
 // 点数は、単勝100円の払戻と同じ数。馬名は答えのあとに出す（名前から結果を思い出したり、調べたりできないように）
 import { board } from "./plan.js";
 import { lean, styleOf } from "./sim.js";
-import { esc, n, cap, yen, load, store, today, nm, jn, monthDay, slash, podium, topThree } from "./util.js";
+import { esc, n, cap, yen, load, store, today, nm, jn, monthDay, slash, podium, topThree, toPlay } from "./util.js";
 import { sheet, send, HOME } from "./share.js";
-import { badge, toPlay } from "./mode.js";
 
 const book = store("quiz", {}), kept = {}, START = "2026-12-28", DAY = 864e5; // 1日目。kept は、端末に保存できないときのための控え
 const all = () => ({ ...book.read(), ...kept }), noon = (d) => new Date(`${d}T12:00`), plus = (d, k) => new Date(noon(d).getTime() + k * DAY).toLocaleDateString("sv-SE");
@@ -39,7 +38,7 @@ let shown = null; // 答えを見せている問題の番号
 export async function quizView(day) {
   const qs = await sets(day), ids = qs.map((q) => q.r.id), was = all()[day], moved = was && was.ids.join() !== ids.join(), picks = moved ? [] : answers(day), open = shown !== null && shown < picks.length, at = Math.min(open ? shown : picks.length, 4), q = qs[at], done = tally(qs, picks);
   const pips = `<ol class="pips" aria-label="進み具合">${qs.map((_, i) => `<li class="${i < picks.length ? ["miss", "near", "hit"][done.me.m[i]] : i === at ? "now" : ""}">${i < picks.length ? `<span aria-hidden="true">${"×△○"[done.me.m[i]]}</span>` : ""}<span class="sr">${i + 1}問目${i < picks.length ? [" 外れ", " 3着以内", " 的中"][done.me.m[i]] : ""}</span></li>`).join("")}</ol>`;
-  const head = `<header class="quizhead">${toPlay}${badge("play")}<h1>腕だめし</h1>${rooms("quiz")}<p class="sub">${monthDay(day)}の5問${streak() > 1 ? `　${n(streak())}日連続` : ""}</p>${pips}</header>`;
+  const head = `<header class="quizhead">${toPlay}<h1>腕だめし</h1>${rooms("quiz")}<p class="sub">${monthDay(day)}の5問${streak() > 1 ? `　${n(streak())}日連続` : ""}</p>${pips}</header>`;
   if (!open && picks.length === 5) { const t = done, next = plus(day, 1), back = plus(day, -1), rare = luck(qs, t.me.hits); // 5問とも終わった
     return `<div class="page quiz">${head}<section class="final"><h2>${verdict(t)}</h2>${score(t)}${t.me.hits ? `<p>オッズの支持どおりに選ぶ人が${n(t.me.hits)}問以上当てるのは、100回に約${n(Math.max(1, Math.round(rare * 100)))}回です。</p>` : ""}<p class="row"><button class="btn" data-quizshare>結果を画像にする</button><button class="btn line" data-quizcopy>文字でコピーする</button></p><p class="sub" data-said role="status">点数は、単勝100円の払戻と同じ数です。${day === today() ? "次の5問は、明日の0時に出ます。" : ""}</p></section>
     <section><h2>答え合わせ</h2><ol class="recap">${qs.map((v, i) => { const w = v.hs.find((h) => h.finish === 1), h = v.hs.find((k) => k.no === picks[i]); return `<li><span class="sub">${esc(v.r.date.slice(0, 4))}年${+v.r.date.slice(5, 7)}月　${place(v.r)}</span><span class="who">${cap(w)}<b>${nm(w)}</b><small>1着　${w.odds.toFixed(1)}倍</small></span><span class="${paid(v, picks[i]) ? "good" : "sub"}">${paid(v, picks[i]) ? `的中 ${yen(paid(v, picks[i]))}点` : `あなたの${h.no}番 ${nm(h)}は${h.finish}着`}</span></li>`; }).join("")}</ol></section>

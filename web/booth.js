@@ -9,7 +9,7 @@ const WHO = { a: "堅実派のAI", b: "穴ねらいのAI", me: "あなた" }, FA
 let now = null, kept = null; // いま開いている画面と、レースを見て戻ったときのための控え
 const line = ([w, text]) => `<div class="say ${w}">${FACE[w] ? `<i aria-hidden="true">${FACE[w]}</i>` : ""}<div><small>${WHO[w]}</small><p>${esc(text)}</p></div></div>`;
 export const boothView = (x) => `<div class="booth" data-booth><p class="wait" role="status">2人が1,000回走らせています</p></div>
-  <p class="sub">2人の話は、サイトの予想をもとに1,000回走らせた計算から作っています。レースは遊びの再現で、実際の結果とは関係ありません。</p>`;
+  <p class="sub">話は、1,000回走らせた計算から作っています。実際の結果とは関係ありません。</p>`;
 export async function mountBooth(x, root) {
   now = null; const box = root.querySelector("[data-booth]"); if (!box) return; const my = (now = {});
   try {

@@ -15,7 +15,7 @@ export function voiceOf(r, list) {
   }
   return null;
 }
-const gist = (v) => `<dl class="gist">${v.good ? `<div><dt class="plus">前向き</dt><dd>${esc(v.good)}</dd></div>` : ""}${v.worry ? `<div><dt class="minus">心配</dt><dd>${esc(v.worry)}</dd></div>` : ""}</dl>`;
+export const gist = (v) => !v ? "" : `<dl class="gist">${v.good ? `<div><dt class="plus">前向き</dt><dd>${esc(v.good)}</dd></div>` : ""}${v.worry ? `<div><dt class="minus">心配</dt><dd>${esc(v.worry)}</dd></div>` : ""}</dl>`;
 // 馬ごとの要点。読んで感じたことは、その馬の「自分の補正」で予想に反映する
 export function voiceView(x) {
   const { hs, b, voice } = x; if (!voice) return `<p class="empty">このレースのコメントはありません。G1など大きなレースの、2日ほど前から載ります。</p>`;

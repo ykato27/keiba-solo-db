@@ -33,7 +33,7 @@ import { pack, choose, clear, setWay, setKind, fill, add } from "./build.js";
 import { listView, coursesOf } from "./list.js";
 import { raceView } from "./race.js";
 import { dataView, courseView, choose as pickData, loadSheet } from "./data.js";
-import { loadMemos, keepMemo, memoOf } from "./memo.js";
+import { loadMemos, keepMemo, memoOf, draft, dropMemo, backMemo } from "./memo.js";
 import { howView } from "./why.js";
 
 const main = document.getElementById("main"), wide = () => matchMedia("(min-width:900px)").matches;
@@ -62,11 +62,10 @@ const quizDay = () => { const d = location.hash.match(/^#quiz-(\d{4}-\d\d-\d\d)$
 const plain = (html, then) => () => { X = null; leaveRun(); main.innerHTML = html; then?.(); };
 // 同じ画面を描き直すとき、開いた欄・全頭の表示・入れかけのオッズを残す。戻り値は、描いたあとに呼ぶ
 function hold() {
-  const name = (e) => e.querySelector("summary")?.textContent, open = new Map([...main.querySelectorAll("details")].map((e) => [name(e), e.open])), every = main.querySelector(".field2") && !main.querySelector("[data-allin]"), typed = [...main.querySelectorAll("#odds input")].filter((e) => e.value !== e.defaultValue).map((e) => [e.name, e.value]), box = main.querySelector("#memotext"), memo = box && box.value !== box.defaultValue ? [box.form.dataset.memo, box.value] : null;
+  const name = (e) => e.querySelector("summary")?.textContent, open = new Map([...main.querySelectorAll("details")].map((e) => [name(e), e.open])), every = main.querySelector(".field2") && !main.querySelector("[data-allin]"), typed = [...main.querySelectorAll("#odds input")].filter((e) => e.value !== e.defaultValue).map((e) => [e.name, e.value]);
   return () => {
     main.querySelectorAll("details").forEach((e) => { const was = open.get(name(e)); if (was !== undefined) e.open = was; });
     if (every) { main.querySelector(".field2")?.classList.remove("long"); main.querySelector("[data-allin]")?.remove(); }
-    const now = memo && main.querySelector(`#memo[data-memo="${memo[0]}"] textarea`); if (now) now.value = memo[1];
     for (const [k, v] of typed) { const e = main.querySelector(`#odds input[name="${k}"]`); if (e) e.value = v; }
   };
 }
@@ -87,7 +86,7 @@ const PAGE = {
   guide: async () => plain(guideView()),
   how: async () => plain(howView(await fetch("influence.json").then((r) => { if (!r.ok) throw new Error(`influence（${r.status}）`); return r.json(); }))),
   data: async () => plain(await dataView()),
-  course: async (hash) => plain(await courseView(hash.slice(7))),
+  course: async (hash) => plain(await courseView(hash.slice(7), X)),
   fanfare: async () => plain(fanfareView(inside)),
   oracle: async () => plain(await oracleView(), () => mountOracle(main)),
   async record() {
@@ -142,8 +141,10 @@ addEventListener("hashchange", () => { spots[spot] = scrollY; spot = history.sta
 // ---- 押したとき。名前は、ボタンの data-○○。d はその値、b はボタン、m はレースのメモ -----------------
 const STAY = { // 出ている案内（message）を残すもの
   retry: () => render(),
-  pick: (d) => { const sel = pickData(d.pick); return render().then(() => focus(sel)); }, // 「データ」の切り替え
-  async unmemo(d) { try { await keepMemo({ name: d.unmemo }, ""); } catch { return; } return render(); },
+  pick: (d) => { const sel = pickData(d.pick); const back = hold(); return render().then(() => { back(); focus(sel); }); }, // 「データ」の切り替え
+  jump: (d) => main.querySelector(`#${d.jump}`)?.scrollIntoView(),
+  async unmemo(d) { try { await dropMemo(d.unmemo); } catch { return; } return render(); },
+  async rememo() { try { await backMemo(); } catch { return; } return render(); },
   hideStart(d, b) { hideStart(); b.closest(".startline").remove(); main.focus({ preventScroll: true }); },
   fan(d, b) {
     const h = X.hs[X.at.get(+d.fan)], on = b.getAttribute("aria-pressed") !== "true", shot = main.querySelector("canvas[data-horse]");
@@ -270,6 +271,7 @@ main.addEventListener("toggle", (e) => { if (e.target.matches("[data-sell]")) pi
 // 補正で別の馬を開くと、上で開いていた馬が閉じて行がずれる。押した行を、押したときの高さに保つ
 main.addEventListener("click", (e) => { const s = e.target.closest("[data-tuning] summary"), y = s?.getBoundingClientRect().top; if (s) requestAnimationFrame(() => scrollBy(0, s.getBoundingClientRect().top - y)); });
 main.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && e.target.matches("input[type=number]") && !e.target.form) e.target.blur(); });
+main.addEventListener("input", (e) => { if (e.target.id === "memotext") draft(X.hs[X.at.get(+e.target.form.dataset.memo)], e.target.value); }); // 書きかけは、ほかの画面へ移っても残す
 main.addEventListener("focusin", (e) => { if (e.target.matches("input[type=number]")) e.target.select(); }); // 押したら、そのまま新しい数字を打てるように
 mountTerms(); keepPhrases([main, document.querySelector("footer"), document.getElementById("hint")]);
 tellOpen(); // 開いた日を数える。見たページは送らない

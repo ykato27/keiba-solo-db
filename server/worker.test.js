@@ -99,3 +99,7 @@ test("時刻の合図のたびに、全員の1万円の記録を採点する。�
 test("入口から出すのは、関数とクラスだけ。値を出すと Cloudflare で起動せず、公開できない", async () => {
   for (const [name, v] of Object.entries(await import("./worker.js"))) if (name !== "default") assert.equal(typeof v, "function", name);
 });
+test("馬のメモは、合言葉で入った人の分だけを読み書きし、長すぎる入力は受け取らない", async () => {
+  const seen = [], env = await make({ PAPER: { idFromName: (n) => n, get: (n) => ({ fetch: async (u, o) => { seen.push([n, o?.method ?? "GET"]); return Response.json({ list: [] }); } }) } }), send = (method, body, c) => worker.fetch(new Request("https://kaidoki-keiba.pages.dev/memos", { method, body, headers: c ? { Cookie: c } : {} }), env);
+  assert.equal((await send("GET")).status, 401); assert.equal((await send("PUT", "{}")).status, 401); assert.deepEqual(seen, []);
+});

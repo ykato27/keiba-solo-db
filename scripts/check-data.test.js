@@ -48,3 +48,6 @@ for (const [name, kind, file, change] of [
   ["地方のレースの形が違う", "nar", "nar-2026-12-29", (v) => { v[0] = null; }],
   ["地方のオッズが0になっている", "nar", "nar-2026-12-29", (v) => { v[0].horses[0].odds = 0; }],
 ]) test(`知らせるが、止めない: ${name}`, () => { const found = broken(file, change); assert.deepEqual(found.bad, []); assert.notDeepEqual(found[kind], []); });
+test("データの集計がおかしくても、公開は止めずに知らせる", () => {
+  for (const [name, change] of [["data", () => null], ["data", (v) => { v.weeks[1].places[0].days[0].fav = [6, 2, 4]; }], ["data", (v) => { v.courses.push(["01t9999", "札幌", "芝", 9999, 9]); }], [`sheet-2026-12-28`, (v) => { Object.values(Object.values(v)[0])[0].runs.push([80, 0, ""]); }], ["sheet-2026-12-28", () => "{"]]) { const { bad, note } = broken(name, change); assert.deepEqual(bad, []); assert.ok(note.some((v) => v.startsWith("データの集計")), name); }
+});

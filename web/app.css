@@ -163,7 +163,7 @@ h1 .big{display:block;margin-top:4px;font-size:2.5rem}.meter{height:10px;border-
 .mybet>div{display:flex;align-items:center;gap:12px;min-height:48px;border-bottom:1px solid var(--line)}.mybet>div>b{flex:none;width:52px}.mybet .n{margin-left:auto;font-size:1.125rem;white-space:nowrap}.chipsrow{display:flex;flex-wrap:wrap;gap:6px 14px;padding:8px 0}
 .film{width:100%;aspect-ratio:16/9;border:0;border-radius:12px;background:#000}.filmlink{display:flex;align-items:center;justify-content:center;gap:16px;min-height:150px;border-radius:12px;background:#262624;color:#fff;text-decoration:none}.filmlink svg{width:56px;height:56px;padding:14px;border-radius:50%;background:#fff;fill:#262624;stroke:none}.filmlink b{display:block;font-weight:700;font-size:1.25rem}.filmlink small{color:#c9c6bb}
 button.filmlink{width:100%;border:0;font:inherit;text-align:left;cursor:pointer}.chipsrow{flex:1 1 0}
-.state.miss{background:#262624cc}
+.state.miss{background:#262624cc;color:#fff}
 
 .filmlink{aspect-ratio:16/9;max-width:640px}.duel>:is(.podium,.call,.mybet,details){width:100%}.duel2>.film{max-width:960px}
 .verdict{margin-bottom:28px;padding:20px;border-radius:12px;background:var(--soft)}

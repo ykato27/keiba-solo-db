@@ -9,6 +9,7 @@ import { keptLine } from "./ledger.js";
 import { runView } from "./live.js";
 import { ended, soon, tunable } from "./odds.js";
 import { tuneView } from "./tune.js";
+import { gapView } from "./why.js";
 import { esc, n, icon, monthDay, slash, startOf } from "./util.js";
 
 // いま出ている予想が、いつのオッズと馬場で計算した値か
@@ -23,7 +24,7 @@ const PANEL = { auto: forecast, build: buildView, card: cardView, tune: (x) => t
 const panel = (x, view) => (PANEL[view] ?? PANEL[view[0]])(x, +view.slice(1));
 function forecast(x) {
   const judge = x.r.video || ended(x.r) ? null : verdict(x), front = outcome(x) || judge?.html || "";
-  return `<div class="cols">${front ? `<div class="c1">${front}</div>` : ""}<div class="c2">${sideHorses(x)}</div><div class="c3">${autoView(x, judge)}</div></div>`;
+  return `<div class="cols">${front ? `<div class="c1">${front}</div>` : ""}<div class="c2">${sideHorses(x)}</div><div class="c3">${gapView(x)}${autoView(x, judge)}</div></div>`;
 }
 
 // view は、URLの最後に付く表示の名前。h と d のあとの数字は馬番

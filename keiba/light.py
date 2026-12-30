@@ -71,20 +71,29 @@ def attention_net(w, x, mask):
 NETS = {"mean": mean_net, "attention": attention_net}
 
 
-def predict(folder, spec: dict, X, offset, ids) -> list[np.ndarray]:
-    """種類ごとに、種の平均の勝つ確率を返す。"""
+def ready(folder, spec: dict, offset, ids):
+    """特徴量を渡すと、種類ごとに、種の平均の勝つ確率を返す関数。重みは1回だけ読む。"""
     scale, saved = np.load(folder / "scale.npz"), np.load(folder / "nets.npz")
-    (x, off, mask, _), at = arrays(apply_scale(X, scale["mean"], scale["std"], scale["flags"]), offset, np.zeros(len(ids)), ids)
-    out = []
-    for kind in spec["kinds"]:
-        total = 0
-        for seed in spec["seeds"]:
-            start = f"{kind}_{seed}/"
-            score = NETS[kind]({k[len(start):]: saved[k] for k in saved.files if k.startswith(start)}, x, mask) + off
-            e = np.where(mask == 0, 0, np.exp(score - np.where(mask == 0, -np.inf, score).max(1, keepdims=True)))
-            total = total + (e / e.sum(1, keepdims=True))[at] / len(spec["seeds"])
-        out.append(total.astype(float))
-    return out
+    mean, std, flags = scale["mean"], scale["std"], scale["flags"]
+    weights = {(kind, seed): {k.split("/")[1]: saved[k] for k in saved.files if k.startswith(f"{kind}_{seed}/")} for kind in spec["kinds"] for seed in spec["seeds"]}
+
+    def answer(X) -> list[np.ndarray]:
+        (x, off, mask, _), at = arrays(apply_scale(X, mean, std, flags), offset, np.zeros(len(ids)), ids)
+        out = []
+        for kind in spec["kinds"]:
+            total = 0
+            for seed in spec["seeds"]:
+                score = NETS[kind](weights[kind, seed], x, mask) + off
+                e = np.where(mask == 0, 0, np.exp(score - np.where(mask == 0, -np.inf, score).max(1, keepdims=True)))
+                total = total + (e / e.sum(1, keepdims=True))[at] / len(spec["seeds"])
+            out.append(total.astype(float))
+        return out
+
+    return answer
+
+
+def predict(folder, spec: dict, X, offset, ids) -> list[np.ndarray]:
+    return ready(folder, spec, offset, ids)(X)
 
 
 def convert(folder) -> None:

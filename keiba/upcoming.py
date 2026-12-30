@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta
 
 import pandas as pd
 
-from keiba import forecast, table
+from keiba import forecast, table, why
 from keiba.paths import DATA_DIR, RAW_DIR
 from keiba.snapshot import ODDS_DIR, parse_card
 
@@ -79,7 +79,7 @@ def predict(ymd: str, until: str | None = None) -> tuple[pd.DataFrame, pd.DataFr
     frame = table.build(*past, (races, runners))
     folder = forecast.folder_for(dashed(ymd), races["race_id"].min())
     frame = frame[frame["race_id"].isin(set(races["race_id"]))].reset_index(drop=True)
-    return races, runners, forecast.predict(frame, folder)
+    return races, runners, why.attach(forecast.predict(frame, folder), frame, folder)
 
 
 def save(day: str, until: str | None = None) -> None:
@@ -93,6 +93,24 @@ def keep(day: str, races: pd.DataFrame, runners: pd.DataFrame, pred: pd.DataFram
     pred.merge(races[["race_id", "as_of", "as_of_day"]], on="race_id").to_parquet(folder / f"{stamp}.parquet", index=False)
     (folder / f"{stamp}.json").write_text(json.dumps({"races": races.to_dict("records"), "runners": runners.to_dict("records")}, ensure_ascii=False))
     print(f"{day} {len(races)}レース {len(pred)}頭を予想した → {folder / stamp}", flush=True)
+
+
+def explain_last() -> bool:
+    """最後の開催日に出した予想に、理由（why.py）がまだなければ付ける。予想の値は書き換えない。付けたら True。"""
+    paths = sorted(OUT.glob("2*/*.parquet"))
+    if not paths or why.COLUMNS[0] in (pred := pd.read_parquet(paths[-1])):
+        return False
+    card = json.loads(paths[-1].with_suffix(".json").read_text())
+    races, runners = pd.DataFrame(card["races"]), pd.DataFrame(card["runners"])
+    day, (past, ran, payouts, laps, scratches) = races["date"].iloc[0], table.load()
+    past = past[past["date"] < day]  # 予想したときと同じ、前の開催日までの成績だけを使う
+    ran, payouts = (d[d["race_id"].isin(set(past["race_id"]))] for d in (ran, payouts))
+    frame = table.build(past, ran, payouts, laps, scratches[scratches["date"].astype(str) < day], (races, runners), only=set(races["race_id"])).reset_index(drop=True)
+    made = why.attach(pred, frame, forecast.folder_for(day, races["race_id"].min()))
+    if why.COLUMNS[0] not in made:
+        return False
+    made.to_parquet(paths[-1], index=False)
+    return True
 
 
 if __name__ == "__main__":

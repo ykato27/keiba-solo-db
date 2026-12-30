@@ -48,8 +48,17 @@ function mount() {
 // 腕だめしの日。先の日付と、始まる前の日付は、今日にする
 const quizDay = () => { const d = location.hash.match(/^#quiz-(\d{4}-\d\d-\d\d)$/)?.[1]; return d && d <= today() && number(d) > 0 ? d : today(); };
 const plain = (html, then) => () => { X = null; leaveRun(); main.innerHTML = html; then?.(); };
-function swap(html, top) { // 表を横へ動かした位置は、描き直しても残す
-  const left = main.querySelector(".scroll")?.scrollLeft; main.innerHTML = html; mount();
+// 同じ画面を描き直すとき、開いた欄・全頭の表示・入れかけのオッズを残す。戻り値は、描いたあとに呼ぶ
+function hold() {
+  const name = (e) => e.querySelector("summary")?.textContent, open = new Map([...main.querySelectorAll("details")].map((e) => [name(e), e.open])), every = main.querySelector(".field2") && !main.querySelector("[data-allin]"), typed = [...main.querySelectorAll("#odds input")].filter((e) => e.value !== e.defaultValue).map((e) => [e.name, e.value]);
+  return () => {
+    main.querySelectorAll("details").forEach((e) => { const was = open.get(name(e)); if (was !== undefined) e.open = was; });
+    if (every) { main.querySelector(".field2")?.classList.remove("long"); main.querySelector("[data-allin]")?.remove(); }
+    for (const [k, v] of typed) { const e = main.querySelector(`#odds input[name="${k}"]`); if (e) e.value = v; }
+  };
+}
+function swap(html, top) { // 表を横へ動かした位置も、描き直しても残す
+  const left = main.querySelector(".scroll")?.scrollLeft, back = top ? null : hold(); main.innerHTML = html; back?.(); mount();
   const box = main.querySelector(".scroll"); if (!top && left && box) box.scrollLeft = left;
 }
 const PAGE = {
@@ -81,7 +90,7 @@ async function races(hash) {
   const day = ix.days.find((d) => d.date === date) || ix.days[0], [cards, info] = await Promise.all([loadCards(here, day.date), loadHorses(here, day.date)]); await pull(day.date, id, here);
   return (top) => {
     jot(cards, day, cal); const now = cards.find((r) => r.id === id) || (wide() ? cards.find((r) => r.course === place) || cards[0] : null), courses = coursesOf(cards);
-    X = now && Object.assign(context(now, day, cal, info), { rule }); if (!courses.includes(place)) place = now?.course ?? courses[0];
+    X = now && Object.assign(context(now, day, cal, info), { rule, mates: cards.filter((r) => r.course === now.course) }); if (id && now) place = now.course; else if (!courses.includes(place)) place = now?.course ?? courses[0];
     swap(`<div class="shell ${id ? "open" : ""}"><div class="list">${listView({ area, place, days: ix.days, day, cards, now })}</div><div class="race">${X ? raceView(X, view, message) : ""}</div></div>`, top);
   };
 }
@@ -91,18 +100,23 @@ async function render(top) {
   const my = ++turn, late = () => my !== turn; await Promise.all([seenReady, namesReady]); if (late()) return;
   const hash = location.hash.slice(1) || "home", tab = hash.split("-")[0]; if (AREA[tab]) area = tab;
   document.querySelectorAll("[data-tab]").forEach((a) => (a.dataset.tab === (GROUP[tab] ?? tab) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
-  try { const draw = await (PAGE[tab] ?? races)(hash); if (late()) return; draw(top); }
+  try { const draw = await (PAGE[tab] ?? races)(hash); if (late()) return; draw(top); message = ""; } // 案内は1回だけ出す。オッズの更新で描き直したときに、もう一度出さない
   catch (e) { if (late()) return; main.innerHTML = `<p class="empty">データを読み込めませんでした。${esc(e.message)}<br><button class="btn" data-retry style="margin-top:12px">もう一度読み込む</button></p>`; }
   const title = (main.querySelector(".race h1") ?? main.querySelector(":scope > .page h1, :scope > h1"))?.textContent.replace(/\s+/g, " ").trim(); document.title = title && tab !== "home" ? `${title}｜買いどき競馬` : "買いどき競馬";
-  if (top) { scrollTo(0, 0); main.focus({ preventScroll: true }); }
+  if (top) { scrollTo(0, top === true ? 0 : top.y); main.focus({ preventScroll: true }); }
   keepUp(); // 補正した予想を、発走前に残す
 }
 const focus = (sel) => main.querySelector(sel)?.focus({ preventScroll: true }), say = (sel, text) => { main.querySelector(sel).textContent = text; };
 const again = async (sel) => { keep(); keepWant(); await render(); if (sel) focus(sel); }; // 選んだことを残して、描き直す
 const showAt = (sel) => again().then(() => main.querySelector(sel)?.scrollIntoView({ block: "start" }));
 const money = (v, least) => Math.min(1000000, Math.max(least, Math.floor(v / 100) * 100 || least)); // 馬券は100円単位
+const unit = (v) => (v > 1000000 ? "入力できるのは100万円までなので、" : "馬券は100円単位なので、");
 const editWallet = (change) => { const w = wallet.read(); change(w); return wallet.write(w); };
-addEventListener("hashchange", (e) => { const race = (u) => u.split("#")[1]?.split("-").slice(0, 5).join("-"); message = ""; picked.type = null; quizNext(); if (race(e.oldURL) !== race(e.newURL)) place = null; render(true); });
+// 「戻る」で前の画面へ来たときは、見ていた位置から見せる。履歴の1件ごとに番号を付け、離れるときの位置を覚える
+const spots = (() => { try { return JSON.parse(sessionStorage.getItem("spots")) ?? {}; } catch { return {}; } })(); let spot = history.state?.spot, count = 0;
+const sign = () => { spot = `${Date.now()}-${++count}`; history.replaceState({ spot }, ""); }; history.scrollRestoration = "manual"; const first = spots[spot]; if (!spot) sign();
+addEventListener("pagehide", () => { spots[spot] = scrollY; try { sessionStorage.setItem("spots", JSON.stringify(spots)); } catch { /* 残せなければ、上から見せる */ } });
+addEventListener("hashchange", () => { spots[spot] = scrollY; spot = history.state?.spot; const y = spot && spots[spot]; if (!spot) sign(); message = ""; picked.type = null; quizNext(); render(y ? { y } : true); });
 
 // ---- 押したとき。名前は、ボタンの data-○○。d はその値、b はボタン、m はレースのメモ -----------------
 const STAY = { // 出ている案内（message）を残すもの
@@ -130,7 +144,7 @@ const STAY = { // 出ている案内（message）を残すもの
   fight(d, b, m) { m.duel = { bets: nosOf(X, X.tickets), open: false }; return showAt("#real"); },
   open(d, b, m) { m.duel.open = true; return showAt("#real"); },
   refight(d, b, m) { delete m.duel; return again(); },
-  area(d) { place = null; location.hash = d.area; },
+  area(d) { const day = main.querySelector("[data-day]")?.value; place = null; location.hash = day ? `${d.area}-${day}` : d.area; }, // 同じ日の開催があれば、その日のまま
   async place(d) {
     place = d.place; if (!wide()) return again(`[data-place="${d.place}"]`);
     const ix = await loadDays(area), day = X?.day || ix.days[0], c = (await loadCards(area, day.date)).find((r) => r.course === d.place); location.hash = `${area}-${day.date}-${c.id}`;
@@ -141,7 +155,7 @@ function retune(all, sel) { picked.type = null; if (!saveTunes(all)) message = "
 const PRESS = { // 案内を消してから動くもの
   type(d) { picked.type = d.type || null; return showAt(".lead"); },
   budget(d) { message = setBudget(+d.budget); picked.type = null; return again(`[data-budget="${d.budget}"]`); },
-  reset(d, b, m) { m.odds = null; return again(); },
+  reset(d, b, m) { b.form.reset(); m.odds = null; return again(); },
   unmine(d, b, m) { m.mine = {}; return again(); },
   feel: (d, b) => retune(chooseFeel(X.hs[X.at.get(+d.no)], X.r.course, +d.feel), `#${b.id}`),
   untune: () => retune(forget(X.hs, X.r.course), FIRST),
@@ -154,12 +168,13 @@ const PRESS = { // 案内を消してから動くもの
   drop(d, b, m) { m.cart.splice(+d.drop, 1); return again("#cart button"); },
   empty(d, b, m) { m.cart = []; m.real = {}; return again(); },
   copy(d, b, m) { const p = propose(X.b, { aim: want.aim, cover: want.cover && canCover(), budget: want.budget, axis: X.axis, prefer: X.prefer, drop: X.drop }), c = p.compare.find((q) => q.legs[0].t === picked.type) || p.best; m.cart = pack(X, c.legs); keep(); location.hash = `${X.base}-build`; },
-  async save(d) {
+  async save(d, b) {
     const tell = (text) => { // ボタンのそばに出す。上限を使い切って買い目が消えたときや、買い目がたたまれたときは、画面の上に出す
       let s = main.querySelector(".saved, .save p"); if (!s || s.closest("details:not([open])")) { s = main.querySelector(".race > [role=status]"); scrollTo(0, 0); }
       if (s) { s.textContent = text; s.setAttribute("role", "status"); } // 描き直す間に、ほかのページへ移っていたら出さない
     }, room = roomOf(wallet.read());
     if (+d.stake > room) return tell(`今月の残りは${yen(room)}円です。上限を超えるので記録しませんでした。`);
+    if (!d.sure && wallet.read().bets.some((v) => v.on === today() && v.memo === d.save && v.stake === +d.stake)) { d.sure = 1; b.textContent = "もう1件として記録する"; return tell("同じレース・券種・金額の記録が、今日すでにあります。"); }
     const ok = editWallet((w) => w.bets.unshift({ on: today(), memo: d.save, stake: +d.stake, back: 0 })); await again("[data-save]"); tell(ok ? "記録しました。払戻は「収支」で入力できます。" : "この端末では記録を保存できません。");
   },
   del(d, b) { if (!d.sure) { d.sure = 1; b.textContent = "本当に消す"; return; } editWallet((w) => w.bets.splice(+d.del, 1)); return again(); },
@@ -189,14 +204,14 @@ const FIELD = { // 案内を消してから動くもの
   cover: (t) => setWant("cover", t.checked, "#cover"),
   budget(t) { message = setBudget(+t.value); picked.type = null; return keepAt(t); },
   mark(t, no, m) { if (t.value === "◎") for (const k in m.marks) if (m.marks[k] === "◎") m.marks[k] = "○"; if (t.value) m.marks[no] = t.value; else delete m.marks[no]; picked.type = null; return keepAt(t); },
-  mine(t, no, m) { const v = +t.value; if (v > 0 && v < 100) m.mine[no] = v; else delete m.mine[no]; return keepAt(t); },
+  mine(t, no, m) { const v = +t.value; if (v > 0 && v < 100) m.mine[no] = v; else { delete m.mine[no]; if (t.value) message = "自分の勝率は、0より大きく100より小さい数字で入れてください。"; } return keepAt(t); },
   sel(t, col, m) { choose(m, +col, +t.value, t.checked); return keepAt(t); },
   sort(t) { picked.sort = t.value; return keepAt(t); },
   multi(t, _, m) { m.b.multi = t.checked; return keepAt(t); },
   how(t, _, m) { m.b.how = t.value; return keepAt(t); },
-  bmoney(t, _, m) { m.b.money = money(+t.value, 100); if (m.b.money !== +t.value) message = `馬券は100円単位なので、${yen(m.b.money)}円にしました。`; return keepAt(t); },
-  stakeAt(t, at, m) { const [i, j] = at.split("/"); m.cart[i].tickets[j].stake = money(+t.value, 0); return keepAt(t); },
-  real(t, key, m) { if (+t.value >= 1) m.real[key] = +t.value; else delete m.real[key]; return keepAt(t); },
+  bmoney(t, _, m) { m.b.money = money(+t.value, 100); if (m.b.money !== +t.value) message = `${unit(+t.value)}${yen(m.b.money)}円にしました。`; return keepAt(t); },
+  stakeAt(t, at, m) { const [i, j] = at.split("/"); const v = (m.cart[i].tickets[j].stake = money(+t.value, 0)); if (v !== +t.value) message = `${unit(+t.value)}${yen(v)}円にしました。`; return keepAt(t); },
+  real(t, key, m) { if (+t.value >= 1) m.real[key] = +t.value; else { delete m.real[key]; if (t.value) message = "オッズは1.0以上の数字で入れてください。"; } return keepAt(t); },
   back(t, i) { editWallet((w) => { w.bets[i].back = Math.max(0, +t.value || 0); }); return again(); },
 };
 main.addEventListener("change", (e) => {
@@ -208,7 +223,7 @@ main.addEventListener("change", (e) => {
 // ---- 送ったとき。名前は、form の id。f は入れた値 ------------------------------------------
 const SUBMIT = {
   quiz(f, form) {
-    const { day, at } = form.dataset; quizPick(day, +at, +f.pick).then((ok) => { if (day !== quizDay()) history.replaceState(null, "", `#quiz-${day}`); return render(true).then(() => { if (!ok) main.querySelector(".quizhead")?.insertAdjacentHTML("beforeend", '<p class="sub" role="status">この端末では記録を保存できません。閉じると消えます。</p>'); }); });
+    const { day, at } = form.dataset; quizPick(day, +at, +f.pick).then((ok) => { if (day !== quizDay()) history.replaceState(history.state, "", `#quiz-${day}`); return render(true).then(() => { if (!ok) main.querySelector(".quizhead")?.insertAdjacentHTML("beforeend", '<p class="sub" role="status">この端末では記録を保存できません。閉じると消えます。</p>'); }); });
   },
   find(f) {
     const out = main.querySelector("[data-found]"); out.textContent = "探しています";
@@ -225,4 +240,5 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) { lef
 main.addEventListener("redraw", () => render());
 main.addEventListener("toggle", (e) => { if (e.target.matches("[data-sell]")) picked.sell = e.target.open; }, true);
 main.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && e.target.matches("input[type=number]") && !e.target.form) e.target.blur(); });
-render();
+main.addEventListener("focusin", (e) => { if (e.target.matches("input[type=number]")) e.target.select(); }); // 押したら、そのまま新しい数字を打てるように
+render(first ? { y: first } : undefined);

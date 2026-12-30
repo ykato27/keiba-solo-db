@@ -28,4 +28,5 @@ export const roomOf = (w) => Math.max(0, w.limit - spent(w)); // 今月、あと
 // 結果の1〜3着
 export const podium = (hs) => `<div class="podium">${hs.map((h) => `<div><span class="n">${h.finish}<small>着</small></span>${cap(h)}<b>${nm(h)}</b><small>${h.odds?.toFixed(1) ?? "―"}倍</small></div>`).join("")}</div>`;
 export const topThree = (r) => r.horses.filter((h) => h.finish > 0 && h.finish < 4).sort((a, b) => a.finish - b.finish).slice(0, 3);
-export function saveFile(name, blob) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+// iPhoneは、確かめの画面で「ダウンロード」を押してから中身を読むので、すぐには片付けない
+export function saveFile(name, blob) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3e5); }

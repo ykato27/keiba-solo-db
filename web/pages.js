@@ -7,7 +7,7 @@ const trialView = (F, name) => (F?.races ? `<section><h2>発走前の判定の�
   ${F.ready ? `<p class="sub" style="margin-top:8px">点数がたまったので、次の検証に進みます。</p>` : ""}</section>` : "");
 
 // 自動の改善（scripts/blend.mjs）。もとの予想と改良案を、当たり方に応じて混ぜている割合
-const mixView = (mix, name) => { if (!mix?.races || Object.keys(mix.weights).length < 2) return ""; const [id, w] = Object.entries(mix.weights).sort((a, b) => b[1] - a[1])[0]; return `<p class="sub" style="margin-top:8px">自動の改善（${name}）：設定のちがう予想をいくつか混ぜ、当たり方を見ながら割合を調整しています。いまは${id === "base" ? "もとの予想" : "改良案"}をいちばん多く、${pct(w)}使っています。</p>`; };
+const mixView = (mix, name) => { if (!mix?.races || Object.keys(mix.weights).length < 2) return ""; const [id, w] = Object.entries(mix.weights).sort((a, b) => b[1] - a[1])[0]; return `<p class="sub" style="margin-top:8px">自動の改善（${name}）：いくつかの予想を、当たり方に応じて混ぜています。いまは${id === "base" ? "もとの予想" : "改良案"}が${pct(w)}で最多です。</p>`; };
 
 export const recordView = (R, F) => `<div class="page"><h1>どの買い方も、<wbr>続けると減りました</h1>
   <p class="sub">平地${yen(R.races)}レースを、${yen(R.budget)}円ずつ買った結果です。この期間は予想の改良にも使ったので、実際より良く見えている可能性があります。</p>${more("試した条件", `<p class="sub">${R.period[0]}〜${R.period[1]}の全レースで「ねらう倍率に合わせた買い目」を買い、実際の払戻で計算しました。予想は、それぞれのレースより前の成績だけで作り、印や自分の勝率は入れていません。確定オッズを使っているため、実際に買うときより少し有利な条件です。</p>`)}

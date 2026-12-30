@@ -39,7 +39,7 @@ export const lasts = (text, hot) => (text.length / (hot ? 8 : 6.5) + 1.2) * 1000
 // 声の大きさ。端末の声は、もともと蹄や歓声より小さいので、つまみが半分より上なら最大で話す
 export const loudVoice = (v) => Math.min(1, v / 50);
 export function speak({ text, hot, parts = [text] }, volume = 100) {
-  if (!volume) return; if (human()) { const id = ++busy; caller.say({ parts, hot }, volume).then((sec) => { if (id !== busy) return; if (!sec) return quiet(); clearTimeout(timer); listener(true); timer = setTimeout(quiet, sec * 1000); }); return; }
+  if (!volume) return; if (human()) { if (device() && globalThis.speechSynthesis.speaking) globalThis.speechSynthesis.cancel(); const id = ++busy; caller.say({ parts, hot }, volume).then((sec) => { if (id !== busy) return; if (!sec) return quiet(); clearTimeout(timer); listener(true); timer = setTimeout(quiet, sec * 1000); }); return; }
   if (!device()) return; if (hot) hush(); const u = new globalThis.SpeechSynthesisUtterance(text), own = globalThis.speechSynthesis.getVoices().filter((v) => v.lang.startsWith("ja")), id = ++busy, turn = round, end = () => { if (id === busy) quiet(); }, arm = () => { clearTimeout(timer); timer = setTimeout(quiet, until - Date.now()); }; u.lang = "ja-JP"; u.voice = own.find((v) => v.localService) ?? null; u.rate = hot ? 1.45 : 1.2; u.pitch = hot ? 1.2 : 1; u.volume = loudVoice(volume); u.onend = u.onerror = end; u.onstart = () => { if (turn !== round) return; until = Math.max(until, Date.now() + lasts(text, hot)); arm(); listener(true); }; // 声が出なかったときに、ほかの音だけを下げない
   until = Math.max(until, Date.now()) + lasts(text, hot); arm(); globalThis.speechSynthesis.speak(u);
 }
@@ -49,4 +49,4 @@ export function prime(race) {
   if (!device() || globalThis.speechSynthesis.speaking || globalThis.speechSynthesis.pending) return; const u = new globalThis.SpeechSynthesisUtterance(" "); u.lang = "ja-JP"; u.volume = 0; globalThis.speechSynthesis.speak(u);
 }
 // 押した操作の中で、決まり文句を1つ話す。まだ読み込んでいなければ、読み終わってから話す
-export async function greet(text, volume) { const id = busy; await caller?.load(); if (id === busy) speak({ text, hot: 1 }, volume); }
+export async function greet(text, volume) { const id = busy; if (human()) await caller.load(); if (id === busy) speak({ text, hot: 1 }, volume); }

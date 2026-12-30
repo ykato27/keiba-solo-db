@@ -36,7 +36,7 @@ const get = async (file) => { const r = await fetch(`voice/${file}.bin`, { signa
 export class Caller {
   constructor(context = () => new AudioContext(), read = get) { this.make = context; this.read = read; this.raw = new Map(); this.heard = new Map(); this.names = null; this.state = "none"; this.playing = []; this.until = 0; this.cut = 0; this.asked = new Map(); this.line = Promise.resolve(); }
   // 押した操作の中で呼ぶ。iPhoneでは、ここで音を始めておかないと、あとの実況が出ない。playback は、消音スイッチが入っていても声を出すため
-  wake() { try { this.ctx ??= this.make(); if (globalThis.navigator?.audioSession) navigator.audioSession.type = "playback"; if (this.ctx.state !== "running") this.ctx.resume()?.catch?.(() => {}); } catch { this.broken = true; } }
+  wake() { try { this.ctx ??= this.make(); if (globalThis.navigator?.audioSession) navigator.audioSession.type = "playback"; this.ctx.resume()?.catch?.(() => {}); } catch { this.broken = true; } }
   // 声を消したとき。音の設定を戻し、消音スイッチとほかのアプリの音楽をじゃましない
   rest() { this.stop(); if (globalThis.navigator?.audioSession) navigator.audioSession.type = "auto"; this.ctx?.suspend()?.catch?.(() => {}); }
   // 電話やアプリの切り替えで止まった音を、また動かす

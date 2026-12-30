@@ -1,4 +1,4 @@
-from keiba.graded import NAMES, ORDER, japanese
+from keiba.graded import NAMES, ORDER, japanese, song
 
 
 def test_似た名前の重賞を取り違えない():
@@ -21,3 +21,8 @@ def test_重賞でなければ名前を付けない():
 
 def test_日本語名は重ならない():
     assert len(set(NAMES.values())) == len(ORDER)
+
+
+def test_song_names_the_races_with_their_own_fanfare():
+    assert song("MEITETSU HAI(L)") == "名鉄杯" and song("Ritto Stakes") == "栗東ステークス"
+    assert song("KURAMA STAKES") is None and song("") is None and song(None) is None

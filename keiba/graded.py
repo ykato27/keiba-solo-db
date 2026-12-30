@@ -37,3 +37,11 @@ def japanese(title) -> tuple[str, str] | None:
     grade = re.search(r"\((G[123])\)", title)
     key = next((k for k in ORDER if k in title), None) if grade else None
     return (NAMES[key], grade.group(1)) if key else None
+
+
+SONGS = {"MEITETSU HAI": "名鉄杯", "RITTO STAKES": "栗東ステークス"}
+
+
+def song(title) -> str | None:
+    """専用のファンファーレがある、重賞ではないレース。曲を選ぶのは web/fanfare.js（宝塚記念は、重賞の名前から分かる）。"""
+    return next((name for k, name in SONGS.items() if k in str(title or "").upper()), None)

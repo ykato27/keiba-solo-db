@@ -97,7 +97,7 @@ async function races(hash) {
   const day = ix.days.find((d) => d.date === date) || ix.days[0], [cards, info] = await Promise.all([loadCards(here, day.date), loadHorses(here, day.date)]), [voices] = await Promise.all([here === "race" ? loadVoices() : [], pull(day.date, id, here)]);
   return (top) => {
     jot(cards, day, cal); const now = cards.find((r) => r.id === id) || (wide() ? cards.find((r) => r.course === place) || cards[0] : null), courses = coursesOf(cards);
-    X = now && Object.assign(context(now, day, cal, info), { rule, mates: cards.filter((r) => r.course === now.course), voice: voiceOf(now, voices) }); if (id && now) place = now.course; else if (!courses.includes(place)) place = now?.course ?? courses[0];
+    X = now && Object.assign(context(now, day, cal, info), { rule, mates: cards.filter((r) => r.course === now.course), here: courses, voice: voiceOf(now, voices) }); if (id && now) place = now.course; else if (!courses.includes(place)) place = now?.course ?? courses[0];
     swap(`<div class="shell ${id ? "open" : ""}"><div class="list">${listView({ area, place, days: ix.days, day, cards, now })}</div><div class="race">${X ? raceView(X, view, message) : ""}</div></div>`, top);
   };
 }

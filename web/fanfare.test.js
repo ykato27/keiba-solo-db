@@ -20,5 +20,11 @@ test("レースの格と競馬場に合う曲を選ぶ", () => {
   assert.equal(at("小倉", "一般"), "中京・小倉 一般"); assert.equal(at("福島", "特別"), "新潟・福島 特別"); assert.equal(at("京都", "OP"), "京都・阪神 特別"); assert.equal(at("札幌", "G2"), "札幌・函館 重賞");
   for (const c of ["G1", "クラシック", "ダービー"]) assert.equal(at("東京", c), "東京・中山 G1（新潟も）"); assert.equal(at("中京", "G1"), "京都・阪神 G1（中京も）"); assert.equal(at("新潟", "G1"), "東京・中山 G1（新潟も）");
   assert.equal(at("中山", undefined, { video: "x", name: "有馬記念" }), "東京・中山 G1（新潟も）"); assert.equal(at("京都", "G1", { title: "宝塚記念" }), "宝塚記念"); assert.equal(at("阪神", undefined, { video: "x", name: "宝塚記念" }), "宝塚記念");
+  // 専用の曲は、開く競馬場が変わっても同じ
+  for (const c of ["京都", "中京"]) assert.equal(at(c, "OP", { song: "栗東ステークス" }), "栗東ステークス"); assert.equal(at("中京", "OP", { song: "名鉄杯" }), "名鉄杯");
+  // 中京と小倉だけを関西で開く日は、中京が関西の主場になる
+  const main = (course, cloth, here) => tuneFor({ course, cloth }, here)?.name; assert.equal(main("中京", "G3", ["中山", "中京", "小倉"]), "京都・阪神 重賞"); assert.equal(main("中京", "一般", ["東京", "中京", "小倉"]), "京都・阪神 一般"); assert.equal(main("小倉", "G3", ["中山", "中京", "小倉"]), "中京・小倉 重賞"); assert.equal(main("中京", "G3", ["京都", "中京", "小倉"]), "中京・小倉 重賞"); assert.equal(main("中京", "G3", ["新潟", "札幌", "中京"]), "中京・小倉 重賞");
+  // 合う曲がない組み合わせは、別の曲で代わりにしない
+  for (const r of [{ course: "札幌", cloth: "G1" }, { course: "東京", cloth: "知らない格" }, { course: "大井", cloth: "一般", nar: true }, { course: "大井", cloth: "一般" }]) assert.equal(tuneFor(r), null);
   for (const c of ["札幌", "函館", "福島", "新潟", "東京", "中山", "中京", "京都", "阪神", "小倉"]) for (const g of ["一般", "特別", "OP", "G3", "G2"]) assert.ok(at(c, g), `${c}${g}`);
 });

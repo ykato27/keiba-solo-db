@@ -178,7 +178,7 @@ button.filmlink{width:100%;border:0;font:inherit;text-align:left;cursor:pointer}
 
 /* 走らせる（3D） */
 .stage{position:relative;aspect-ratio:16/9;max-height:max(320px,calc(100dvh - 330px));width:100%;border-radius:12px;overflow:hidden;background:#33463b;color:#fff;isolation:isolate}.stage canvas{display:block;width:100%;height:100%}.stage:fullscreen{border-radius:0;aspect-ratio:auto;max-height:none}
-.wait{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;pointer-events:none}.wait[hidden],.hud[hidden],.live[hidden],.go[hidden],.prelude[hidden]{display:none}
+.wait{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;pointer-events:none}.wait[hidden],.hud[hidden],.live[hidden],.go[hidden],.prelude[hidden]{display:none!important}
 .go{position:absolute;left:50%;bottom:24px;translate:-50% 0;display:grid;gap:8px;min-width:168px}.go .btn{gap:8px}.go .quick{background:#000a;color:#fff}.btn svg{width:20px;height:20px;flex:none}.btn.small:has(svg){gap:6px}
 .hud{position:absolute;inset:0 0 auto;display:flex;justify-content:space-between;padding:12px 16px 28px;font-size:1.625rem;line-height:1.2;background:linear-gradient(#0009,#0000);pointer-events:none}
 .mute{position:absolute;top:52px;right:12px;z-index:1;display:flex;align-items:center;border-radius:8px;background:#0009}.mute button{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border:0;border-radius:8px;background:none;color:#fff;font-size:.875rem;cursor:pointer}.mute button:hover{background:#0006}.mute svg{width:20px;height:20px}
@@ -234,7 +234,9 @@ button.filmlink{width:100%;border:0;font:inherit;text-align:left;cursor:pointer}
 .tune{margin-top:20px}.tune h3{margin-bottom:8px}.tune h3 small{margin-left:10px;font:400 .8125rem "Hiragino Sans",sans-serif;color:var(--sub)}.tune .wrap a{display:grid;place-items:center;min-height:44px;padding:0 13px;border:1px solid var(--line);border-radius:8px;font-size:.9375rem}.tune .wrap button:hover{background:var(--soft)}
 @media(min-width:900px){.tunes{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}.player{top:16px;padding:0}.tunes section:first-child{margin-top:0}}
 /* 発走前のファンファーレ。YouTubeの決まりで、再生画面は隠さず、200px四方より小さくしない */
-.prelude{position:absolute;left:16px;bottom:16px;width:min(420px,calc(100% - 32px));z-index:2;display:grid;gap:8px}.prelude .film{display:block;min-height:200px;border-radius:8px}.prelude div{display:flex;align-items:center;justify-content:end;gap:12px}.prelude .sub{flex:1;color:#fff;text-shadow:0 0 3px #000}.prelude .btn{background:#000a;color:#fff}
+/* ファンファーレの再生画面。3Dが主役なので、YouTubeの決まりの下限（200×200）に近い大きさにし、上には何も重ねない */
+.prelude{position:absolute;top:12px;right:12px;width:320px;z-index:2;display:grid;gap:4px}.prelude .film{display:block;width:100%;height:200px;aspect-ratio:auto;border-radius:8px}.prelude .sub{justify-self:end;margin:0;padding:2px 10px;border-radius:8px;background:#0009;color:#fff}
+.tuned .mute{top:auto;bottom:16px}.tuned .credit{top:16px;max-width:calc(100% - 370px)}.prelude.below{position:static;grid-template-columns:224px 1fr;gap:12px;width:auto;align-items:center;margin-top:8px}.below .sub{justify-self:start;padding:0;background:none;color:inherit}.go[data-skip]{left:16px;bottom:16px;translate:none;min-width:0}@media(max-width:700px){.credit{top:100px;max-width:calc(100% - 32px)}}
 
 /* 自分の補正 */
 .plus{color:var(--good)}.minus{color:var(--bad)}

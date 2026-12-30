@@ -3,7 +3,7 @@ import { tuneFor, prelude } from "./fanfare.js";
 import { inside, esc, small, cap, load, store, nm, kanaOf } from "./util.js";
 import { webgl, saved, lookOf, touched, splitCap, infoOf } from "./dress.js";
 import { Sound, groundOf } from "./sound.js";
-import { script, speak, hush, canSpeak } from "./talk.js";
+import { script, speak, hush, canSpeak, onVoice } from "./talk.js";
 import { STEP, lean, styleOf, prepare, run, paceWord, clock, margin, setting } from "./sim.js";
 
 const GOINGS = ["良", "稍重", "重", "不良"], VIEWS = { tv: "中継", side: "並走", rider: "騎手の目線", front: "正面", sky: "空から" }, pathD = { play: "M8 5l11 7-11 7z", pause: "M8 5v14M16 5v14", full: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", on: "M4 10v4h3l5 4V6L7 10zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11", off: "M4 10v4h3l5 4V6L7 10zM16 10l5 5M21 10l-5 5" };
@@ -18,6 +18,7 @@ function wake() { // ブラウザの決まりで、押した操作の中でし�
   if (!loud) return; try { sound ??= new Sound(new AudioContext()); if (show?.ground) sound.kind = show.ground; sound.volume(volume); sound.ctx.resume(); } catch { loud = false; }
 }
 document.addEventListener("visibilitychange", () => { if (sound) document.hidden || !loud ? sound.ctx.suspend() : show && sound.ctx.resume(); });
+onVoice((on) => sound?.under(on));
 
 // ---- 実況。文は映像に重ね、声は選んだ人にだけ出す ----
 const mouth = store("talk", { on: false }); let aloud = mouth.read().on;
@@ -33,9 +34,10 @@ const oneLine = (x) => { const [to, text] = one?.back ?? ["-worlds", "1,000回�
 // ---- 走らせる ---------------------------------------------------------------
 export const field = (x, g = going ?? x.r.going) => { return { id: x.r.id, date: x.r.date, time: x.r.time, cloth: x.r.cloth ?? (x.r.video ? "G1" : "一般"), big: !!x.r.video, title: x.r.name || (x.r.nar ? "" : x.r.title) || `${x.r.course}${x.r.no}R`, course: x.r.course, surface: x.r.surface, distance: x.r.distance, going: g, horses: x.hs.map((h, i) => ({ ...h, p: x.b.p[i], lean: lean(h.runs), big: !!x.r.video, racing: true, year: +x.r.date.slice(0, 4), split: splitCap(h, x.hs) })) }; };
 const raceOf = (x) => (one?.id === x.r.id && one.race) || field(x); // 予言は、決めた時刻のオッズと出走馬で走らせる
+const songOf = (x) => tuneFor(x.r, x.here); // 中京は、その日に開いているほかの競馬場で曲が変わる
 export function runView(x) {
-  const race = raceOf(x), all = saved();
-  return `<div class="run">${oneLine(x)}<div class="stage" data-run><canvas tabindex="-1" aria-label="${esc(race.title)}を3Dで走らせる映像" role="img"></canvas><div class="hud" hidden><p class="n" data-left></p><p class="n" data-clock></p></div><ol class="live" hidden aria-label="いまの順位"></ol><div class="tags" aria-hidden="true"></div><p class="talk" hidden></p><p class="credit">シミュレーションです。実際の結果ではありません　地図 © OpenStreetMap contributors</p>${window.AudioContext ? `<div class="mute"><button data-sound>${soundFace()}</button><input type="range" data-volume min="0" max="100" step="5" value="${volume}" aria-label="音量" ${loud ? "" : "hidden"}></div>` : ""}<p class="wait" role="status">馬を用意しています</p><div class="prelude" data-prelude hidden></div><div class="go" data-ready hidden>${inside && tuneFor(x.r) ? `<button class="btn" data-go="fanfare">${ico("play")}ファンファーレから</button><button class="btn quick" data-go>すぐに発走</button>` : `<button class="btn" data-go>${ico("play")}スタート</button>`}</div></div>
+  const race = raceOf(x), all = saved(), song = inside && songOf(x);
+  return `<div class="run">${oneLine(x)}<div class="stage" data-run><canvas tabindex="-1" aria-label="${esc(race.title)}を3Dで走らせる映像" role="img"></canvas><div class="hud" hidden><p class="n" data-left></p><p class="n" data-clock></p></div><ol class="live" hidden aria-label="いまの順位"></ol><div class="tags" aria-hidden="true"></div><p class="talk" hidden></p><p class="credit">シミュレーションです。実際の結果ではありません　地図 © OpenStreetMap contributors</p>${window.AudioContext ? `<div class="mute"><button data-sound>${soundFace()}</button><input type="range" data-volume min="0" max="100" step="5" value="${volume}" aria-label="音量" ${loud ? "" : "hidden"}></div>` : ""}<p class="wait" role="status">馬を用意しています</p><div class="prelude" data-prelude hidden></div><div class="go" data-skip hidden><button class="btn small quick" data-go="skip">飛ばして発走</button></div><div class="go" data-ready hidden>${song ? `<button class="btn" data-go="fanfare">${ico("play")}ファンファーレから</button><button class="btn quick" data-go>すぐに発走</button>` : `<button class="btn" data-go>${ico("play")}スタート</button>`}</div></div><div class="prelude below" data-prelude hidden></div>
   <div class="runbar"><button class="btn line small" data-toggle disabled>${ico("pause")}<span>一時停止</span></button><button class="btn line small" data-again disabled>別の展開で走らせる</button>${aloudButton()}${document.documentElement.requestFullscreen ? `<button class="btn line small" data-full>${ico("full")}全画面</button>` : ""}</div>
   <div class="runset"><div><p class="lab">カメラ</p>${seg("cam", Object.entries(VIEWS), camera, "カメラ")}</div><div><p class="lab">馬場</p>${seg("going", GOINGS.map((g) => [g, g]), race.going, "馬場の状態")}</div><div><p class="lab">速さ</p>${seg("rate", [[1, "1倍"], [2, "2倍"], [4, "4倍"]], rate, "再生の速さ")}</div>
     <label class="lab">追いかける馬<select data-follow><option value="">先頭の集団</option>${race.horses.map((h, i) => `<option value="${i}">${h.no}番 ${nm(h)}</option>`).join("")}</select></label></div>
@@ -69,11 +71,13 @@ export async function mountRun(x, root) {
       // 名札は、重ならないように3頭まで
       const want = camera === "rider" ? [] : [...new Set([...(follow == null ? [] : [follow]), ...mine])].slice(0, 3); names.forEach((e, i) => { if (!want.includes(i)) e.hidden = true; }); for (const i of want) { const p = s.tag(i), e = tagFor(i); e.hidden = !p; if (p) e.style.transform = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px) translate(-50%,-100%)`; }
     } }); if (show !== my) return view.stop();
-    const pick = one?.id === x.r.id ? one : null; let first = pick, shown = pick, over = false; const next = () => { shown = first; game = first ? run(first.ready, first.seed) : run(ready, seed++); first = null; order = ""; }, start = () => { my.song?.close(); my.song = null; ended = false; $("[data-ready]").hidden = true; hud.hidden = live.hidden = false; toggle.disabled = $("[data-again]").disabled = false; view.start(game); hush(); talk.hidden = true; said = 0; let t = 0;
+    const pick = one?.id === x.r.id ? one : null; let first = pick, shown = pick, over = false; const next = () => { shown = first; game = first ? run(first.ready, first.seed) : run(ready, seed++); first = null; order = ""; }, start = () => { my.song?.close(); my.song = null; $("[data-skip]").hidden = true; box.classList.remove("tuned"); if ($("[data-full]")) $("[data-full]").disabled = false; ended = false; $("[data-ready]").hidden = true; hud.hidden = live.hidden = false; toggle.disabled = $("[data-again]").disabled = false; view.start(game); hush(); talk.hidden = true; said = 0; let t = 0;
       if (shown && !shown.whole) { while (t < game.total && race.distance - Math.max(...game.x.map((v) => v[Math.round(t / STEP)])) > LATE) t += STEP; view.seek(t); } else if (shown?.at && Date.now() - shown.at > 3000 && Date.now() - shown.at < (game.total - 8) * 1000) { t = (Date.now() - shown.at) / 1000; view.seek(t); } else if (pick && !shown) { one = null; root.querySelector("[data-one]")?.remove(); }
       lines = script(game, race, { straight: view.straight, mine: follow, from: t }); };
     const chosen = $("[data-follow]")?.value; if (chosen) { follow = +chosen; view.follow(follow); } else if (pick) { follow = pick.mine; $("[data-follow]").value = follow ?? ""; } // 読み込み中に選ばれた馬
-    next(); view.view(camera); view.speed(rate); view.start(game); view.play(false); wait.hidden = true; $("[data-ready]").hidden = false; Object.assign(my, { view, start, next, fanfare: () => { $("[data-ready]").hidden = true; my.song = prelude($("[data-prelude]"), tuneFor(x.r), volume, () => show === my && start()); }, follow: (i) => { follow = i; view.follow(i); if (game) { const t = lines[said]?.t ?? 1e9; lines = script(game, race, { straight: view.straight, mine: i }); said = lines.findIndex((l) => l.t >= t); if (said < 0) said = lines.length; } }, toggle: () => { hush(); if (over) start(); else view.play(!was); } }); if (pick) start();
+    next(); view.view(camera); view.speed(rate); view.start(game); view.play(false); wait.hidden = true; $("[data-ready]").hidden = false; Object.assign(my, { view, start, next, fanfare: () => { // 映像は3Dの楽隊。YouTubeの再生画面は、広い画面では右上、狭い画面では3Dの下に小さく出す
+      const t = songOf(x), small = box.clientWidth < 760, spots = root.querySelectorAll("[data-prelude]"), full = $("[data-full]"); $("[data-ready]").hidden = true; $("[data-skip]").hidden = false; box.classList.toggle("tuned", !small); if (small) { if (document.fullscreenElement) document.exitFullscreen(); if (full) full.disabled = true; box.scrollIntoView({ block: "start" }); }
+      view.fanfare(t.end - t.start); my.song = prelude(spots[small ? 1 : 0], t, volume, { begin: () => view.tune(), done: () => show === my && start() }); $("[data-go=skip]").focus({ preventScroll: true }); }, follow: (i) => { follow = i; view.follow(i); if (game) { const t = lines[said]?.t ?? 1e9; lines = script(game, race, { straight: view.straight, mine: i }); said = lines.findIndex((l) => l.t >= t); if (said < 0) said = lines.length; } }, toggle: () => { hush(); if (over) start(); else view.play(!was); } }); if (pick) start();
   } catch (e) { if (show === my) wait.textContent = `3Dの映像を読み込めませんでした。${e.message}`; }
 }
 
@@ -90,6 +94,7 @@ export function runClick(b, redraw) {
   const d = b.dataset, press = (name) => document.querySelectorAll(`[data-${name}]`).forEach((e) => e.setAttribute("aria-pressed", e === b));
   if ("sound" in d) { hear(!loud, b); return true; }
   if ("aloud" in d) { aloud = !aloud; mouth.write({ on: aloud }); b.textContent = talkFace(); b.setAttribute("aria-pressed", aloud); if (aloud) { const now = document.querySelector("[data-run] .talk:not([hidden])"); speak({ text: now?.textContent || "実況の声を出します。", hot: 1 }); } else hush(); return true; }
+  if (d.go === "skip") { wake(); show?.song?.skip(); return true; }
   if (d.go === "fanfare") { hear(true); show?.fanfare?.(); return true; } // 曲を選んだ人には、続く蹄と歓声も聞こえるようにする
   if ("go" in d || "again" in d || "toggle" in d) wake();
   if ("go" in d) { show?.start?.(); return true; } if ("again" in d) { show?.next?.(); show?.start?.(); document.querySelector("[data-run]")?.scrollIntoView({ block: "nearest" }); return true; } if ("toggle" in d) { show?.toggle?.(); return true; }

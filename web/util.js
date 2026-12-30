@@ -12,6 +12,7 @@ export const names = { horse: {}, jockey: {} }, namesReady = typeof fetch === "f
 export const kanaOf = (h) => names.horse[h.name] ?? h.kana ?? h.name, nm = (h) => esc(kanaOf(h)), jn = (j) => esc(names.jockey[j] ?? j);
 export const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 export const toPlay = `<a class="back" href="#play">${icon("M15 5l-7 7 7 7")}遊ぶ</a>`;
+export const toGuide = toPlay.replace("#play", "#start").replace("遊ぶ", "ガイドライン");
 export const cap = (h) => `<span class="num w${h.frame}">${h.no}</span>`;
 // 一度読んだデータは持っておく。日ごとに変わる一覧と、これから走る日の分は、10分たったら取り直す
 const cache = new Map(), FRESH = 6e5;

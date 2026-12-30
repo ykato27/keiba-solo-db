@@ -1,6 +1,6 @@
 // 「ホーム」と「マイページ」。開いて最初に、「本気で予想」と「遊び」のどちらかを選べるようにする。
 import { loadVisits, visitsLine } from "./visits.js";
-import { esc, more, n, cap, pct, yen, load, store, today, nm, spent, dayName, startOf } from "./util.js";
+import { esc, icon, more, n, cap, pct, yen, load, store, today, nm, spent, dayName, startOf } from "./util.js";
 import { AREA, loadDays, loadCards, loadHorses, loadCal } from "./areas.js";
 import { answers, streak, sets, tally, career } from "./quiz.js";
 import { fans, fanRow, outings, choices, face, horseLink } from "./fans.js";
@@ -21,7 +21,7 @@ export const order = ({ day, list }, now = today()) => (day.date === now ? [...l
 async function ahead(s, context, pull) {
   await pull(s.day.date, null, s.area);
   const [info, cal] = await extra(s.area, s.day), now = s.day.date === today(), name = AREA[s.area].name, tuned = order(s).some((r) => { const b = context(r, s.day, cal, info).b; return b && b.start !== b.site; });
-  return `<section><h2>${now ? `これから走る${name}競馬` : `${dayName(s.day.date)}の${name}競馬`}</h2><p class="uhead"><span>発走</span><span>レース</span><span>予想の1番手と勝つ確率</span></p><ol class="up">${order(s).map((r) => { const x = context(r, s.day, cal, info), i = x.b?.rank[0]; return `<li><a href="#${s.area}-${r.date}-${r.id}"><span class="n t">${esc(r.time)}</span><span class="what"><b>${r.grade ? `${esc(r.title)}<em>${r.grade}</em>` : `${esc(r.course)}${n(r.no)}R`}</b><small>${r.grade ? `${esc(r.course)}${r.no}R　` : r.title ? `${esc(r.title)}　` : ""}${r.surface}${r.distance}m　${r.horses.length}頭</small></span>${i == null ? `<small>オッズ待ち</small>` : `<span class="who">${cap(x.hs[i])}<span>${nm(x.hs[i])}<small class="n">${pct(x.b.p[i])}</small></span></span>`}</a></li>`; }).join("")}</ol>${tuned ? `<p class="sub">自分の補正を入れて計算しています。</p>` : ""}<p><a href="#${s.area}-${s.day.date}">${name}の全レースを見る</a></p></section>`;
+  return `<section><h2>${now ? `これから走る${name}競馬` : `${dayName(s.day.date)}の${name}競馬`}</h2><p class="uhead"><span>発走</span><span>レース</span><span>予想の1番手と勝つ確率</span></p><ol class="up">${order(s).map((r) => { const x = context(r, s.day, cal, info), i = x.b?.rank[0]; return `<li><a href="#${s.area}-${r.date}-${r.id}"><span class="n t">${esc(r.time)}</span><span class="what"><b>${r.grade ? `${esc(r.title)}<em>${r.grade}</em>` : `${esc(r.course)}${n(r.no)}R`}</b><small>${r.grade ? `${esc(r.course)}${r.no}R　` : r.title ? `${esc(r.title)}　` : ""}${r.surface}${r.distance}m<span class="roomy">　${r.horses.length}頭</span></small></span>${i == null ? `<small>オッズ待ち</small>` : `<span class="who">${cap(x.hs[i])}<span>${nm(x.hs[i])}<small class="n">${pct(x.b.p[i])}</small></span></span>`}</a></li>`; }).join("")}</ol>${tuned ? `<p class="sub">自分の補正を入れて計算しています。</p>` : ""}<p><a href="#${s.area}-${s.day.date}">${name}の全レースを見る</a></p></section>`;
 }
 async function results(s, context) {
   const [info, cal] = await extra(s.area, s.day), main = s.list.filter((r) => r.grade || r.no > 10).sort((a, b) => (a.grade ?? "G9").localeCompare(b.grade ?? "G9") || a.no - b.no).slice(0, 5), upset = s.list.map((r) => ({ r, w: r.horses.find((h) => h.finish === 1) })).sort((a, b) => (b.w.odds ?? 0) - (a.w.odds ?? 0))[0];
@@ -29,9 +29,10 @@ async function results(s, context) {
   ${upset?.w.odds >= 20 ? `<p class="sub">いちばんの波乱は、<a href="#${s.area}-${s.day.date}-${upset.r.id}">${esc(upset.r.course)}${upset.r.no}R</a>の${nm(upset.w)}（単勝${upset.w.odds.toFixed(1)}倍）でした。</p>` : ""}<p><a href="#${s.area}-${s.day.date}">この日の全レースを見る</a></p></section>`;
 }
 async function trial() {
-  const day = today(), a = answers(day), s = streak(), run = s > 1 ? `${n(s)}日連続です。` : "", live = (await waiting()) ? "選んだレースの結果を待っています。" : "";
-  const done = a.length === 5 ? tally(await sets(day), a).me : null;
-  return `<section class="lead2"><h2>${done ? `今日の腕だめしは${n(done.hits)}/5的中` : "今日の腕だめし"}</h2><p>${done ? `${run}次の5問は明日の0時に出ます。` : `過去の5レースで1着を当て、サイトの予想と勝負します。${run}`}${live}</p><p class="row">${done ? `<a class="btn line" href="#quiz">結果を見る</a><a class="btn line" href="#duel">これから走る5レースに挑む</a>` : `<a class="btn line" href="#quiz">${a.length ? `${a.length + 1}問目から続ける` : "5問を解く"}</a><a class="btn line" href="#duel">これから走る5レースに挑む</a>`}</p></section>`;
+  const day = today(), a = answers(day), s = streak(), live = await waiting(), done = a.length === 5 ? tally(await sets(day), a).me : null;
+  const go = (name, text, link) => `<li><a href="${link}"><span><b>${name}</b><small>${text}</small></span>${icon("M9 5l7 7-7 7")}</a></li>`;
+  return `<section class="lead2"><h2>${done ? `今日の腕だめしは${n(done.hits)}/5的中` : "今日の腕だめし"}</h2><p>1着の馬を当てて、サイトの予想と勝負するゲームです。お金は使いません。</p>
+  <ul class="games">${go("過去のレースを5問", done ? `結果を見る。次の5問は明日の0時に出ます。${s > 1 ? `${n(s)}日連続です。` : ""}` : a.length ? `${a.length + 1}問目から続けられます。` : `選ぶと、すぐ答えが出ます。${s > 1 ? `${n(s)}日連続です。` : ""}`, "#quiz")}${go("これから走る5レース", live ? "選んだレースの結果を待っています。" : "発走前に選びます。答えは、レースのあとに出ます。", "#duel")}</ul></section>`;
 }
 export async function fanList() {
   const all = fans(), at = (f) => f.area ?? "race", found = new Map(); await Promise.all(["race", "nar"].map(async (area) => { const list = all.filter((f) => at(f) === area); if (list.length) found.set(area, await outings(list, area)); }));
@@ -66,7 +67,6 @@ export async function myView(wallet) {
   <section><h2>毎回1万円の成績</h2><p>買うと決めたレースを、1万円ずつ買ったことにした成績です。<a href="#paper">成績を見る</a></p></section>
   <section><h2>今月の馬券</h2><p>${n(yen(used))}円 / 上限${n(yen(wallet.limit))}円　<a href="#money">記録と上限</a></p></section>
   <section><h2>記録の引っ越しと控え</h2><p class="sub">記録は、「毎回1万円」と開いた日のほかは、この端末の中だけにあり、長く開かないと消えることがあります。</p><p class="row"><button class="btn line small" data-backup>控えを保存する</button><label class="btn line small">控えから戻す<input type="file" accept="application/json" data-restore class="sr"></label></p><p class="sub" data-kept role="status"></p>${more("消えにくくするには", `<p class="sub">このサイトを、端末のホーム画面に追加しておくと消えにくくなります。</p>`)}</section>
-  <section><h2>予想について</h2><ul class="links"><li><a href="#start">はじめての方へ（使い方）</a></li><li><a href="#record">予想の実績と検証の結果</a></li><li><a href="#how">AIは何を見ているか</a></li><li><a href="#guide">買い方の考え方と用語</a></li></ul></section>
   ${visitsLine(visits)}</div></div></div>`;
 }
 // 控え。この端末の記録を1つのファイルにまとめる

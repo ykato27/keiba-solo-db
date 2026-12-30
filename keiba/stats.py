@@ -11,8 +11,6 @@
 - 予想のモデルは、この集計を使わない。ここが失敗しても、予想の公開は止めない（export.py）
 """
 
-import json
-
 import numpy as np
 import pandas as pd
 
@@ -27,6 +25,7 @@ TRIPS = ["距離短縮", "同じ距離", "距離延長"]
 CLASSES = ["新馬", "未勝利", "1勝", "2勝", "3勝", "OP"]
 SHEETS = 40  # 見比べる数字を作る開催日の数。新しい日から
 BASE = 80  # 古馬1勝クラスの、1〜3着の平均にあたる指数
+TROUBLE: list[str] = []  # うまくいかなかったこと。見張りに知らせる（cloud.py）
 FLOW, REAR, NEAR = .6, .6, 1.0  # 「前が止まらない中で追い上げた馬」の条件（flags）
 
 
@@ -236,8 +235,10 @@ def build(races: pd.DataFrame, runners: pd.DataFrame, ahead: pd.DataFrame, horse
     for race_id, h, d, pos in u.loc[u["next_date"].notna(), ["race_id", "horse_id", "next_date", "next_finish_pos"]].itertuples(index=False):
         after.setdefault(race_id, []).append((h, d, int(pos)))
     slim = u[["date", *(names := ["jockey", "trainer", "sire", "damsire", "course", "surface", "band", "wet", "rest"]), "win", "in3", "exp"]].astype(dict.fromkeys(names, "category"))  # 文字のまま何度も数えると遅い
-    entries = pd.concat([u[["race_id", "horse_no", "horse_id", "jockey", "sire", "damsire", "trainer", "date"]], horses.assign(date=horses["race_id"].map(ahead["date"]))[["race_id", "horse_no", "horse_id", "jockey", "sire", "damsire", "trainer", "date"]]])
-    known = pd.concat([races[["course", "surface", "distance"]], ahead[["course", "surface", "distance"]]])
+    who, where = ["race_id", "horse_no", "horse_id", "jockey", "sire", "damsire", "trainer", "date"], ["course", "surface", "distance"]
+    entries, known = u[who], races[where]
+    if len(horses):  # これから走るレースがないときの表には、列がない
+        entries, known = pd.concat([entries, horses.assign(date=horses["race_id"].map(ahead["date"]))[who]]), pd.concat([known, ahead[where]])
     for date in sorted(days, reverse=True)[:SHEETS]:
         if only is None or date in only:
             write(f"sheet-{date}", sheet(date, known, entries[entries["date"] == date], slim, by_horse, after))
@@ -249,6 +250,3 @@ def build(races: pd.DataFrame, runners: pd.DataFrame, ahead: pd.DataFrame, horse
             soon.append({"id": r.race_id, "day": race["date"], "place": f"{race['course']}{race['race_no']}R", "time": race["post_time"], "no": int(r.horse_no), "frame": int(r.frame_no), "name": r.horse_name, **({"kana": kana[str(r.horse_id)]} if str(r.horse_id) in kana else {})})
     write("data", {"until": until, "from": years_before(until, YEARS), "weeks": weeks, "soon": sorted(soon, key=lambda v: (v["day"], v["time"].zfill(5))), "flow": flow, "leaders": leaders, "courses": courses})
 
-
-def dump(folder):
-    return lambda name, value: (folder / f"{name}.json").write_text(json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False, default=int))

@@ -31,7 +31,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from keiba import backfill, download, export, forecast, parse, rivals, snapshot, study, table, upcoming, update, videos
+from keiba import backfill, download, export, forecast, parse, rivals, snapshot, stats, study, table, upcoming, update, videos
 from keiba.jraen import FetchBlocked
 from keiba.nar import daily
 from keiba.paths import DATA_DIR, RAW_DIR, ROOT
@@ -371,6 +371,7 @@ def run(store, dry: bool, trouble: list[str] | None = None) -> int:
     manifest["odd"] = not publish(changed)
     if manifest["odd"]:
         trouble.append(ODD)
+    trouble += stats.TROUBLE
     shell("npm", "run", "deploy")
     manifest |= {"waiting": False, "commit": commit or manifest.get("commit")}
     save(store, manifest, ["pages", *(["nar"] if away else [])])  # 地方は、採点の控え（scored.json）が増えている

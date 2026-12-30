@@ -49,7 +49,7 @@ export async function quizView(day) {
     ${podium(topThree({ horses: q.hs }))}
     <table class="data"><tbody>${[["あなた", pick], ["このサイトの予想", of(q.ours)], ["1番人気", of(q.crowd)]].map(([k, h]) => `<tr><td>${k}</td><td><span class="who">${cap(h)}<span>${nm(h)}</span></span></td><td class="right n">${h.finish}着</td></tr>`).join("")}</tbody></table>
     <p class="sub">${esc(r.date.replaceAll("-", "/"))} ${esc(r.course)}${r.no}Rの実際の結果です。</p><p class="row"><button class="btn" data-quiznext>${at < 4 ? "次の問題へ" : "5問の結果を見る"}</button></p></section></div>`; }
-  return `<div class="page quiz">${head}${moved ? `<p class="sub">問題が入れ替わったので、もう一度解けます。</p>` : ""}<form id="quiz" data-day="${day}" data-at="${at}"><section>${title}<p class="sub">1着になると思う馬を選んでください。馬名は、答えのあとに出ます。</p><fieldset class="runners"><legend class="sr">1着の馬</legend><p class="rhead" aria-hidden="true"><span>馬番と騎手</span><span>近走（左が前走）</span><span>単勝</span></p>${q.hs.map(row).join("")}</fieldset></section><div class="lock"><button class="btn" disabled>1頭選んでください</button></div></form></div>`;
+  return `<div class="page quiz">${head}${moved ? `<p class="sub">問題が入れ替わったので、もう一度解けます。</p>` : ""}<form id="quiz" data-day="${day}" data-at="${at}"><section>${title}<p class="sub">${at ? "" : "過去のレースの1着を当てて、サイトの予想と勝負します。"}1着になると思う馬を選んでください。馬名は、答えのあとに出ます。</p><fieldset class="runners"><legend class="sr">1着の馬</legend><p class="rhead" aria-hidden="true"><span>馬番と騎手</span><span>近走（左が前走）</span><span>単勝</span></p>${q.hs.map(row).join("")}</fieldset></section><div class="lock"><button class="btn" disabled>1頭選んでください</button></div></form></div>`;
 }
 // 答えを記録する。開いたまま日付が変わっても、出した日の、出した問題の答えにする
 export async function quizPick(day, at, no) {

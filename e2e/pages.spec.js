@@ -20,7 +20,7 @@ for (let part = 0; part < PARTS; part++) test(`どの画面も、エラーなく
 
 test("画面の並びを押すと、その画面に移り、選んだ印が付く", async ({ page }) => {
   await open(page, "home");
-  for (const tab of ["race", "play", "my", "home"]) { await page.locator(`.tabs [data-tab="${tab}"]`).click(); await expect(page.locator(".tabs [aria-current]")).toHaveAttribute("data-tab", tab); await expect(page).toHaveURL(new RegExp(`#${tab}$`)); await ready(page); }
+  for (const tab of ["race", "play", "start", "my", "home"]) { await page.locator(`.tabs [data-tab="${tab}"]`).click(); await expect(page.locator(".tabs [aria-current]")).toHaveAttribute("data-tab", tab); await expect(page).toHaveURL(new RegExp(`#${tab}$`)); await ready(page); }
 });
 test("データを読めないときは案内を出し、押すと読み直す", async ({ page, errors }) => {
   await page.route("**/data/day-*.json", (r) => r.abort()); await page.goto("/#race"); await expect(page.locator("[data-retry]")).toBeVisible();

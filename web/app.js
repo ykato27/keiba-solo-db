@@ -271,6 +271,6 @@ main.addEventListener("toggle", (e) => { if (e.target.matches("[data-sell]")) pi
 main.addEventListener("click", (e) => { const s = e.target.closest("[data-tuning] summary"), y = s?.getBoundingClientRect().top; if (s) requestAnimationFrame(() => scrollBy(0, s.getBoundingClientRect().top - y)); });
 main.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && e.target.matches("input[type=number]") && !e.target.form) e.target.blur(); });
 main.addEventListener("focusin", (e) => { if (e.target.matches("input[type=number]")) e.target.select(); }); // 押したら、そのまま新しい数字を打てるように
-tellOpen(); // 開いた日を数える。見たページは送らない
 mountTerms(); keepPhrases([main, document.querySelector("footer"), document.getElementById("hint")]);
+tellOpen(); // 開いた日を数える。見たページは送らない
 render(first ? { y: first } : undefined).then(() => first || toHorse());

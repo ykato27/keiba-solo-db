@@ -54,7 +54,7 @@ export function howView(I) {
     <li><b>オッズを確率に直す。</b><br>単勝オッズは、馬券を買う人みんなの評価で、いちばん大きな手がかりです。1番人気の馬は、${pct(I.hit.market)}のレースで勝ちます。</li>
     <li><b>過去の成績から、オッズの見落としを探す。</b><br>1頭につき約${Math.round(total / 10) * 10}項目を、同じレースの馬と比べます。その日より前のレースの結果だけを使います。</li>
     <li><b>見落としの分だけ、確率を上げ下げする。</b><br>例えばオッズの評価が10%の馬を1.1倍に見直すと、約11%になります。</li></ol></section>
-  <section><h2>どのデータが、どれだけ影響するか</h2><p class="sub">${I.period[0].slice(0, 4)}年${+I.period[0].slice(5, 7)}月〜${I.period[1].slice(0, 4)}年${+I.period[1].slice(5, 7)}月から選んだ${I.sample.toLocaleString("ja-JP")}レースで、AIが学んでいないレースを予想させて測りました。「動かす幅」は、そのデータを見ることで、1頭の勝つ見込みが平均で何%上か下に動くかです。</p>
+  <section><h2>どのデータが、どれだけ影響するか</h2><p class="sub">${I.period[0].slice(0, 4)}年${+I.period[0].slice(5, 7)}月〜${I.period[1].slice(0, 4)}年${+I.period[1].slice(5, 7)}月の平地${I.races.toLocaleString("ja-JP")}レースを、それより前のレースだけで学んだAIに予想させて測りました。「動かす幅」は、そのデータを見ることで、1頭の勝つ見込みが平均で何%上か下に動くかです。</p>
   <ul class="kindlist">${all.map((g) => `<li><h3>${g.name}</h3><p class="wide"><i style="--v:${(g.move / most * 100).toFixed(1)}"></i>${n(`±${pct(g.move, 1)}`)}</p><p class="sub">${g.what}</p></li>`).join("")}</ul></section></div>
   <div><section class="prose"><h2>動かした結果、当たりやすくなったか</h2><p>勝った馬に付けた確率は、オッズだけの予想より平均で${lift(I.gain)}高くなりました（95%の範囲は${lift(I.gain_ci[0])}〜${lift(I.gain_ci[1])}）。良くなってはいますが、わずかです。</p>
   <p>${clear.length ? `内訳を見ると、役に立ったと言えるのは${clear.map((g) => `「${g.name}」（${lift(g.gain)}）`).join("、")}です。${vague.length ? `${vague.map((g) => `「${g.name}」`).join("、")}は、確率を動かしてはいますが、当たりやすくなったとまでは言えません。` : ""}` : "データごとに分けると差が小さく、どれが役に立ったとまでは言えません。"}</p>

@@ -20,7 +20,7 @@ from keiba.paths import DATA_DIR, ROOT
 
 FIRST, END = "2024Q2", "2025-12-31"
 SPEC = yaml.safe_load((ROOT / "keiba" / "model.yaml").read_text())
-OUT, SAMPLE = DATA_DIR / "influence", 250  # 四半期ごとに、無作為に選ぶレースの数
+OUT = DATA_DIR / "influence"
 WEB = ROOT / "web" / "influence.json"
 
 
@@ -77,9 +77,8 @@ def one(job: tuple) -> pd.DataFrame:
 def explain(frame: pd.DataFrame, q: str) -> None:
     d = frame[frame["quarter"] == q].reset_index(drop=True)
     forecast.predict(d, OUT / q)[[*table.KEYS, "p_market", "p", "edge"]].to_parquet(OUT / q / "pred.parquet", index=False)
-    ids = np.sort(np.random.default_rng(7).choice(d["race_id"].unique(), SAMPLE, replace=False))
     with ProcessPoolExecutor(4) as pool:
-        pd.concat(pool.map(one, [(d[d["race_id"].isin(p)], OUT / q) for p in np.array_split(ids, 8)])).to_parquet(OUT / q / "why.parquet", index=False)
+        pd.concat(pool.map(one, [(d[d["race_id"].isin(p)], OUT / q) for p in np.array_split(d["race_id"].unique(), 24)])).to_parquet(OUT / q / "why.parquet", index=False)
 
 
 def spread(values: np.ndarray, days: np.ndarray, times: int = 4000) -> list[float]:
@@ -91,19 +90,19 @@ def spread(values: np.ndarray, days: np.ndarray, times: int = 4000) -> list[floa
 
 
 def report(frame: pd.DataFrame, quarters: list[str]) -> None:
-    pred = pd.concat([pd.read_parquet(OUT / q / "pred.parquet") for q in quarters]).merge(frame[[*table.KEYS, "date", "finish_pos"]], on=table.KEYS)
-    made = pred.merge(pd.concat([pd.read_parquet(OUT / q / "why.parquet") for q in quarters]), on=table.KEYS)
-    parts, won, sure = made[why.COLUMNS].to_numpy(), (made["finish_pos"] == 1).to_numpy(), (pred["finish_pos"] == 1).to_numpy()
+    made = pd.concat([pd.read_parquet(OUT / q / "pred.parquet").merge(pd.read_parquet(OUT / q / "why.parquet"), on=table.KEYS, validate="1:1") for q in quarters], ignore_index=True)
+    made = made.merge(frame[[*table.KEYS, "date", "finish_pos"]], on=table.KEYS, validate="1:1")
+    assert np.abs(made[why.COLUMNS].sum(axis=1) - made["edge"]).max() < 1e-3, "分けた値の合計が、予想のずれと合わない"
+    parts, won, days = made[why.COLUMNS].to_numpy(), (made["finish_pos"] == 1).to_numpy(), made["date"].to_numpy()
+    first = lambda c: made.loc[made.groupby("race_id")[c].idxmax()]  # noqa: E731
     top = made[(made["p"] >= .05).to_numpy()]  # 勝つ見込みのほとんどない馬の比は大きく揺れるので、5%以上の馬で見る
     out = {
-        "races": int(pred["race_id"].nunique()), "sample": int(made["race_id"].nunique()), "horses": int(len(made)), "period": [str(pred["date"].min()), str(pred["date"].max())],
+        "races": int(made["race_id"].nunique()), "horses": int(len(made)), "period": [str(days.min()), str(days.max())],
         "shift": np.round(np.percentile(np.abs(np.expm1(top["edge"])), [50, 90]), 4).tolist(),
-        "same_favorite": round(float((pred.loc[pred.groupby("race_id")["p"].idxmax()].index == pred.loc[pred.groupby("race_id")["p_market"].idxmax()].index).mean()), 4) if pred.index.is_unique else None,
-        "gain": round(float(pred.loc[sure, "edge"].mean()), 5), "gain_ci": np.round(spread(pred.loc[sure, "edge"].to_numpy(), pred.loc[sure, "date"].to_numpy()), 5).tolist(),
-        "sample_gain": round(float(made.loc[won, "edge"].mean()), 5),
-        "hit": {"model": round(float((pred.loc[pred.groupby("race_id")["p"].idxmax(), "finish_pos"] == 1).mean()), 4), "market": round(float((pred.loc[pred.groupby("race_id")["p_market"].idxmax(), "finish_pos"] == 1).mean()), 4)},
+        "gain": round(float(made.loc[won, "edge"].mean()), 5), "gain_ci": np.round(spread(made.loc[won, "edge"].to_numpy(), days[won]), 5).tolist(),
+        "hit": {k: round(float((first(c)["finish_pos"] == 1).mean()), 4) for k, c in (("model", "p"), ("market", "p_market"))},
         "groups": {g: {"move": round(float(np.expm1(np.abs(parts[:, i])).mean()), 4), "big": round(float(np.expm1(np.percentile(np.abs(parts[:, i]), 90))), 4), "first": round(float((np.abs(parts).argmax(1) == i).mean()), 4),
-                       "gain": round(float(parts[won, i].mean()), 5), "ci": np.round(spread(parts[won, i], made.loc[won, "date"].to_numpy()), 5).tolist(),
+                       "gain": round(float(parts[won, i].mean()), 5), "ci": np.round(spread(parts[won, i], days[won]), 5).tolist(),
                        "columns": sum(why.group_of(c) == g for c in table.columns(frame))} for i, g in enumerate(why.GROUPS)},
     }
     WEB.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n")

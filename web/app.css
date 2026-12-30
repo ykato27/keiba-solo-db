@@ -299,3 +299,8 @@ main :is(p,.lead,.links) a:not(.btn){padding-block:11px}.card .name a{min-height
 .heaven{position:relative;height:360px;margin-top:16px;border-radius:12px;overflow:hidden;color:#fff}.heaven .sun{position:absolute;width:44px;height:44px;margin:-22px;border-radius:50%;background:#fff3d0}.heaven .sun[hidden]{display:none}.land{position:absolute;inset:auto 0 0;height:46%}.land svg{display:block;width:100%;height:100%;stroke:none}
 .heaven .next{position:absolute;inset:auto 0 0;display:grid;gap:4px;padding:56px 20px 20px;background:linear-gradient(#0000,#0008 40%);text-shadow:0 1px 8px #0006}.heaven .next p:empty{display:none}.heaven .big{font-size:clamp(3rem,14vw,4.5rem);line-height:1.1}.heaven .row{margin-top:8px}.oraclebar{margin-top:12px}
 .shows{list-style:none;margin-top:8px}.shows li{display:grid;grid-template-columns:56px minmax(0,1fr) auto;align-items:center;gap:8px;min-height:60px;padding:8px 0;border-bottom:1px solid var(--line)}.shows .t{color:var(--sub)}.shows .what{display:grid;line-height:1.4;overflow-wrap:anywhere}.shows small{color:var(--sub);font-size:.8125rem}
+
+/* 毎回1万円 */
+.paper{margin-top:0;margin-bottom:28px}.paper h2{font-size:1.25rem}.paper ul,.papers ul{list-style:none;padding:0;margin:8px 0;font-size:.9375rem;line-height:1.7}.leg1{white-space:nowrap}
+.paper .row{margin-top:12px}.sums :is(th,td){white-space:nowrap}.papers li{position:relative}.papers li li,.papers li li:last-child{border:0;padding:0;display:block}.papers .who small{flex:none}.papers .sumup{font-size:1.125rem}
+@media(min-width:600px){.papers .sumup{position:absolute;top:12px;right:0}}

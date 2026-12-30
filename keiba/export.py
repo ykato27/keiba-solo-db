@@ -72,6 +72,7 @@ def load() -> tuple:
     races = pd.read_parquet(DATA_DIR / "races.parquet")
     races = races[~races["jump"].astype(bool)].set_index("race_id")
     runners = pd.read_parquet(DATA_DIR / "runners.parquet")
+    races["out"] = runners[runners["odds"].isna()].groupby("race_id")["horse_no"].apply(lambda v: sorted(int(n) for n in v.dropna()))  # 取消・除外の馬。買った分が戻るので、途中でやめた馬と分ける
     runners = runners[runners["race_id"].isin(races.index) & runners["finish_pos"].notna() & (runners["odds"] > 0)].copy()
     runners["date"] = runners["race_id"].map(races["date"])
     runners["field"] = runners.groupby("race_id")["horse_no"].transform("size")
@@ -156,7 +157,7 @@ def card(race_id: str, race: pd.Series, entries: pd.DataFrame, pay: dict) -> dic
               for r in entries.itertuples()]
     ahead = {"asOf": race["as_of"], "asOfDay": race["as_of_day"], "goingFrom": race["going_from"] if isinstance(race["going_from"], str) else None} if "as_of" in race else {}
     return {"id": race_id, "date": race["date"], "course": race["course"], "no": int(race["race_no"]), "time": race["post_time"],
-            "distance": int(race["distance"]), "surface": surface(race["surface"]), "going": GOING[race["going"]], "horses": horses, "pay": pay, "cloth": cloth(race["title"], race.get("condition")), **(dict(zip(("title", "grade"), named)) if (named := graded.japanese(race["title"])) else {}), **({"song": own} if (own := graded.song(race["title"])) else {}), **({"early": True} if race.get("early") else {}), **({"film": race["film"]} if isinstance(race.get("film"), str) else {}), **ahead}
+            "distance": int(race["distance"]), "surface": surface(race["surface"]), "going": GOING[race["going"]], "horses": horses, "pay": pay, "cloth": cloth(race["title"], race.get("condition")), **(dict(zip(("title", "grade"), named)) if (named := graded.japanese(race["title"])) else {}), **({"song": own} if (own := graded.song(race["title"])) else {}), **({"early": True} if race.get("early") else {}), **({"out": out} if isinstance(out := race.get("out"), list) and out else {}), **({"film": race["film"]} if isinstance(race.get("film"), str) else {}), **ahead}
 
 
 def write(name: str, value) -> None:

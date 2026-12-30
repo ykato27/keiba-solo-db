@@ -30,6 +30,7 @@ JRAの公開結果と単勝オッズから馬ごとの勝率を予想し、買�
 - **画像で共有**: 着せ替えた姿、腕だめしの結果、レースの予想を1枚の画像にする。画像は端末の中で作り、どこにも送らない
 - **実績**: 全5,784レースを同じ決まりで買った場合の回収率を見る
 - **収支**: 1か月の上限と、買った記録を端末の中に残す。上限を使い切ると、これから走るレースの買い目を出さない
+- **毎回1万円**: 買うと決めたレースで押すと、そのときの予想どおりに1万円を配分し、買ったことにして残す。結果が出たら確定の払戻で自動で採点し、買い方ごとの成績を `#paper` に出す。決めるのも取り消すのも発走の前だけ。記録はサーバーにあり、合言葉ごとに分かれる。サイトが「買う」と判定した全レースを1万円ずつ買った場合とも並べる
 - **控え**: 端末の中の記録を1つのファイルに保存し、別の端末へ移せる
 
 結果の取り込みと、これから走るレースの予想は、Cloudflareの中で毎日自動で行います（[`docs/DEPLOY.md`](docs/DEPLOY.md)）。残っている課題は [Issues](https://github.com/ykato27/keiba-solo-db/issues) にあります。
@@ -126,9 +127,9 @@ uv run python -m keiba.names                # 馬と騎手の日本語名（Wiki
 | `keiba/` | 取得、特徴量、予想、画面用データの書き出し。`nar/` が地方競馬、`learn.py` が四半期ごとの自動の学習 |
 | `colab/` | Google Colab で動かす学習 |
 | `experiments/` | 予想と買い方を選ぶまでに行った比較。決まりと経過、採点のコード |
-| `web/` | 画面。`app.js` が画面の切り替えと操作の受け口、`list.js` がレースの一覧、`race.js` が1レースの画面で、中身は `advice.js`（予想）、`card.js`（出馬表）、`build.js`（買い目を組む）、`classic.js`（名レース）。そのもとになるのが、`areas.js`（中央と地方のデータの場所）、`odds.js`（直前オッズ）、`context.js`（1レース分の計算）、`desk.js`（端末に残す記録と選択）。`stake.js` が買うか見送るかの判定、`plan.js` が買い目、`sim.js` がレースの展開の計算。3Dは、`avatar.js` が馬、`course.js` が走る道、`world.js` が競馬場、`race3d.js` が撮影、`film.js` が仕上げ、`band.js` が発走前の楽隊、`poster.js` が一覧の絵。`sound.js` が音の合成、`fanfare.js` がファンファーレ集、`tune.js` が自分の補正、`voices.js` が陣営のコメント、`chat.js` と `booth.js` が「AIの実況席」、`program.js` と `oracle.js` が「予言の生中継」、`ledger.js` が補正した予想の記録と採点、`why.js` が予想の理由とそのガイド、`talk.js` が実況、`worlds.js` と `model.js` が「1,000回走らせる」、`play.js` が「遊ぶ」と「はじめての方へ」、`move.js` が前のURLからの記録の引き継ぎ |
+| `web/` | 画面。`app.js` が画面の切り替えと操作の受け口、`list.js` がレースの一覧、`race.js` が1レースの画面で、中身は `advice.js`（予想）、`card.js`（出馬表）、`build.js`（買い目を組む）、`classic.js`（名レース）。そのもとになるのが、`areas.js`（中央と地方のデータの場所）、`odds.js`（直前オッズ）、`context.js`（1レース分の計算）、`desk.js`（端末に残す記録と選択）。`stake.js` が買うか見送るかの判定、`plan.js` が買い目、`sim.js` がレースの展開の計算。3Dは、`avatar.js` が馬、`course.js` が走る道、`world.js` が競馬場、`race3d.js` が撮影、`film.js` が仕上げ、`band.js` が発走前の楽隊、`poster.js` が一覧の絵。`sound.js` が音の合成、`fanfare.js` がファンファーレ集、`tune.js` が自分の補正、`paper.js` が「毎回1万円」、`voices.js` が陣営のコメント、`chat.js` と `booth.js` が「AIの実況席」、`program.js` と `oracle.js` が「予言の生中継」、`ledger.js` が補正した予想の記録と採点、`why.js` が予想の理由とそのガイド、`talk.js` が実況、`worlds.js` と `model.js` が「1,000回走らせる」、`play.js` が「遊ぶ」と「はじめての方へ」、`move.js` が前のURLからの記録の引き継ぎ |
 | `avatar/` | 3Dの馬と騎手、走る動き、競馬場、質感の画像を作るコード |
-| `server/` | 合言葉のある人にだけ画面を配る Cloudflare Worker。`raceday.js` が直前オッズの記録、`entry/` は公開用のURLの入口 |
+| `server/` | 合言葉のある人にだけ画面を配る Cloudflare Worker。`raceday.js` が直前オッズの記録、`paper.js` が合言葉ごとの「毎回1万円」の記録と採点、`entry/` は公開用のURLの入口 |
 | `scripts/` | 実績の集計、発走前の判定の採点（`forward.mjs`）、合言葉の登録、3D描画の部品（three.js）のまとめ |
 | `reports/` | 検証の結果 |
 | `tests/` | 結果が予想に混ざらないことなどの試験 |

@@ -1,0 +1,64 @@
+// 「買う」と決めたレースを、毎回1万円ずつ買ったことにした記録。合言葉を渡した人ごとに Durable Object を1つ使うので、ほかの人の記録とは混ざらない。
+//
+// - 決められるのも、取り消せるのも、発走の前だけ。時刻はサーバーが見るので、結果を見てから足したり消したりはできない。
+// - 1レースに残るのは1件。発走の前に決め直したら、新しい方だけを残す。
+// - 結果は画面用のデータ（day-・nar-）から読んで採点し、採点の結果も残す。地方のデータは30日で消えるため。
+import { AIMS, ORDERED, SIZE } from "../web/plan.js";
+import { FLAT } from "../web/stake.js";
+import { postAt } from "./raceday.js";
+
+const FILE = { race: "day-", nar: "nar-" }, LOST = 14 * 864e5; // 14日たっても結果が出ないレースは、中止とみなして返還にする
+const sum = (a) => a.reduce((x, y) => x + y, 0), money = (v) => Number.isInteger(v) && v >= 100 && v % 100 === 0;
+class Refused extends Error {}
+const must = (ok, why) => { if (!ok) throw new Refused(why); };
+
+// 画面から届いた記録を確かめ、残す形にする
+export function read(v, r) {
+  const has = new Set(r.horses.map((h) => h.no)), wrong = "記録の形が違います。", p = Object.entries(v?.p ?? {});
+  must(v && (v.way === "judge" || (v.way === "aim" && AIMS.includes(v.aim))) && typeof v.own === "boolean" && typeof v.asOf === "string" && /^[\d:/ ]{0,12}$/.test(v.asOf), wrong);
+  must(Array.isArray(v.bets) && v.bets.length && v.bets.every((b) => Object.hasOwn(SIZE, b?.t) && money(b.stake) && Array.isArray(b.nos) && b.nos.length === SIZE[b.t] && new Set(b.nos).size === b.nos.length && b.nos.every((no) => has.has(no))), wrong);
+  const bets = v.bets.map(({ t, nos, stake }) => ({ t, nos: ORDERED[t] ? nos : [...nos].sort((a, b) => a - b), stake }));
+  must(new Set(bets.map((b) => b.t + b.nos.join("-"))).size === bets.length, wrong); must(sum(bets.map((b) => b.stake)) === FLAT, `1レースの合計は${FLAT}円にしてください。`);
+  must(p.length && p.every(([no, q]) => has.has(+no) && Array.isArray(q) && q.length === 2 && q[0] >= 0 && q[0] <= 1 && q[1] >= 1) && Math.abs(sum(p.map(([, q]) => q[0])) - 1) < .02, wrong);
+  const top = r.horses.find((h) => h.no === +p.reduce((a, b) => (b[1][0] > a[1][0] ? b : a))[0]);
+  return { way: v.way, ...(v.way === "aim" ? { aim: v.aim, cover: v.cover === true } : {}), own: v.own, asOf: v.asOf, bets, p: v.p, top: who(top) };
+}
+const who = ({ no, frame, name, kana }) => ({ no, frame, name, ...(kana ? { kana } : {}) });
+
+// 1レースの採点。結果がまだなら null。paid は買い目ごとの払戻で、返還（取消・除外の馬を含むか、その券種が売られなかった）は null
+export function settle(r, bets) {
+  const first = r.horses.filter((h) => h.finish === 1); if (!first.length || !r.pay?.win) return null;
+  const paid = bets.map(({ t, nos, stake }) => (!r.pay[t] || nos.some((no) => r.out?.includes(no)) ? null : Math.round((r.pay[t][nos.join("-")] || 0) * stake / 100)));
+  return { paid, stake: sum(bets.map((b, i) => (paid[i] === null ? 0 : b.stake))), back: sum(paid), win: first.map(who) };
+}
+
+export class Paper {
+  constructor(state, env, tools = {}) { this.box = state.storage; this.env = env; this.now = tools.now || Date.now; }
+
+  // その日のレース。データがない日は空、読めないときは null
+  async cards(area, day) {
+    const file = await this.env.ASSETS.fetch(new Request(`https://assets.local/data/${FILE[area]}${day}.json`)); if (file.status === 404) return [];
+    return file.ok ? file.json().catch(() => null) : null;
+  }
+
+  async close() { // 結果が出たレースを採点する。何度動かしても同じになる
+    const all = await this.box.list({ prefix: "bet:" }), wait = [...all].filter(([, k]) => !k.res && k.post < this.now()), days = new Map();
+    for (const [key, k] of wait) {
+      const at = `${k.area} ${k.day}`; if (!days.has(at)) days.set(at, await this.cards(k.area, k.day)); const cards = days.get(at); if (!cards) continue;
+      const r = cards.find((q) => q.id === k.id), res = (r && settle(r, k.bets)) || (this.now() - k.post > LOST ? { void: true, paid: k.bets.map(() => null), stake: 0, back: 0, win: [] } : null);
+      if (res) { k.res = res; await this.box.put(key, k); }
+    }
+    return [...all.values()].sort((a, b) => b.post - a.post || b.id.localeCompare(a.id));
+  }
+
+  // GET /list、PUT・DELETE /<race か nar>/<日付>/<レースの番号>
+  async fetch(request) {
+    const [, area, day, id] = new URL(request.url).pathname.split("/"); if (area === "list") return Response.json({ list: await this.close() });
+    try {
+      const r = (await this.cards(area, day))?.find((q) => q.id === id); must(r, "レースが見つかりません。"); const post = postAt(day, r.time); must(this.now() < post && !r.horses.some((h) => h.finish), "発走時刻を過ぎたので、変えられません。");
+      if (request.method === "DELETE") { await this.box.delete(`bet:${id}`); return Response.json({ kept: null }); }
+      const kept = { id, area, day, time: r.time, place: `${r.course}${r.no}R`, post, at: this.now(), ...read(await request.json().catch(() => null), r) };
+      await this.box.put(`bet:${id}`, kept); return Response.json({ kept });
+    } catch (e) { if (e instanceof Refused) return Response.json({ error: e.message }, { status: 409 }); throw e; }
+  }
+}

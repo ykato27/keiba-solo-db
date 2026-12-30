@@ -4,6 +4,7 @@ import { HOME } from "../web/move.js";
 import { collect, shown } from "./voices.js";
 export { RaceDay } from "./raceday.js"; // 開催日の直前オッズを記録する（中央）
 export { NarDay } from "./narday.js"; // 同じく、地方競馬
+export { Paper } from "./paper.js"; // 毎回1万円買ったことにした記録
 
 const HEADERS = {
   "Content-Security-Policy":
@@ -52,11 +53,11 @@ async function asset(request, env, cache) {
 function config(env) { // WORDS は { 名前: 合言葉のハッシュ }
   try { const words = JSON.parse(env.WORDS); return env.SECRET?.length >= 32 && env.LOGIN_LIMIT && Object.keys(words).length ? words : null; } catch { return null; }
 }
-async function member(request, env, words, now) {
+async function member(request, env, words, now) { // 入っている人の名前。入っていなければ null
   const raw = (request.headers.get("Cookie") || "").split(/;\s*/).find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1), [name, until, mark] = (raw || "").split(".");
-  if (!mark || !Object.hasOwn(words, name) || !(Number(until) > now)) return false;
+  if (!mark || !Object.hasOwn(words, name) || !(Number(until) > now)) return null;
   // 合言葉のハッシュも署名に含めるので、合言葉を変えるか消すと、その人のログインはすぐ無効になる
-  return same(mark, await sign(env.SECRET, `session:${name}:${until}:${words[name]}`));
+  return same(mark, await sign(env.SECRET, `session:${name}:${until}:${words[name]}`)) ? name : null;
 }
 
 // 時刻の合図（wrangler.jsonc の crons）で、更新の処理を始めさせる。処理そのものは Workers Builds の中で動く（keiba/cloud.py）
@@ -73,12 +74,22 @@ async function health(env) {
   return reply(200, JSON.stringify({ at: ran?.at ?? null, ok: ran?.ok ?? null, trouble: ran?.trouble ?? [], race: race?.days?.[0]?.date ?? null, next: race?.next?.[0] ?? null, nar: nar?.days?.[0]?.date ?? null }), "application/json");
 }
 
+// 毎回1万円買ったことにした記録（paper.js）。だれの記録かは、ログインの印の名前だけで決める
+const paper = (env, name, path, init) => env.PAPER.get(env.PAPER.idFromName(`member:${name}`)).fetch(new Request(`https://paper.local${path}`, init));
+async function bets(request, env, name, path) {
+  if (request.method === "GET" && path === "/list") return reply(200, await (await paper(env, name, path)).text(), "application/json");
+  if (!["PUT", "DELETE"].includes(request.method) || !/^\/(race|nar)\/\d{4}-\d\d-\d\d\/\d{12}$/.test(path)) return reply(405, "この操作はできません。");
+  const body = request.method === "PUT" ? await request.text() : undefined; if (body?.length > 20000) return reply(413, "入力が長すぎます。");
+  const r = await paper(env, name, path, { method: request.method, body }); return reply(r.status, await r.text(), "application/json");
+}
+
 const MORNING = "40 23 * * *"; // 8:40の合図。wrangler.jsonc の crons と同じ文字にする
 const ask = (box, path) => box.get(box.idFromName("odds")).fetch(`https://odds.local${path}`);
 
 export default {
   async scheduled(event, env) {
-    const jobs = [wake(env), collect(env)]; if (event.cron === MORNING) jobs.push(ask(env.RACEDAY, "/start"), ask(env.NARDAY, "/start"));
+    const jobs = [wake(env), collect(env), ...Object.keys(config(env) ?? {}).map((name) => paper(env, name, "/list"))]; // 画面を開かない人の記録も、地方の結果が消える前に採点する
+    if (event.cron === MORNING) jobs.push(ask(env.RACEDAY, "/start"), ask(env.NARDAY, "/start"));
     const bad = (await Promise.allSettled(jobs)).find((r) => r.status === "rejected"); if (bad) throw bad.reason; // 片方が失敗しても、もう片方は動かす
   },
   async fetch(request, env) {
@@ -100,7 +111,8 @@ export default {
       const until = now + DAYS * 864e5;
       return reply(303, "", "text/plain", { Location: "/", "Set-Cookie": `${COOKIE}=${found}.${until}.${await sign(env.SECRET, `session:${found}:${until}:${words[found]}`)}; Path=/; Max-Age=${DAYS * 86400}; HttpOnly; Secure; SameSite=Lax` });
     }
-    if (!(await member(request, env, words, now))) return url.pathname === "/" || url.pathname === "/login" ? reply(401, page(), "text/html") : reply(401, "合言葉が必要です。");
+    const name = await member(request, env, words, now); if (!name) return url.pathname === "/" || url.pathname === "/login" ? reply(401, page(), "text/html") : reply(401, "合言葉が必要です。");
+    if (url.pathname.startsWith("/paper/")) return bets(request, env, name, url.pathname.slice(6));
     if (!read) return reply(405, "この操作はできません。");
     const live = url.pathname.match(/^\/(live|nar)(\/\d{4}-\d\d-\d\d(?:\/\d{12})?)$/); if (live) return reply(200, await (await ask(live[1] === "nar" ? env.NARDAY : env.RACEDAY, live[2])).text(), "application/json"); // 直前オッズ。中央は /live、地方は /nar
     if (url.pathname === "/voices") return reply(200, await shown(env), "application/json"); // 陣営のコメントの要点

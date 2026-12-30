@@ -24,3 +24,7 @@ test("記録・発走前の予想・払戻がそろったレースだけを採�
   const [r] = pair([card], live, 1); assert.equal(r.w, 1); assert.equal(r.won[1], 3); assert.ok(r.flow.every((v) => Math.abs(v) < 1e-12)); assert.ok(Math.abs(base([2, 4], 1)[0] - 2 / 3) < 1e-12);
   assert.equal(pair([{ ...card, early: false }], live, 1).length, 0); assert.equal(pair([card], { log: { a: [{ slot: "t30", odds }] } }, 1).length, 0); assert.equal(pair([{ ...card, pay: {} }], live, 1).length, 0);
 });
+test("毎回1万円の成績は、買いと出たレースだけを1万円ずつ数える", () => {
+  const odds = [2.4, 4, 6.4, 8, 9.6], market = base(odds, 1), race = (id, edge, w) => ({ id, d: "2027-01-05", no: [1, 2, 3, 4, 5], odds, final: null, edge, market, flow: null, won: odds.map((o, i) => (i === w ? o : 0)), w });
+  const up = [-.5, 1.2, -.5, -.5, -.5], r = score([race("a", up, 1), race("b", up, 0), race("c", [0, 0, 0, 0, 0], 0)], prior()); assert.deepEqual(r.even, { races: 2, hits: 1, stake: 20000, back: 40000 });
+});

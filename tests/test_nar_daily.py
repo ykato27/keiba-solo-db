@@ -67,6 +67,7 @@ def test_出馬表と近走を書き_直前オッズの記録があれば前の�
     assert manifest["nar"] == {"day": "2027-01-05", "refused": 0}
     today, before = (json.loads((daily.WEB / f"nar-{d}.json").read_text())[0] for d in ("2027-01-05", "2027-01-04"))
     assert len(today["horses"]) == 6 and "finish" not in today["horses"][0] and today["pay"] == {} and "last" not in today
+    assert before["out"] == [7], "取消の馬は、買った分を返還にするために番号を残す"
     assert before["horses"][0]["finish"] == 1 and before["pay"] == {"win": {"1": 240}} and before["last"]["asOf"] == "14:15"
     runs = json.loads((daily.WEB / "nar-horses-2027-01-05.json").read_text())["202701054401/1"]["runs"]
     assert [r[0] for r in runs] == ["2027-01-04"] and json.loads((daily.WEB / "nar-horses-2027-01-04.json").read_text())["202701044401/1"]["runs"] == []

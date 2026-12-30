@@ -1,11 +1,12 @@
 // レース1つの画面。見出しと切り替えを出し、選んだ表示を中に入れる
 import { areaOf } from "./areas.js";
-import { verdict, outcome, autoView } from "./advice.js";
+import { callOf, verdict, outcome, autoView } from "./advice.js";
 import { buildView } from "./build.js";
 import { cardView, horseView, entryList, oddsForm, sideHorses } from "./card.js";
 import { duel, filmButton, spoil } from "./classic.js";
 import { dressView } from "./dress.js";
 import { keptLine } from "./ledger.js";
+import { paperBox } from "./paper.js";
 import { runView, foretold } from "./live.js";
 import { worldsView } from "./worlds.js";
 import { boothView } from "./booth.js";
@@ -26,7 +27,7 @@ function basis({ r, m, now }) {
 const PANEL = { auto: forecast, build: buildView, card: cardView, voice: voiceView, tune: (x) => tuneView(x, tunable(x.r), keptLine(x.r)), run: runView, worlds: worldsView, booth: boothView, d: dressView, h: horseView };
 const panel = (x, view) => (PANEL[view] ?? PANEL[view[0]])(x, +view.slice(1));
 function forecast(x) {
-  const judge = x.r.video || ended(x.r) ? null : verdict(x), front = outcome(x) || judge?.html || "";
+  const judge = x.r.video || ended(x.r) ? null : verdict(x), front = (outcome(x) || judge?.html || "") + (x.r.video ? "" : paperBox(x, callOf(x)));
   const say = x.voice ? `<p class="voiceline"><a href="${x.base}-voice">調教師と騎手のコメント（${x.voice.said.size}頭）</a></p>` : "";
   return `${say}<div class="cols">${front ? `<div class="c1">${front}</div>` : ""}<div class="c2">${sideHorses(x)}</div><div class="c3">${gapView(x)}${autoView(x, judge)}</div></div>`;
 }

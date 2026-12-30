@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import worker, { origin, sign } from "./worker.js";
 const SECRET = "s".repeat(64), word = "はるのうまはよくはしる", hash = (w) => sign(SECRET, `word:${w}`);
-const make = async (over = {}) => { let n = 0; return { SECRET, WORDS: JSON.stringify({ me: await hash(word), friend: await hash("another-long-word") }), LOGIN_LIMIT: { limit: async () => ({ success: ++n <= 16 }) }, ASSETS: { fetch: async () => new Response("中身") }, ...over }; };
+const make = async (over = {}) => { let n = 0; return { SECRET, WORDS: JSON.stringify({ me: await hash(word), friend: await hash("another-long-word") }), LOGIN_LIMIT: { limit: async () => ({ success: ++n <= 16 }) }, ASSETS: { fetch: async () => new Response("中身") }, PAPER: { idFromName: (n) => n, get: () => ({ fetch: async () => Response.json({ list: [] }) }) }, ...over }; };
 const get = (path, cookie) => new Request(`https://kaidoki-keiba.pages.dev${path}`, { headers: cookie ? { Cookie: cookie } : {} });
 const login = (w) => new Request("https://kaidoki-keiba.pages.dev/login", { method: "POST", body: new URLSearchParams({ word: w }) });
 const enter = async (env, w = word) => { const r = await worker.fetch(login(w), env); return [r, (r.headers.get("Set-Cookie") || "").split(";")[0]]; };

@@ -25,6 +25,7 @@ export function checkRace(r, { nar = false, date, note = [] } = {}) {
   }
   const told = hs.filter((h) => h.edge !== undefined).length; tell(!told || told === hs.length, `予想のない馬が${hs.length - told}頭いる`); // 予想を出したあとにオッズの付いた馬で起こる。画面は、そのレースの予想を使わない
   const pay = r.pay ?? {}; tell(Object.keys(pay).every((k) => BETS.includes(k)) && Object.values(pay).every((v) => Object.values(v).every(some)), "払戻の券種か金額");
+  tell(r.out === undefined || (Array.isArray(r.out) && r.out.every((no) => count(no) && !hs.some((h) => h.no === no && h.finish))), "取消・除外の馬が、走ったことになっている");
   if (pay.win) tell(Object.keys(pay.win).every((no) => hs.some((h) => h.no === +no && h.finish === 1)), "単勝の払戻が、1着の馬と合わない");
   return bad;
 }

@@ -78,15 +78,18 @@ export function tuneFor(r, here = []) {
 // 発走前に、箱の中で曲を流し、始まったら begin、終わったら done を呼ぶ。始まりと終わりは再生画面からの知らせで分かる。知らせが来ないときは、曲の長さだけ待つ
 // 3Dを主役にするので再生画面は小さく出すが、YouTubeの決まりに合わせ、200×200より小さくせず、上に何も重ねず、隠したまま鳴らさない
 const YT = "https://www.youtube-nocookie.com";
-export function prelude(box, t, volume, { begin, done }) {
+export const roomy = (w, h) => w >= 640 && h >= 300; // 3Dの右上に置いても、映像と下のボタンが残る大きさか
+export const seen = (r, top, bottom, wide) => Math.max(0, Math.min(r.bottom, bottom) - Math.max(r.top, top)) * Math.max(0, Math.min(r.right, wide) - Math.max(r.left, 0)) / (r.width * r.height || 1); // 画面に見えている割合
+// begin(true) は曲が始まったとき、begin(false) は止められたとき。seat は、再生を始める前に画面を見える位置まで動かし、見えている割合を返す
+export function prelude(box, t, volume, { begin, done, seat = () => 1 }) {
   const f = screen(t, `&controls=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`), note = document.createElement("p"), name = `ファンファーレ　${t.name.replace(/（.*）/, "")}`, long = (t.end - t.start) * 1000; let state = null, level = volume, timer = 0, open = true;
   const send = (v) => f.contentWindow?.postMessage(JSON.stringify(v), YT), order = (func, ...args) => send({ event: "command", func, args }), wait = (ms) => { clearTimeout(timer); timer = setTimeout(() => finish(true), ms); };
   const close = () => { if (!open) return; open = false; clearTimeout(timer); clearInterval(call); removeEventListener("message", hear); box.replaceChildren(); box.hidden = true; }, finish = (go) => { if (!open) return; const here = box.isConnected; close(); if (go && here) done(); };
   const hear = (e) => {
-    if (e.source !== f.contentWindow || e.origin !== YT) return; let m; try { m = JSON.parse(e.data); } catch { return; } if (state === null) { state = -1; clearInterval(call); order("setVolume", level); wait(long + 9e4); note.textContent = "始まらないときは、動画を押してください。"; }
+    if (e.source !== f.contentWindow || e.origin !== YT) return; let m; try { m = JSON.parse(e.data); } catch { return; } if (state === null) { state = -1; clearInterval(call); order("setVolume", level); if (!level) order("mute"); wait(long + 9e4); note.textContent = "始まらないときは、動画を押してください。"; }
     if (m.event === "onError") return finish(true); const now = m.event === "onStateChange" ? m.info : m.info?.playerState; if (now == null || now === state) return; state = now;
-    if (now === 1) { note.textContent = name; wait(long + 8000); begin(); } if (now === 2) clearTimeout(timer); if (now === 0) finish(true);
+    if (now === 1) { note.textContent = name; wait(long + 8000); begin(true); } if (now === 2) { clearTimeout(timer); begin(false); } if (now === 0) finish(true);
   };
   const call = setInterval(() => (box.isConnected ? send({ event: "listening", id: 1, channel: "widget" }) : close()), 300); addEventListener("message", hear); wait(long + 6000);
-  note.className = "sub"; note.setAttribute("role", "status"); note.textContent = name; box.replaceChildren(f, note); box.hidden = false; return { close, skip: () => finish(true), volume(v) { level = v; order("setVolume", v); } };
+  note.className = "sub"; note.setAttribute("role", "status"); note.textContent = name; const seatHere = document.createElement("div"); seatHere.className = "film"; box.replaceChildren(seatHere, note); box.hidden = false; if (seat(seatHere) > .5) seatHere.replaceWith(f); else queueMicrotask(() => finish(true)); return { close, skip: () => finish(true), volume(v) { if (!v !== !level) order(v ? "unMute" : "mute"); level = v; order("setVolume", v); } };
 }

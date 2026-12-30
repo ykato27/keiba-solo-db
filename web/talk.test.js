@@ -11,10 +11,11 @@ test("実況は時刻の順に並び、ゴールの前に結果を言わず、�
 test("途中から見るときは、その時点の先頭から話し始める", () => { const r = race(2000, 16), g = run(prepare(r, pace), 5), out = script(g, r, { mine: 2, from: 80 }), k = 800; assert.equal(out[0].t, 80); const lead = g.x.map((x, i) => [x[k], i]).sort((a, b) => b[0] - a[0])[0][1]; assert.ok(out[0].text.includes(`先頭はウマ${lead + 1}`)); assert.ok(out.slice(1).every((l) => l.t > 83)); });
 test("応援する馬がいないときは、応援の言葉を出さない", () => { const r = race(2000, 12), g = run(prepare(r, pace), 3); assert.ok(script(g, r).every((l) => !l.own && !l.text.includes("応援"))); });
 test("話している間だけ知らせ、割り込んだ前の文の終わりでは戻さず、終わりの知らせが来なくても戻る", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"] }); const said = [], heard = []; globalThis.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } }; globalThis.speechSynthesis = { getVoices: () => [], speak: (u) => said.push(u), cancel: () => {} }; onVoice((on) => heard.push(on));
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] }); const said = [], heard = []; globalThis.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } }; globalThis.speechSynthesis = { getVoices: () => [], speak: (u) => { said.push(u); u.onstart?.(); }, cancel: () => {} }; onVoice((on) => heard.push(on));
   try {
     speak({ text: "スタートしました！", hot: 1 }, 80); assert.equal(heard.at(-1), true); assert.equal(said[0].volume, 1); speak({ text: "前へ行くのはウマ1。", hot: 0 }, 80); said[0].onend(); assert.equal(heard.at(-1), true); said[1].onend(); assert.equal(heard.at(-1), false);
     speak({ text: "残り200！", hot: 1 }, 80); t.mock.timers.tick(lasts("残り200！", 1) - 10); assert.equal(heard.at(-1), true); t.mock.timers.tick(20); assert.equal(heard.at(-1), false);
     const n = said.length; speak({ text: "聞こえない", hot: 0 }, 0); assert.equal(said.length, n); speak({ text: "途中で消す", hot: 0 }, 20); assert.equal(said.at(-1).volume, .4); hush(); assert.equal(heard.at(-1), false);
+    globalThis.speechSynthesis.speak = (u) => said.push(u); const before = heard.length; speak({ text: "声が出ない", hot: 0 }, 80); assert.ok(!heard.slice(before).includes(true)); hush(); said.at(-1).onstart(); assert.equal(heard.at(-1), false);
   } finally { onVoice(() => {}); delete globalThis.speechSynthesis; delete globalThis.SpeechSynthesisUtterance; }
 });

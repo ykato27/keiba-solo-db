@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { TUNES, embed, watch, fanfareView, tuneFor } from "./fanfare.js";
+import { TUNES, embed, watch, fanfareView, tuneFor, prelude, roomy, seen } from "./fanfare.js";
 
 test("曲は動画の順に並び、どれも5秒以上あって、次の曲と重ならない", () => {
   for (const id of new Set(TUNES.filter((t) => t.end).map((t) => t.id))) { const list = TUNES.filter((t) => t.id === id); list.forEach((t, i) => { assert.ok(t.end - t.start >= 5 && t.end - t.start <= 60, `${t.name} ${t.start}〜${t.end}`); if (i) assert.equal(list[i - 1].end, t.start, t.name); }); }
@@ -27,4 +27,17 @@ test("レースの格と競馬場に合う曲を選ぶ", () => {
   // 合う曲がない組み合わせは、別の曲で代わりにしない
   for (const r of [{ course: "札幌", cloth: "G1" }, { course: "東京", cloth: "知らない格" }, { course: "大井", cloth: "一般", nar: true }, { course: "大井", cloth: "一般" }]) assert.equal(tuneFor(r), null);
   for (const c of ["札幌", "函館", "福島", "新潟", "東京", "中山", "中京", "京都", "阪神", "小倉"]) for (const g of ["一般", "特別", "OP", "G3", "G2"]) assert.ok(at(c, g), `${c}${g}`);
+});
+test("置き場所は、3Dの大きさで決める", () => { for (const [w, h] of [[1068, 430], [788, 320], [718, 320]]) assert.ok(roomy(w, h)); for (const [w, h] of [[390, 358], [667, 178]]) assert.ok(!roomy(w, h)); const r = { left: 0, right: 200, top: 100, bottom: 300, width: 200, height: 200 }; assert.equal(seen(r, 0, 600, 390), 1); assert.equal(seen(r, 0, 200, 390), .5); assert.equal(seen(r, 0, 90, 390), 0); });
+test("再生画面は見えてから入れ、始まりと終わりを知らせ、終わると片付ける", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] }); const was = { document: globalThis.document, location: globalThis.location, add: globalThis.addEventListener, remove: globalThis.removeEventListener }; let hear = null; const sent = [];
+  const node = (tag) => ({ tag, contentWindow: { postMessage: (v) => sent.push(JSON.parse(v)) }, setAttribute() {}, replaceWith(f) { box.kids = box.kids.map((k) => (k === this ? f : k)); } }), box = { hidden: true, isConnected: true, kids: [], replaceChildren(...k) { this.kids = k; } }, films = () => box.kids.filter((k) => k.tag === "iframe").length;
+  Object.assign(globalThis, { document: { createElement: node }, location: { origin: "http://x" }, addEventListener: (_, f) => (hear = f), removeEventListener: () => (hear = null) });
+  try {
+    const log = [], open = (seat) => prelude(box, TUNES[0], 80, { begin: (on) => log.push(on), done: () => log.push("発走"), seat }), tell = (m) => hear({ source: box.kids[0].contentWindow, origin: "https://www.youtube-nocookie.com", data: JSON.stringify(m) }), state = (s) => tell({ event: "infoDelivery", info: { playerState: s } });
+    open((e) => (assert.equal(films(), 0), assert.equal(e.className, "film"), 1)); assert.equal(films(), 1); state(-1); state(1); state(2); state(1); state(0); assert.deepEqual(log, [true, false, true, "発走"]); assert.equal(films(), 0); assert.ok(box.hidden && !hear);
+    log.length = 0; open(() => .4); assert.equal(films(), 0); await null; assert.deepEqual(log, ["発走"]); // 見えない所では鳴らさない
+    log.length = 0; const s = open(() => 1); state(-1); s.volume(0); assert.ok(sent.some((v) => v.func === "mute")); s.volume(60); assert.ok(sent.some((v) => v.func === "unMute")); tell({ event: "onError" }); assert.deepEqual(log, ["発走"]);
+    log.length = 0; open(() => 1); t.mock.timers.tick((TUNES[0].end - TUNES[0].start) * 1000 + 6001); assert.deepEqual(log, ["発走"]); log.length = 0; open(() => 1).close(); t.mock.timers.tick(2e5); assert.deepEqual(log, []);
+  } finally { Object.assign(globalThis, { document: was.document, location: was.location, addEventListener: was.add, removeEventListener: was.remove }); }
 });

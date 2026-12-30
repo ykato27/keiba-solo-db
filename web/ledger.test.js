@@ -52,6 +52,6 @@ test("前の補正の予想は、発走前のレースなら外し、発走し�
 });
 test("前の補正の記録は消さず、いまの成績には混ぜない", () => {
   const row = (by, ratio, day) => ({ ...(by && { by }), area: "race", day, time: "10:00", place: "中山1R", on: day, at: "9:20", res: { ratio, site: .1, mine: .1, hit: [true, false], win: { no: 1, frame: 1, name: "H" } } }), all = { a: row(null, 30, "2027-01-01"), b: row("course", 1.1, "2027-01-02") };
-  assert.equal(L.total(all).call, null); assert.equal(L.total(all).done.length, 1); assert.equal(L.total(all, null).done.length, 1); assert.ok(L.ledgerOk(all)); assert.equal(L.ledgerOk({ a: row("x", 1, "2027-01-01") }), false);
-  kept.set("ledger", JSON.stringify(all)); assert.match(L.ledgerView(after), /以前の補正（馬・騎手・相性）は1レースで採点し、自分の的中は0、サイトの的中は1/);
+  assert.equal(L.total(all).call, null); assert.equal(L.total(all).done.length, 1); assert.equal(L.total(all, true).done.length, 1); near(L.total({ ...all, c: row("three", 2, "2027-01-03") }).ratio, 2.2); assert.ok(L.ledgerOk(all)); assert.equal(L.ledgerOk({ a: row("x", 1, "2027-01-01") }), false);
+  kept.set("ledger", JSON.stringify(all)); assert.match(L.ledgerView(after), /以前の、数字で付けた補正は1レースで採点し、自分の的中は0、サイトの的中は1/);
 });

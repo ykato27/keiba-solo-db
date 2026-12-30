@@ -28,6 +28,7 @@ function forecast(x) {
 
 // view は、URLの最後に付く表示の名前。h と d のあとの数字は馬番
 export function raceView(x, view = "auto", message = "") {
+  if (/^tune\d/.test(view)) { x.tuning = +view.slice(4); view = "tune"; } // 馬番を付けると、その馬を開いて見せる
   const { r, day, hs, b } = x, tab = view[0] === "h" ? "card" : view[0] === "d" ? "run" : view;
   const near = x.mates ?? [], at = near.indexOf(r), keep = ["card", "build", "tune", "run"].includes(view) ? `-${view}` : "", hop = (q, label, d) => (q ? `<a href="#${areaOf(r)}-${day.date}-${q.id}${keep === "-tune" && !tunable(q) ? "" : keep}" aria-label="${label} ${esc(q.course)}${q.no}R">${icon(d)}</a>` : `<span aria-hidden="true">${icon(d)}</span>`);
   const hops = near.length > 1 ? `<div class="step hops">${hop(near[at - 1], "前のレース", "M15 5l-7 7 7 7")}<b class="n">${r.no}R</b>${hop(near[at + 1], "次のレース", "M9 5l7 7-7 7")}</div>` : ""; // 狭い画面では一覧が出ないので、同じ競馬場の前後へ直接移れるようにする

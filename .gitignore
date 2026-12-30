@@ -67,3 +67,5 @@ server/.dev.vars
 .pytest_cache/
 .ruff_cache/
 avatar/work/
+e2e/test-results/
+e2e/playwright-report/

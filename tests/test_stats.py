@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from keiba import stats
+from keiba import export, stats
 
 
 def tables(days, starters=8):
@@ -13,7 +13,7 @@ def tables(days, starters=8):
             rid = f"{d.replace('-', '')}06{no:02d}"
             races.append({"race_id": rid, "date": d, "course": "中山", "race_no": no, "title": "", "distance": 1600, "surface": "turf", "going": "Firm", "condition": "MIX, Special Weight, 3-Year-Olds & Up, Allowance", "purse": 15_620_000, "jump": False, "first3f": 35.0, "last3f": 35.0, "post_time": "10:00"})
             for i in range(1, starters + 1):
-                runners.append({"race_id": rid, "date": d, "horse_no": i, "frame_no": i, "horse_id": f"{no}{i}", "horse_name": f"H{no}{i}", "finish_pos": i, "popularity": i, "odds": 2.0 * i, "time_s": 95 + .2 * i, "corner1": np.nan, "corner2": np.nan, "corner3": float(starters + 1 - i), "corner4": float(i), "jockey": f"J{i}", "trainer": f"T{i}", "sire": f"S{i}", "damsire": f"D{i}", "field": starters, "best": 95.2})
+                runners.append({"race_id": rid, "date": d, "horse_no": i, "frame_no": i, "horse_id": f"{no}{i}", "horse_name": f"H{no}{i}", "finish_pos": i, "popularity": i, "odds": 2.0 * i, "time_s": 95 + .2 * i, "corner1": np.nan, "corner2": np.nan, "corner3": float(starters + 1 - i), "corner4": float(i), "jockey": f"J{i}", "trainer": f"T{i}", "sire": f"S{i}", "damsire": f"D{i}", "field": starters, "best": 95.2, "carried": 56.0})
     return pd.DataFrame(races).set_index("race_id"), pd.DataFrame(runners)
 
 
@@ -91,3 +91,39 @@ def test_これから走るレースがあってもなくても作れる():
 def test_人気との比は_偶然と言いにくいときだけ印を付ける():
     u = pd.DataFrame({"by": ["a"] * 100 + ["b"] * 20, "win": 0, "in3": [1] * 50 + [0] * 50 + [1] * 5 + [0] * 15, "exp": .2})
     assert stats.tally(u, "by") == {"a": [100, 0, 50, 2.5, 1], "b": [20, 0, 5, 1.25]}
+
+
+def test_封印の内と外が混ざっても_中の着順は比に入らない():
+    u = pd.DataFrame({"date": ["2025-06-01"] * 10 + ["2026-06-01"] * 10, "popularity": 1, "field": 16, "in3": [1, 0] * 5 + [1] * 10})
+    told = stats.expected(u)
+    assert told[:10].tolist() == [.5] * 10 and told[10:].isna().all()
+    u["win"], u["exp"], u["by"] = 0, told, "a"
+    assert stats.tally(u, "by")["a"] == [20, 0, 15, 1.0]
+
+
+def test_集計が失敗しても_予想の書き出しは止めず_見張りに知らせる(tmp_path, monkeypatch):
+    monkeypatch.setattr(export, "DATA_DIR", tmp_path)  # 表がないので失敗する
+    monkeypatch.setattr(export, "WEB_DATA", tmp_path)
+    (tmp_path / "data.json").write_text("前の集計")
+    export.numbers(None, None, None, None, ["2026-12-27"], {}, None)
+    assert stats.TROUBLE == ["データの集計に失敗した"] and (tmp_path / "data.json").read_text() == "前の集計"
+
+
+def test_一部の日だけを書き直すときも_まだない日の分は作る(tmp_path, monkeypatch):
+    races, runners = tables(WEEKS)
+    races.reset_index().to_parquet(tmp_path / "races.parquet")
+    runners.drop(columns=["date", "field", "best"]).to_parquet(tmp_path / "runners.parquet")
+    monkeypatch.setattr(export, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(export, "WEB_DATA", tmp_path)
+    for d in WEEKS[1:]:
+        (tmp_path / f"sheet-{d}.json").write_text("前のまま")
+    export.numbers(races, runners, races.iloc[:0], pd.DataFrame(), WEEKS, {}, {WEEKS[-1]})
+    assert not stats.TROUBLE
+    assert [d for d in WEEKS if (tmp_path / f"sheet-{d}.json").read_text() != "前のまま"] == [WEEKS[0], WEEKS[-1]]
+
+
+def test_通過順は_記録のあるコーナーを全部わたす():
+    races, runners = tables(WEEKS[:1])
+    runners.loc[0, ["corner1", "corner2", "corner3", "corner4"]] = [7, 6, 5, 2]
+    assert export.past_runs(runners.iloc[:1], races, "2026-01-01")[0][12] == [7, 6, 5, 2]
+    assert export.past_runs(runners.iloc[1:2], races, "2026-01-01")[0][12] == [7, 2]

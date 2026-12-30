@@ -185,6 +185,8 @@ def numbers(races, runners, ahead, horses, days: list[str], looks: dict, only: s
     stats.TROUBLE.clear()
     try:
         made: dict = {}
+        if only is not None:  # 前に作れなかった日と、この集計を足す前の日も、一緒に作る
+            only = only | {d for d in sorted(days, reverse=True)[:stats.SHEETS] if not (WEB_DATA / f"sheet-{d}.json").exists()}
         gone = stats.others(pd.read_parquet(DATA_DIR / "races.parquet", columns=["race_id", "date", "course", "race_no", "jump", "distance"]), pd.read_parquet(DATA_DIR / "runners.parquet", columns=["race_id", "horse_id", "finish_pos", "odds"]))
         stats.build(races, runners, ahead, horses, days, looks.get("name", {}), gone, made.__setitem__, only)
         for name, value in made.items():  # 途中で失敗したときに、新旧が混ざらないよう、最後にまとめて書く

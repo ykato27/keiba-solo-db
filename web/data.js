@@ -30,7 +30,7 @@ export async function dataView() {
   <section id="ground"><h2>馬場の傾向</h2>${seg("開催", "week", d.weeks.map((v, i) => [i, `${slash(v.from)}${v.to === v.from ? "" : `〜${v.to.slice(0, 7) === v.from.slice(0, 7) ? +v.to.slice(8) : slash(v.to)}`}`]), d.weeks.indexOf(w))}
     <ul class="grounds">${w.places.map(ground).join("")}</ul>${more("見かた", `<p class="sub">縦の線が、そのコースの普段です。1日の差は偶然も大きく、次の日も続くとは限りません。時計は、クラスとコースの差をならして比べています。</p>`)}</section>
   <div class="split"><div>${d.soon.length ? `<section><h2>追い上げた馬の次のレース</h2><ul class="chased">${d.soon.map(coming).join("")}</ul></section>` : ""}
-    <section id="chased"><h2>追い上げた馬</h2><p class="sub">前の馬が止まらない流れで、後ろから1秒差以内に来た馬です。</p>${w.again.length ? `<ul class="chased">${w.again.map(chased).join("")}</ul>` : `<p>この開催にはいません。</p>`}${more("次のレースの成績", `<p class="sub">過去${yen(d.flow.n)}頭が次のレースで3着以内に入った割合は${pct(d.flow.in3, 1)}で、同じ人気の馬の平均は${pct(d.flow.exp, 1)}でした。差は小さく、買えば得になるという意味ではありません。</p>`)}</section>
+    <section id="chased"><h2>追い上げた馬</h2><p class="sub">前の馬が止まらない流れで、後ろから1秒差以内に来た馬です。</p>${w.again.length ? `<ul class="chased">${w.again.map(chased).join("")}</ul>` : `<p>この開催にはいません。</p>`}${d.flow.n ? more("次のレースの成績", `<p class="sub">過去${yen(d.flow.n)}頭が次のレースで3着以内に入った割合は${pct(d.flow.in3, 1)}で、同じ人気の馬の平均は${pct(d.flow.exp, 1)}でした。差は小さく、買えば得になるという意味ではありません。</p>`) : ""}</section>
     <section id="courses"><h2>コース別の成績</h2><div class="wrap" role="group" aria-label="競馬場">${PLACES.map((p) => `<button data-pick="place:${p}" aria-pressed="${p === place}">${p}</button>`).join("")}</div>${["芝", "ダート"].map((s) => { const list = trips(s); return list ? `<h3 class="lab">${s}</h3><div class="row">${list}</div>` : ""; }).join("")}</section></div>
   <div><section id="leaders"><h2>勝ち星の順位</h2>${seg("年", "year", years.map((y) => [y, `${y}年`]), year)}${seg("順位の種類", "people", ["jockey", "trainer", "sire"].map((k) => [k, WHO[k][0]]), picks.people)}${board(WHO[picks.people][0], d.leaders[year][picks.people].slice(0, 10), picks.people)}<p class="sub">${slash(d.until)}までの、障害を除く中央のレースです。</p></section></div></div></div>`;
 }
@@ -72,7 +72,7 @@ function lineup(hs) {
   return `<section class="ranks"><h2>隊列の見込み</h2><ol>${[...zones, ...(rest.length ? [["不明", rest]] : [])].map(([name, list]) => `<li><span>${name}</span><span class="caps">${list.map(([h]) => cap(h)).join("") || "―"}</span></li>`).join("")}</ol><p class="sub">近5走の、最初のコーナーの位置の平均です。</p></section>`;
 }
 export function sheetView(x) {
-  const { r, sheet } = x; if (!sheet) return `<p class="empty">この日の見比べは、まだありません。</p><p><a href="#data">データの一覧</a></p>`;
+  const { r, sheet } = x; if (!sheet) return `<p class="empty">この日の見比べはありません。</p><p><a href="#data">データの一覧</a></p>`;
   const kind = TABLE[picks.by], cols = kind.cols(r, x), none = { runs: [] }, rows = x.hs.map((h) => ({ h, cells: cols.map(([, f]) => f(h, sheet[h.no] ?? none)) })), sort = Math.min(picks.sort, cols.length), value = (v) => v ?? -1e9;
   const top = cols.map((_, i) => { const v = rows.map((q) => q.cells[i]).filter((c) => c.v != null && !c.plain).map((c) => c.v).sort((a, b) => b - a); return v.length > 3 ? v[2] : Infinity; }); // 上位3頭に色を付ける
   if (sort) rows.sort((a, b) => value(b.cells[sort - 1].v) - value(a.cells[sort - 1].v) || a.h.no - b.h.no);

@@ -111,7 +111,7 @@ def prepare(races: pd.DataFrame, runners: pd.DataFrame, gone: pd.DataFrame) -> t
         u[f"next_{c}"] = by[c].shift(-1)
     u["flag"] = flags(u)
     told = u[u["flag"] & u["next_exp"].notna()]
-    return races, u, {"n": len(told), "in3": round(float(told["next_in3"].mean()), 3), "exp": round(float(told["next_exp"].mean()), 3)}
+    return races, u, {"n": len(told), **({"in3": round(float(told["next_in3"].mean()), 3), "exp": round(float(told["next_exp"].mean()), 3)} if len(told) else {})}
 
 
 def rests(days: pd.Series) -> np.ndarray:

@@ -102,4 +102,6 @@ test("入口から出すのは、関数とクラスだけ。値を出すと Clou
 test("馬のメモは、合言葉で入った人の分だけを読み書きし、長すぎる入力は受け取らない", async () => {
   const seen = [], env = await make({ PAPER: { idFromName: (n) => n, get: (n) => ({ fetch: async (u, o) => { seen.push([n, o?.method ?? "GET"]); return Response.json({ list: [] }); } }) } }), send = (method, body, c) => worker.fetch(new Request("https://kaidoki-keiba.pages.dev/memos", { method, body, headers: c ? { Cookie: c } : {} }), env);
   assert.equal((await send("GET")).status, 401); assert.equal((await send("PUT", "{}")).status, 401); assert.deepEqual(seen, []);
+  const [, c] = await enter(env); assert.equal((await send("GET", undefined, c)).status, 200); assert.equal((await send("PUT", "{}", c)).status, 200); assert.equal((await send("PUT", "x".repeat(3001), c)).status, 413); assert.equal((await send("DELETE", undefined, c)).status, 405);
+  assert.equal(seen.length, 2); assert.equal(new Set(seen.map(([n]) => n)).size, 1); assert.match(seen[0][0], /^member:/);
 });

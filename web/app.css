@@ -347,3 +347,4 @@ section>h2+p:not(.sub,.move,.uhead){margin-top:4px}section>p+.row{margin-top:12p
 .numbers .back{display:inline-flex}.numbers h2+.wrap,.ranks+.row,.sheet .seg+.sub{margin-top:12px}
 @media(min-width:900px){.grounds{display:grid;grid-template-columns:1fr 1fr;gap:0 64px}.numbers>section .seg{max-width:560px}}
 .jumps{margin-top:12px}@media(min-width:900px){.jumps{display:none}}.compare [aria-sort] button::after{content:"▼";margin-left:2px;font-size:.625rem}.compare [aria-sort=ascending] button::after{content:"▲"}
+.card th.right{text-align:right}@media(max-width:359px){.ground small{white-space:normal}.ground th:first-child{width:92px}.ground tbody th{font-size:.8125rem}.ground thead th{white-space:normal}.ground td{font-size:.875rem}.numbers .seg button{font-size:.75rem}}

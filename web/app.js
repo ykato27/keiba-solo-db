@@ -159,7 +159,7 @@ const PRESS = { // 案内を消してから動くもの
   budget(d) { message = setBudget(+d.budget); picked.type = null; return again(`[data-budget="${d.budget}"]`); },
   reset(d, b, m) { b.form.reset(); m.odds = null; return again(); },
   unmine(d, b, m) { m.mine = {}; return again(); },
-  level: (d, b) => retune(adjust(d.kind, X.hs[X.at.get(+d.no)], X.r.course, +d.level), `#${b.id}`),
+  level: (d, b) => { picked.horse = +d.no; return retune(adjust(d.kind, X.hs[X.at.get(+d.no)], X.r.course, +d.level), `#${b.id}`); },
   untune: () => retune(forget(X.hs, X.r.course), FIRST),
   unold: () => retune(dropOld(), FIRST),
   bt(d, b, m) { setKind(m, d.bt); return again(`[data-bt="${d.bt}"]`); },
@@ -241,6 +241,8 @@ let left = [today(), Date.now()];
 document.addEventListener("visibilitychange", () => { if (document.hidden) { left = [today(), Date.now()]; return; } if ((left[0] !== today() || Date.now() - left[1] > 18e5) && !main.querySelector("form :focus, [data-run], [data-dress], iframe[data-player]")) render(); });
 main.addEventListener("redraw", () => render());
 main.addEventListener("toggle", (e) => { if (e.target.matches("[data-sell]")) picked.sell = e.target.open; const no = +e.target.dataset?.tuning; if (no) { if (e.target.open) picked.horse = no; else if (picked.horse === no) picked.horse = null; } }, true);
+// 補正で別の馬を開くと、上で開いていた馬が閉じて行がずれる。押した行を、押したときの高さに保つ
+main.addEventListener("click", (e) => { const s = e.target.closest("[data-tuning] summary"), y = s?.getBoundingClientRect().top; if (s) requestAnimationFrame(() => scrollBy(0, s.getBoundingClientRect().top - y)); });
 main.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && e.target.matches("input[type=number]") && !e.target.form) e.target.blur(); });
 main.addEventListener("focusin", (e) => { if (e.target.matches("input[type=number]")) e.target.select(); }); // 押したら、そのまま新しい数字を打てるように
 render(first ? { y: first } : undefined).then(() => first || toHorse());

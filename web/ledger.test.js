@@ -9,7 +9,7 @@ const L = await import("./ledger.js"), read = () => JSON.parse(kept.get("ledger"
 
 test("補正が付いたレースだけを、同じオッズの2つの予想の組で残す", () => {
   L.jot([race()], day, cal, before); assert.deepEqual(read(), {});
-  tune({ course: { "H2/中山": 1 } }); L.jot([race()], day, cal, before); const k = read()["202701040601"]; assert.deepEqual([k.area, k.day, k.place, k.on, k.at], ["race", DAY, "中山1R", "2027-01-03", "9:20"]);
+  tune({ course: { "H2/中山": 1 } }); L.jot([race()], day, cal, before); const k = read()["202701040601"]; assert.deepEqual([k.by, k.area, k.day, k.place, k.on, k.at], ["three", "race", DAY, "中山1R", "2027-01-03", "9:20"]);
   for (const j of [0, 1]) near(Object.values(k.p).reduce((a, q) => a + q[j], 0), 1); near(k.p[2][1] / k.p[1][1] / (k.p[2][0] / k.p[1][0]), Math.exp(.2));
 });
 test("自分で入れたオッズと勝率は、残す予想に入らない", async () => {

@@ -34,3 +34,22 @@ test("手がかりは、近走と、この騎手と、この競馬場の成績",
   assert.equal(clue("horse3", bare, "中山"), "走った記録はなし"); assert.equal(clue("jockey3", bare, "中山"), "J、この馬に乗った記録はなし"); assert.equal(clue("course", bare, "中山"), "走った記録はなし"); assert.equal(clue("course", {}, "中山"), "");
 });
 test("ボタンの名前は、馬と項目ごとに重ならない", () => { const ids = hs.flatMap((h) => [...pickers(h, "中山", {}).matchAll(/ id="(\w+)"/g)].map((m) => m[1])); assert.equal(ids.length, 45); assert.equal(new Set(ids).size, 45); });
+
+test("騎手名がない馬は、騎手の補正を選べず、ほかの馬ともつながらない", () => {
+  const h = { no: 1, name: "A", jockey: null }, all = { jockey3: { "": 1, null: 1 } }; assert.equal(pulls([h, { ...h, no: 2, jockey: "" }], "中山", all), null); assert.equal(choose("jockey3", h, "中山", 1, all), all); assert.ok(!pickers(h, "中山", {}).includes("jockey3"));
+});
+
+// 画面。レースは、これから走る日と、終わった日
+globalThis.document ??= { addEventListener() {}, documentElement: { dataset: {} } };
+const { context } = await import("./context.js"), { raceView } = await import("./race.js"), { picked } = await import("./desk.js");
+const race = (more = {}) => ({ id: "209901040601", date: "2099-01-04", course: "中山", no: 1, time: "10:00", distance: 1600, surface: "芝", going: "良", asOf: "9:20", asOfDay: "2099-01-03", pay: {}, horses: [2, 4, 8, 16, 32, 64].map((o, i) => ({ no: i + 1, frame: i + 1, name: `H${i + 1}`, jockey: `J${i + 1}`, odds: o, edge: 0, runs: [], rec: { course: [0, 0, 0, 0], all: [0, 0, 0, 0], jockey: [0, 0, 0, 0] } })), ...more });
+const M = () => ({ marks: {}, mine: {}, odds: null, real: {} }), draw = (view, r = race()) => raceView(context(r, { date: r.date }, cal, {}, M()), view), opened = (html) => [...html.matchAll(/data-tuning="(\d+)" open/g)].map((m) => +m[1]);
+test("開いて見せるのは1頭。リンクの馬番、なければいちばん上。どの馬も閉じた状態も残す", () => {
+  picked.horse = undefined; assert.deepEqual(opened(draw("tune")), [1]); assert.deepEqual(opened(draw("tune5")), [5]); assert.deepEqual(opened(draw("tune99")), [1]); assert.ok(draw("tune5").includes('aria-current="page">補正'));
+  picked.horse = 3; assert.deepEqual(opened(draw("tune5")), [3]); picked.horse = null; assert.deepEqual(opened(draw("tune")), []); picked.horse = undefined;
+});
+test("地方の画面では、過去の成績が入っているとは書かない", () => { assert.ok(draw("tune").includes("騎手の成績、競馬場ごとの成績は、サイトの予想に入っています")); assert.ok(!draw("tune", race({ nar: true, course: "大井" })).includes("サイトの予想に入っています")); });
+test("終わったレースには、補正が効かず、選ぶ所も出ない", () => {
+  const was = globalThis.localStorage.getItem; globalThis.localStorage.getItem = (k) => (k === "tune" ? '{"horse3":{"H2":1}}' : null);
+  const b = (r) => context(r, { date: r.date }, cal, {}, M()).b, old = race({ horses: race().horses.map((h, i) => ({ ...h, finish: i + 1 })) }); assert.notDeepEqual(b(race()).p, b(race()).site); assert.deepEqual(b(old).p, b(old).site); assert.ok(!draw("tune", old).includes("data-level")); globalThis.localStorage.getItem = was;
+});

@@ -23,7 +23,7 @@ export function verdict(x) {
 export function outcome(x) {
   const { r, hs, b } = x; if (r.video || !ended(r)) return ""; const top = topThree(r); if (top.length < 3) return ""; const full = (h) => hs.find((k) => k.no === h.no) ?? h, i = b.rank[0], pick = hs[i], pay = r.pay?.win?.[pick.no];
   return `<section class="outcome">${podium(top.map(full))}
-  <p class="call ${pick.finish === 1 ? "win" : "lose"}"><b>${pick.finish === 1 ? "的中" : `${pick.finish ?? "―"}着`}</b><span>予想の1番手 ${pick.no}番 ${nm(pick)}</span>${pay ? n(`${yen(pay)}円`) : ""}</p></section>`;
+  <p class="call ${pick.finish === 1 ? "win" : "lose"}"><span>${x.m.odds || b.typed ? "あなたの値での◎" : "予想の◎"}　${pick.no}番 ${nm(pick)}<small>勝つ確率${small(b.p[i])}</small></span><b>${pick.finish === 1 ? "1着 的中" : pick.finish ? `${pick.finish}着` : "着順なし"}</b>${pay ? n(`${yen(pay)}円`) : ""}</p></section>`;
 }
 
 // ---- おすすめ ---------------------------------------------------------------

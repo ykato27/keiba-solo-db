@@ -31,7 +31,7 @@ async function send(r, method, body) {
 export async function keepPaper(x, call, way) { const plan = planOf(x, call, way); if (!plan) throw new Error("この条件に合う買い目がありません。"); return send(x.r, "PUT", plan); }
 export const dropPaper = (x) => send(x.r, "DELETE");
 
-const legs = (k) => Object.keys(NAME).map((t) => [t, k.bets.map((b, i) => ({ ...b, paid: k.res?.paid[i] })).filter((b) => b.t === t)]).filter(([, list]) => list.length).map(([t, list]) => `<li><b>${NAME[t]}</b> ${list.map((b) => `<span class="leg1">${b.nos.join(ORDERED[t] ? "→" : "-")}${b.nos.length > 1 ? "" : "番"} ${yen(b.stake)}円${b.paid ? `<b class="plus">（${yen(b.paid)}円）</b>` : b.paid === null ? "（返還）" : ""}</span>`).join("、")}</li>`).join("");
+const legs = (k) => Object.keys(NAME).map((t) => [t, k.bets.map((b, i) => ({ ...b, paid: k.res?.paid[i] })).filter((b) => b.t === t)]).filter(([, list]) => list.length).map(([t, list]) => `<li><b>${NAME[t]}</b> ${list.map((b) => `<span class="leg1">${b.nos.join(ORDERED[t] ? "→" : "-")}${b.nos.length > 1 ? "" : "番"} ${yen(b.stake)}円${b.paid ? `<b class="plus">（払戻${yen(b.paid)}円）</b>` : b.paid === null ? "（返還）" : ""}</span>`).join("、")}</li>`).join("");
 const gain = (v) => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${yen(Math.abs(v))}円`, tone = (v) => (v > 0 ? "plus" : v < 0 ? "minus" : "");
 
 // レースの画面に出す欄

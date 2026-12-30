@@ -119,12 +119,12 @@ def attach(pred: pd.DataFrame, frame: pd.DataFrame, day: str, folder: Path) -> t
     return pred, use
 
 
-def renew(old: list[dict], share: dict[str, float], each: dict[str, dict], quarter: str, gone: list[dict] | None = None) -> list[dict]:
-    """四半期の変わり目の入れ替え。自分のレースが十分にあり、もとの予想より当たっていない案のうち、いちばん悪い1つをやめる。gone は、これまでにやめた設定。"""
-    weak = [one for one in old if (e := each.get(one["id"])) and e["races"] >= RULES["enough"] and e["log"] < 0]
+def renew(old: list[dict], share: dict[str, float], each: dict[str, dict], quarter: str, gone: list[dict] | None = None, broken: set[str] = frozenset()) -> list[dict]:
+    """四半期の変わり目の入れ替え。自分のレースが十分にあり、もとの予想より当たっていない案のうち、いちばん悪い1つをやめる。gone は、これまでにやめた設定。broken は、学習しても点検に通らなかった案で、先にやめる。"""
+    weak = [one for one in old if one["id"] in broken] or [one for one in old if (e := each.get(one["id"])) and e["races"] >= RULES["enough"] and e["log"] < 0]
     if not weak:
         return old
-    worst = min(weak, key=lambda one: each[one["id"]]["log"] / each[one["id"]]["races"])
+    worst = min(weak, key=lambda one: each[one["id"]]["log"] / each[one["id"]]["races"] if one["id"] in each else 0)
     best = max([{"id": "base", "change": {}}, *(one for one in old if one is not worst and one["id"] in share)], key=lambda one: share.get(one["id"], 0))
     tried = [one["change"] for one in old] + (gone or []) + [{}]
     rng = np.random.default_rng(zlib.crc32(quarter.encode()))

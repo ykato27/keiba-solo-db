@@ -16,7 +16,7 @@ from tests.test_table import world  # noqa: F401
 
 DAYS = ["20261226", "20261227", "20261228", "20270104", "20270327", "20270328", "20270403"]
 NIGHT = datetime(2027, 1, 2, 1, 30)
-QUARTERS = [str(q) for q in pd.period_range("2018Q1", "2026Q4", freq="Q")]
+QUARTERS = [str(q) for q in pd.period_range("2018Q1", "2027Q1", freq="Q")]
 
 
 @pytest.fixture
@@ -295,6 +295,33 @@ def test_貯めた表が壊れていたら_その分だけ作り直す(place):
     patch.setattr(study, "train", harm)
     nights(store)
     assert done.count("2019H2") == 2 and len([d for d in done if d in HALVES]) == 19 and "2027Q1" in cloud.load(store)["trained"]
+
+
+def test_改良案の一式が壊れていても_もとの予想を学習し_改良案も学習し直す(place):
+    store, done, *_ = place
+    nights(store)
+    manifest = cloud.load(store)
+    manifest["groups"]["rivals"] = ["blob/bad/0"]
+    store.kept |= {"blob/bad/0": b"x", "manifest": json.dumps(manifest | {"until": "20270328"}).encode()}
+    assert nights(store, datetime(2027, 4, 2, 1, 0)) == (1, [])
+    team = study.recall(store, {})["roster"]
+    assert "2027Q2" in cloud.load(store)["trained"] and all(o["on"] and o["quarters"] == ["2027Q2"] for o in team)
+
+
+def test_1つも学習できない回が続いたら_知らせる(place):
+    store, done, _, patch = place
+    nights_ = [NIGHT + timedelta(days=d) for d in range(8)]
+    study.plan(store, cloud.load(store), DAYS, NIGHT - timedelta(hours=5))
+    study.night(store, NIGHT)
+    state = study.recall(store, {})
+    state["roster"][0]["quarters"], state["moved"], state["todo"] = [], "20270102", True
+    study.keep(store, state)
+    patch.setattr(study, "model_of", lambda *a: None)
+    told = []
+    for now in nights_[1:]:
+        study.night(store, now)
+        told = study.plan(store, cloud.load(store), DAYS, now + timedelta(hours=7))
+    assert told == ["夜の学習が進まない"]
 
 
 def test_夜だけ_公開の続きがないときだけ動く():

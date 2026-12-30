@@ -99,6 +99,7 @@ def test_当たっていない案だけを_いちばん当たっている案を�
     assert rivals.renew(OLD, SHARE, each(r1=3, r2=1) | {"r3": {"races": 299, "log": -9}}, "2027Q2") == OLD, "その案のレースが少ない"
     assert rivals.renew(OLD, SHARE, each(r1=3, r2=.1, r3=.1), "2027Q2") == OLD, "割合が小さくても、もとの予想より当たっていればやめない"
     assert rivals.renew(OLD, {}, {}, "2027Q1") == OLD
+    assert [o["id"] for o in rivals.renew(OLD, SHARE, each(r1=3, r3=-2), "2027Q2", [], {"r2"})] == ["r1", "r3", "r2027Q2"], "点検に通らない案を、先にやめる"
 
 
 def test_入れ替えを何年くり返しても_やめた案は出ず_2か所ずつ変わる():

@@ -233,7 +233,7 @@ def recent(quarter: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     return last(frame), last(frame[~day.between(*SEALED) & one])
 
 
-def sound(folder: Path, quarter: str, spec: dict, near: pd.DataFrame, known: pd.DataFrame, old: Path) -> str | None:
+def sound(folder: Path, quarter: str, spec: dict, near: pd.DataFrame, known: pd.DataFrame, old: Path, least: float = -0.02) -> str | None:
     """学習したモデルが壊れていないかの点検。困る点があれば、その説明を返す。old は、いま使っているもとの予想のモデル。"""
     if missing := [n for n in MADE if not (folder / n).exists()]:
         return f"足りないファイル {missing}"
@@ -252,7 +252,7 @@ def sound(folder: Path, quarter: str, spec: dict, near: pd.DataFrame, known: pd.
     print(f"点検: いまのモデルとの相関 {alike:.2f}、学習に使ったレースでの当てはまりの差 {better:+.4f}", flush=True)
     if not alike >= 0.6:
         return "いまのモデルと予想が違いすぎる"
-    return "いまのモデルより、はっきり悪い" if better < -0.02 else None
+    return "いまのモデルより、はっきり悪い" if better < least else None
 
 
 def train(folder: Path, quarter: str, part: str, minutes: float) -> None:
@@ -309,7 +309,7 @@ def model_of(state: dict, store, job: str, home: Path, spec: dict, quarter: str,
         if (time.time() - start) / 60 > BEGIN + 3:
             return None  # 点検と保存は、次の回の初めに行う
         fit.join(made, spec)
-        bad = sound(made, quarter, spec, *recent(quarter), old)
+        bad = sound(made, quarter, spec, *recent(quarter), old, -0.02 if home == forecast.MODELS else -0.04)  # 控えめに学習する改良案は、学習に使ったレースでの当てはまりが少し下がる
         if not bad:
             (home / quarter).mkdir(parents=True, exist_ok=True)
             for name in MADE:
@@ -327,7 +327,7 @@ def model_of(state: dict, store, job: str, home: Path, spec: dict, quarter: str,
 def renew(state: dict, quarter: str) -> None:
     """四半期の変わり目に、当たっていない改良案を1つ入れ替える。"""
     mix, old = rivals.told(), state["roster"]
-    new = rivals.renew(old, mix["weights"], mix.get("each", {}), quarter, state["gone"])
+    new = rivals.renew(old, mix["weights"], mix.get("each", {}), quarter, state["gone"], {job.split(":")[1] for job in state["bad"] if job.startswith("rival")})
     for one in new:
         one.setdefault("quarters", [])
     for one in old:
@@ -385,13 +385,17 @@ def night(store, now: datetime) -> int:
         state["failed"][job], state["spent"] = [*failed(state, job, now), f"{now:%Y%m%d}"], {month: spent + SLOT}
         keep(store, state)
         try:
+            had = json.dumps(state["half"])
             done, saved = step(store, state, manifest, job, now, start)
-        except Exception as e:
+            if done and job in jobs(state, manifest, state.get("days", []), now):
+                raise RuntimeError("終わったのに、まだ残っている")  # 同じ仕事をくり返し続けない
+        except (Exception, SystemExit) as e:
             print(f"{job} に失敗した: {type(e).__name__}: {e}", flush=True)
             done, saved = False, set()
         if done is not False:
             state["failed"].pop(job, None)
-            state["moved"] = f"{now:%Y%m%d}"
+            if done or json.dumps(state["half"]) != had:  # 1つも学習できずに終わった回は、進んだことにしない
+                state["moved"] = f"{now:%Y%m%d}"
         if job.startswith("rival") and settle(state, jobs(state, manifest, state.get("days", []), now), now):
             if keys := "rivals" not in saved and manifest["groups"].get("rivals"):
                 cloud.unpack(cloud.fetch(store, keys), DATA_DIR)  # 全部そろっていないまま送ると、消してしまう
@@ -415,7 +419,15 @@ def step(store, state: dict, manifest: dict, job: str, now: datetime, start: flo
     kind, name, *more = job.split(":")
     for group in {"features": ["tables"], "renew": ["pages", "rivals"]}.get(kind, ["models", "rivals"]):
         if keys := manifest["groups"].get(group):
-            cloud.unpack(cloud.fetch(store, keys), DATA_DIR)
+            try:
+                cloud.unpack(cloud.fetch(store, keys), DATA_DIR)
+            except SystemExit:
+                if group != "rivals":
+                    raise
+                print("改良案の一式が壊れているので、学習し直す", flush=True)  # もとの予想の学習まで止めない
+                del manifest["groups"]["rivals"]
+                for one in state["roster"]:
+                    one |= {"quarters": [], "on": False}
     if kind == "features":
         features(state, name, store)
         return True, set()

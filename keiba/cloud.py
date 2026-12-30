@@ -59,9 +59,9 @@ class Store:
     def get(self, key: str) -> bytes:
         for wait in (3, 10, None):  # 一時的な失敗で、ないとみなさない
             try:
-                return self._run("get", key).stdout
-            except subprocess.CalledProcessError:
-                if wait is None:
+                return self._run("get", key, stderr=subprocess.PIPE).stdout
+            except subprocess.CalledProcessError as e:
+                if wait is None or b"404" in (e.stderr or b""):  # ないときは、待たない
                     raise
                 time.sleep(wait)
 

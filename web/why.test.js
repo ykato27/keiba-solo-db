@@ -14,11 +14,11 @@ test("影響の大きい順に並べ、掛け合わせるとずれの全体に�
 });
 test("上げた理由と下げた理由を言い、小さいものはまとめる", () => {
   const t = text(reasonView(race([horse(1, { why: why({ speed: 100, jockey: -50, blood: 3 }) })], [.1], [.105]), 0));
-  assert.match(t, /オッズより高く見ています/); assert.match(t, /いちばん上げたのは「近走の速さと着順」/); assert.match(t, /いちばん下げたのは「騎手」/); assert.match(t, /＋11%/); assert.match(t, /−5%/);
+  assert.match(t, /オッズより高く見ています/); assert.match(t, /近走の速さと着順＋11%/); assert.match(t, /騎手−5%/); assert.match(t, /血統[^。]*は、影響が1%未満です/);
   assert.doesNotMatch(t, /血統＋0%/);
 });
 test("内訳がない予想や地方では、内訳があるように見せない", () => {
-  assert.match(text(reasonView(race([horse(1)], [.1], [.08]), 0)), /低く見ています。どのデータで動いたかの内訳は、このレースには残っていません/);
+  assert.match(text(reasonView(race([horse(1)], [.1], [.08]), 0)), /低く見ています。内訳は、このレースには残っていません/);
   const nar = text(reasonView(race([horse(1)], [.1], [.12], { nar: true }), 0)); assert.match(nar, /ほかの券種の売れ方/); assert.match(nar, /近走や騎手の成績は使っていません/);
   assert.equal(reasonView({ ...race([horse(1)], [.1], [.1]), b: { model: false, market: [.1], site: [.1] } }, 0), "");
 });

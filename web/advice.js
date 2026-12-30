@@ -6,16 +6,16 @@ import { wallet, want, canCover, picked } from "./desk.js";
 import { early, ended, soon } from "./odds.js";
 import { what } from "./pages.js";
 import { fate, numbers } from "./tickets.js";
-import { esc, n, icon, nm, pct, small, yen, times, startOf, roomOf, podium, topThree } from "./util.js";
+import { esc, more, n, icon, nm, pct, small, yen, times, startOf, roomOf, podium, topThree } from "./util.js";
 
 // ---- 買うか、見送るか。決まりは experiments/stake.yaml で、単勝だけで決める ------------------------------
 export function verdict(x) {
   const { b, hs, r } = x; if (!b.model && !b.own) return null; const w = wallet.read(), room = soon(r) ? roomOf(w) : Infinity; if (room < 100) return null;
   const first = early(r), flow = first && x.now && !x.m.odds ? flowOf(hs.map((h) => first[h.no]), b.odds) : null, bank = w.limit;
   const { picks, top, ev } = decide({ odds: b.odds, market: b.market, edge: b.p.map((v, i) => Math.log(v / b.market[i])), flow }, bank, x.rule), buy = within(picks, room), cut = buy.reduce((a, q) => a + q.stake, 0) < picks.reduce((a, q) => a + q.stake, 0), back = (v) => `${yen(v * 100)}円`;
-  const left = x.now ? (startOf(r) - startOf({ date: r.date, time: x.now.asOf })) / 6e4 : 1e3, yet = soon(r) && left > 10 && !x.m.odds, wait = yet ? `<p class="sub">このオッズは直前のものではありません。発走の5分前のオッズで、もう一度判定します。</p>` : "";
-  if (!buy.length) return { buy: false, html: `<div class="verdict"><h2>${yet ? "今のところ見送り" : "このレースは見送り"}</h2><p class="sub">${picks.length ? `条件に合う馬はいますが、資金${yen(bank)}円では、最低の100円でも賭けすぎになります。` : top < 0 ? "1.5〜50倍の馬がいません。" : `いちばん高い${hs[top].no}番でも、100円買うと平均${back(ev[top])}しか戻らない計算です。平均${back(x.rule.need)}以上戻る馬がいるときだけ、買う馬を出します。`}</p>${wait}</div>` };
-  return { buy: true, html: `<div class="verdict"><h2>${yet ? "今のところ単勝を買う" : "単勝を買う"}</h2><header class="tick"><span></span><span>購入</span><span>100円あたり</span></header><ul>${buy.map((q) => `<li class="tick">${combo(x, { t: "win", key: `${q.i}` })}<span class="n">${yen(q.stake)}<small>円</small></span><b class="n">${back(q.ev).slice(0, -1)}<small>円</small></b></li>`).join("")}</ul><p class="sub">「100円あたり」は、100円買うと平均で戻る見込みの金額です。購入の金額は、1か月の上限${yen(bank)}円を資金として計算し${cut ? `、今月の残り${yen(room)}円に収まるように減らし` : ""}ました。この買い方で勝てることは、まだ確かめられていません。</p>${wait}</div>` };
+  const left = x.now ? (startOf(r) - startOf({ date: r.date, time: x.now.asOf })) / 6e4 : 1e3, yet = soon(r) && left > 10 && !x.m.odds, wait = yet ? `<p class="sub">発走の5分前のオッズで、もう一度判定します。</p>` : "";
+  if (!buy.length) return { buy: false, html: `<div class="verdict"><h2>${yet ? "今のところ見送り" : "このレースは見送り"}</h2><p class="sub">${picks.length ? `条件に合う馬はいますが、上限${yen(bank)}円では100円でも賭けすぎです。` : top < 0 ? "1.5〜50倍の馬がいません。" : `いちばん高い${hs[top].no}番でも、100円が平均${back(ev[top])}になる計算です。${back(x.rule.need)}以上の馬がいれば買います。`}</p>${wait}</div>` };
+  return { buy: true, html: `<div class="verdict"><h2>${yet ? "今のところ単勝を買う" : "単勝を買う"}</h2><header class="tick"><span></span><span>購入</span><span>100円あたり</span></header><ul>${buy.map((q) => `<li class="tick">${combo(x, { t: "win", key: `${q.i}` })}<span class="n">${yen(q.stake)}<small>円</small></span><b class="n">${back(q.ev).slice(0, -1)}<small>円</small></b></li>`).join("")}</ul><p class="sub">この買い方で勝てることは、まだ確かめられていません。</p>${wait}${more("金額の見かた", `<p class="sub">「100円あたり」は、100円買うと平均で戻る見込みの金額です。購入の金額は、1か月の上限${yen(bank)}円をもとに計算し${cut ? `、今月の残り${yen(room)}円に収まるように減らし` : ""}ました。</p>`)}</div>` };
 }
 
 // ---- 終わったレースの答え合わせ。確率は確定オッズで計算した値なので、そう書く -----------------------------
@@ -34,17 +34,17 @@ export function autoView(x, judge) {
   const ask = `<div class="ask2"><p class="lab">ねらう倍率</p><div class="seg aims" role="radiogroup" aria-label="何倍以上をねらうか">${AIMS.map((a) => `<label><input type="radio" name="aim" value="${a}" ${a === want.aim ? "checked" : ""}>${a === 1 ? "1倍〜" : `${a}倍〜`}</label>`).join("")}</div>
     <p class="lab">予算（円）</p><div class="line1 money2"><label class="sr" for="budget">このレースの予算（円）</label><input id="budget" type="number" inputmode="numeric" min="100" max="1000000" step="100" value="${want.budget}"><div class="chips" role="group" aria-label="よく使う予算">${[500, 1000, 3000, 10000].map((v) => `<button data-budget="${v}" aria-pressed="${v === want.budget}">${yen(v)}</button>`).join("")}</div></div>
     ${canCover() ? `<label class="switch"><input type="checkbox" id="cover" ${want.cover ? "checked" : ""}>外れを減らす「押さえ」を付ける</label>` : ""}${budget < want.budget ? `<p class="sub">今月の残りが${yen(room)}円なので、${yen(budget)}円で計算しています。</p>` : ""}</div>`;
-  const shut = !x.r.video && (judge && !judge.buy || ended(r)), wrap = (html) => (shut ? `<details class="fold sell" data-sell ${picked.sell ? "open" : ""}><summary>${ended(r) ? "この予想で買い目を組んでみる" : "それでも買う場合の買い目"}</summary><section>${html}</section></details>` : judge?.buy ? `<div class="other"><h2>自分で倍率をねらう場合</h2><p class="sub">このレースのサイトの判定は「単勝を買う」です。ここから下は、判定とは別に、倍率と予算を自分で決めて買うときの例です。</p></div>${html}` : html);
-  if (!m) return wrap(`${ask}<h2>この条件に合う買い目がありません</h2><p class="sub">当たっても元本割れする買い目を外した結果です。ねらう倍率か印を変えてください。</p>`);
+  const shut = !x.r.video && (judge && !judge.buy || ended(r)), wrap = (html) => (shut ? `<details class="fold sell" data-sell ${picked.sell ? "open" : ""}><summary>${ended(r) ? "この予想で買い目を組んでみる" : "それでも買う場合の買い目"}</summary><section>${html}</section></details>` : judge?.buy ? `<div class="other"><h2>自分で倍率をねらう場合</h2><p class="sub">サイトの判定とは別の、買い目の例です。</p></div>${html}` : html);
+  if (!m) return wrap(`${ask}<h2>この条件に合う買い目がありません</h2><p class="sub">ねらう倍率か印を変えてください。</p>`);
   const lead = m.legs[0], own = m !== p.best; x.tickets = m.tickets;
   const legs = m.legs.map((l, i) => { const row = (t) => `<li class="tick">${combo(x, t)}<span class="n">${yen(t.stake)}<small>円</small></span><b class="n">${yen(t.stake * b.pay(t.t, t.key))}<small>円</small></b></li>`;
     return `<div class="leg"><header class="tick"><h3>${NAME[l.t]}${m.legs.length > 1 ? `<small>${i ? (cover ? "押さえ" : "2つ目") : "本線"}</small>` : ""}<small class="mean">${what[l.t]}</small></h3><span>購入</span><span>当たると</span></header><ul>${l.tickets.slice(0, 5).map(row).join("")}</ul>${l.tickets.length > 5 ? `<details><summary>残り${l.tickets.length - 5}点</summary><ul>${l.tickets.slice(5).map(row).join("")}</ul></details>` : ""}</div>`; }).join("");
   return wrap(`${ask}<div class="lead"><h2>${own ? `${NAME[picked.type]}だけで買う場合` : "ねらう倍率に合わせた買い目"}</h2>${own ? `<button class="btn line small" data-type="">元の買い目に戻す</button>` : ""}</div>
-    <p class="sub">過去5,784レースでこの出し方の買い目を買い続けると、戻ったのは使った金額の82〜90%でした。</p>${legs}${fate(m)}
+    <p class="sub">買い続けると、戻ったのは82〜90%でした（中央の過去5,784レース）。</p>${legs}${fate(m)}
     <p class="row" style="margin-top:16px"><button class="btn ${x.r.video ? "line" : ""} small" data-save="${esc(`${x.r.course}${x.r.no}R ${m.legs.map((l) => NAME[l.t]).join("＋")}`)}" data-stake="${m.total}">収支に記録</button><button class="btn line small" data-copy>自分で直す</button><span class="sub saved" role="status"></span></p>
     <details class="fold"><summary>期待値を見る</summary>${numbers(x, m)}</details>
     ${own ? "" : `<details class="fold"><summary>この買い目にした理由</summary>${why(x, p, cover)}</details>`}
-    <details class="fold" ${own ? "open" : ""}><summary>ほかの券種と比べる</summary><section><p class="sub">同じ予算を1つの券種に使った場合です。押すと買い目が変わります。</p><p class="phead"><span>券種</span><span>${times(want.aim)}の確率</span><span>点数と払戻の見込み</span></p>
+    <details class="fold" ${own ? "open" : ""}><summary>ほかの券種と比べる</summary><section><p class="sub">押すと、その券種だけの買い目に変わります。</p><p class="phead"><span>券種</span><span>${times(want.aim)}の確率</span><span>点数と払戻の見込み</span></p>
     ${p.compare.map((c) => { const l = c.legs[0], w = c.tickets.map((t) => t.stake * b.pay(t.t, t.key)), lo = Math.min(...w), hi = Math.max(...w); return `<button class="pick" data-type="${l.t}" aria-pressed="${m === c || (!own && m.legs.length === 1 && l.t === lead.t)}"><b>${NAME[l.t]}</b>${n(c.at[want.aim] < .0005 ? "0%" : small(c.at[want.aim]))}<span class="sub">${c.tickets.length}点、当たると約${yen(lo)}${hi - lo > 99 ? `〜${yen(hi)}` : ""}円</span>${icon("M5 12l5 5 9-10")}</button>`; }).join("")}</section></details>`);
 }
 

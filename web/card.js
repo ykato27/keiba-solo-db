@@ -7,7 +7,7 @@ import { sheet } from "./share.js";
 import { pickers } from "./tune.js";
 import { gist } from "./voices.js";
 import { reasonView } from "./why.js";
-import { esc, cap, nm, jn, kanaOf, pct, small, slash } from "./util.js";
+import { esc, more, cap, nm, jn, kanaOf, pct, small, slash } from "./util.js";
 
 const markBox = (h) => `<select class="mark" data-mark="${h.no}" id="m${h.no}" aria-label="${h.no}番の印">${["", ...MARKS].map((k) => `<option value="${k}" ${k === h.mark ? "selected" : ""}>${k || "−"}</option>`).join("")}</select>`;
 const rec = (a) => `<span class="rec ${a.every((v) => !v) ? "none" : ""}">${a.join("-")}</span>`;
@@ -16,7 +16,7 @@ const good = (a) => { const s = a.reduce((x, y) => x + y, 0); return s ? (a[0] +
 const SORT = { no: ["馬番", (x) => (a, b) => a.no - b.no], p: ["勝つ確率", (x) => (a, b) => x.b.p[x.at.get(b.no)] - x.b.p[x.at.get(a.no)]], form: ["近走の着順", () => { const f = (h) => { const v = h.runs.slice(0, 3); return v.length ? v.reduce((s, q) => s + q[7] / q[6], 0) / v.length : 9; }; return (a, b) => f(a) - f(b); }], dist: ["この距離", () => (a, b) => good(b.rec.dist) - good(a.rec.dist)], going: ["この馬場", () => (a, b) => good(b.rec.going) - good(a.rec.going)] };
 export function cardView(x) {
   const { b, r } = x, list = [...x.hs].sort(SORT[picked.sort][1](x));
-  return `<p class="sub">印を付けると「サイトの予想」の買い目に反映されます。◎が軸、○▲△☆の順に相手、「消」は買い目から外します。成績は1着-2着-3着-4着以下の回数です。</p>
+  return `<p class="sub">印を付けると、買い目に反映されます。</p>${more("印と成績の見かた", `<p class="sub">◎が軸、○▲△☆の順に相手、「消」は買い目から外します。成績は1着-2着-3着-4着以下の回数です。</p>`)}
   <label class="sort">並べ替え<select id="sort">${Object.entries(SORT).map(([k, [name]]) => `<option value="${k}" ${k === picked.sort ? "selected" : ""}>${name}</option>`).join("")}</select></label>
   <div class="scroll" style="margin-top:16px"><table class="card"><thead><tr><th class="name">馬</th><th>印</th><th class="right">単勝</th><th class="right">勝つ確率</th><th>脚質</th><th>${r.surface}${r.distance}m前後</th><th>${r.going === "良" ? "良馬場" : "稍重より悪い馬場"}</th><th>${esc(r.course)}</th>${[1, 2, 3, 4, 5].map((i) => `<th>${i === 1 ? "前走" : `${i}走前`}</th>`).join("")}</tr></thead><tbody>
   ${list.map((h) => { const i = x.at.get(h.no); return `<tr><td class="name"><a href="${x.base}-h${h.no}">${cap(h)}<span>${nm(h)}<small>${esc(h.sexAge)} ${h.carried}kg ${jn(h.jockey)}</small></span></a></td><td>${markBox(h)}</td><td class="right n">${h.odds.toFixed(1)}</td><td class="right n">${small(b.p[i])}</td><td>${style(h)}</td><td>${rec(h.rec.dist)}</td><td>${rec(h.rec.going)}</td><td>${rec(h.rec.course)}</td>
@@ -25,15 +25,15 @@ export function cardView(x) {
 // 着順の推移。上ほど良い着順で、3着以内の帯に入ったかを見る
 function form(h) {
   const narrow = innerWidth < 600, q = h.runs.slice(0, narrow ? 7 : 10).reverse(); if (q.length < 2) return ""; const W = narrow ? 360 : 640, H = 170, x = (i) => 26 + i * (W - 52) / (q.length - 1), y = (r) => 24 + (r[7] - 1) / 15 * (H - 56);
-  return `<section><h2>近走の着順</h2><svg class="trend" viewBox="0 0 ${W} ${H}" role="img" aria-label="古い順に${q.map((r) => `${r[7]}着`).join("、")}"><rect x="0" y="6" width="${W}" height="${24 + 2 / 15 * (H - 56) + 10}" rx="8" class="zone"/><polyline points="${q.map((r, i) => `${x(i)},${y(r)}`).join(" ")}"/>${q.map((r, i) => `<circle cx="${x(i)}" cy="${y(r)}" r="15" class="${r[7] < 4 ? "in" : ""}"/><text x="${x(i)}" y="${y(r) + 7}" class="${r[7] < 4 ? "in" : ""}">${r[7]}</text><text x="${x(i)}" y="${H - 4}" class="d">${slash(r[0])}</text>`).join("")}</svg><p class="sub">色の付いた帯が3着以内です。右端が前走です。</p></section>`;
+  return `<section><h2>近走の着順</h2><svg class="trend" viewBox="0 0 ${W} ${H}" role="img" aria-label="古い順に${q.map((r) => `${r[7]}着`).join("、")}"><rect x="0" y="6" width="${W}" height="${24 + 2 / 15 * (H - 56) + 10}" rx="8" class="zone"/><polyline points="${q.map((r, i) => `${x(i)},${y(r)}`).join(" ")}"/>${q.map((r, i) => `<circle cx="${x(i)}" cy="${y(r)}" r="15" class="${r[7] < 4 ? "in" : ""}"/><text x="${x(i)}" y="${y(r) + 7}" class="${r[7] < 4 ? "in" : ""}">${r[7]}</text><text x="${x(i)}" y="${H - 4}" class="d">${slash(r[0])}</text>`).join("")}</svg><p class="sub">右端が前走、色の帯が3着以内です。</p></section>`;
 }
 export function horseView(x, no) {
   const i = x.at.get(no), h = x.hs[i]; if (!h) return `<p class="empty">この馬は出走しません。</p>`;
   const { b, r, m } = x, j = x.hs[(i + 1) % x.hs.length], g = x.hs[(i + x.hs.length - 1) % x.hs.length], fair = 1 / b.p[i], row = (name, a) => { const s = a.reduce((p, c) => p + c, 0); return `<tr><td>${name}</td><td class="right">${rec(a)}</td><td class="right n">${s ? pct(a[0] / s) : "―"}</td><td class="right n">${s ? pct((a[0] + a[1] + a[2]) / s) : "―"}</td></tr>`; };
   return `<div class="who2">${cap(h)}<div><h2 style="font-size:1.5rem">${nm(h)}</h2><p class="sub">${esc(h.sexAge)}　${h.carried}kg　${jn(h.jockey)}　単勝${h.odds.toFixed(1)}倍（${[...x.hs].filter((k) => k.odds < h.odds).length + 1}番人気）</p></div>${r.nar ? "" : `<a class="pose" href="${x.base}-d${h.no}"><canvas data-horse="${h.no}" aria-hidden="true"></canvas>着せ替える</a>`}</div>
   <p class="row">${star(h)}</p>
-  <div class="mine"><label>印${markBox(h)}</label><label>自分の勝率（%）<input id="mine" data-mine="${h.no}" type="number" inputmode="decimal" min="0.1" max="95" step="0.1" value="${m.mine[h.no] ?? ""}" placeholder="${(b.start[i] * 100).toFixed(1)}"></label><p class="sub" style="flex:1 1 260px">${m.mine[h.no] ? `オッズから見た勝率は${pct(b.market[i], 1)}です。あなたの勝率なら、単勝は${fair.toFixed(1)}倍以上で得になります。` : `空欄なら、${b.model ? `予想${b.start === b.site ? "" : "に補正を入れた値"}の${pct(b.start[i], 1)}（オッズから見ると${pct(b.market[i], 1)}）` : `オッズから見た${pct(b.market[i], 1)}`}を使います。入れると、すべての券種の確率と期待値が変わります。`}</p></div>
-  ${tunable(r) ? `<div class="tuneone"><h2>自分の補正</h2>${gist(x.voice?.said.get(h.no))}${pickers(h, r.course)}<p class="sub">1つ選ぶごとに勝つ見込みを約2割動かし、次のレースにも残ります。騎手は、その騎手が乗るすべての馬に効きます。<a href="${x.base}-tune${h.no}">ほかの馬も見ながら選ぶ</a></p></div>` : ""}
+  <div class="mine"><label>印${markBox(h)}</label><label>自分の勝率（%）<input id="mine" data-mine="${h.no}" type="number" inputmode="decimal" min="0.1" max="95" step="0.1" value="${m.mine[h.no] ?? ""}" placeholder="${(b.start[i] * 100).toFixed(1)}"></label><p class="sub" style="flex:1 1 260px">${m.mine[h.no] ? `あなたの勝率なら、単勝は${fair.toFixed(1)}倍以上で得になります。` : `空欄なら、${b.model ? "サイトの予想" : "オッズの評価"}${b.start === b.site ? "" : "に補正を入れた値"}を使います。`}</p></div>
+  ${tunable(r) ? `<div class="tuneone"><h2>自分の補正</h2>${gist(x.voice?.said.get(h.no))}${pickers(h, r.course)}<p class="sub">1つにつき約2割動き、次のレースにも残ります。<a href="${x.base}-tune${h.no}">ほかの馬も直す</a></p></div>` : ""}
   <dl class="key3"><div><dt>勝つ確率</dt><dd class="n">${small(b.p[i])}</dd></div><div><dt>2着以内</dt><dd class="n">${pct(inOne(b, i, "quinella"))}</dd></div><div><dt>3着以内</dt><dd class="n">${pct(inOne(b, i, "trio"))}</dd></div></dl>
   ${reasonView(x, i)}
   ${form(h)}<div class="two"><section><h2>条件ごとの成績</h2><table class="data"><thead><tr><th>条件</th><th class="right">1-2-3-着外</th><th class="right">勝率</th><th class="right">3着内率</th></tr></thead><tbody>${row("通算", h.rec.all)}${row(r.surface, h.rec.surf)}${row(`${r.surface}${r.distance}m前後`, h.rec.dist)}${row(esc(r.course), h.rec.course)}${row(r.going === "良" ? "良馬場" : "稍重より悪い馬場", h.rec.going)}${row("今回の騎手", h.rec.jockey)}</tbody></table></section>

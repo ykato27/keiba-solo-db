@@ -4,7 +4,7 @@ import { AREA, areaOf, loadCal, loadCards, loadDays } from "./areas.js";
 import { context } from "./context.js";
 import { pull, tunable } from "./odds.js";
 import { pulls } from "./tune.js";
-import { cap, esc, monthDay, n, nm, pct, slash, startOf, store, today } from "./util.js";
+import { cap, esc, monthDay, more, n, nm, pct, slash, startOf, store, today } from "./util.js";
 
 const SURE = 20, TRY_DAYS = 35; // 判定に使う比。結果を取りに行くのは、地方のデータが消える30日を少し過ぎるまで
 const book = store("ledger", {}), CLEAN = { marks: {}, mine: {}, odds: null, real: {} }; // 自分のオッズ・勝率・印を使わないで計算する
@@ -67,16 +67,16 @@ export const ledgerOk = (v) => Object.values(v).every((k) => k && [undefined, "c
 const clock = (k) => `${k.on === k.day ? "" : `${slash(k.on)} `}${esc(k.at)}のオッズ`;
 export function keptLine(r, now = new Date()) { // 「補正」の画面に出す、このレースの記録の状態
   const k = book.read()[r.id], link = `<a href="#my">これまでの成績</a>`;
-  if (startOf(r) <= now) return k ? `発走時刻を過ぎました。発走前に残した予想（${clock(k)}）で採点します。このあと補正を変えても、残した予想は変わりません。${link}` : "発走時刻を過ぎました。発走前に補正した予想を残していないので、このレースは採点しません。";
-  return k ? `補正した予想を、${clock(k)}で残しました。発走までは、オッズか補正が変わるたびに入れ替えます。結果が出たら、サイトの予想と比べます。${link}` : "補正で確率が変わると、発走前の予想をこの端末に残し、結果が出たらサイトの予想と比べます。";
+  if (startOf(r) <= now) return k ? `発走時刻を過ぎました。発走前に残した予想（${clock(k)}）で採点します。${link}` : "発走時刻を過ぎました。発走前に補正した予想を残していないので、このレースは採点しません。";
+  return k ? `補正した予想を、${clock(k)}で残しました。結果が出たら、サイトの予想と比べます。${link}` : "補正すると、結果が出たあとにサイトの予想と比べます。";
 }
 const far = (v) => (v >= 100 ? "100以上" : v < .01 ? "0.01未満" : v.toFixed(v < 1 ? 2 : 1));
 export function ledgerView(now = new Date()) { // マイページに出す成績
   const all = book.read(), { done, ratio, mean, call, hits, wait: ours } = total(all), old = total(all, true), wait = [...ours, ...old.wait], lost = wait.filter((k) => now - begin(k) >= TRY_DAYS * 864e5).length, ahead = wait.length - lost, shift = Math.abs(mean * 100).toFixed(1), waiting = `${ahead ? `<p class="sub">結果を待っているのは${ahead}レースです。</p>` : ""}${lost ? `<p class="sub">結果を取れなかったのは${lost}レースです。地方競馬の結果は、30日以内にこのサイトを開くと取り込みます。</p>` : ""}`;
   const before = old.done.length ? `<p class="sub">以前の、数字で付けた補正は${old.done.length}レースで採点し、自分の的中は${old.hits[1]}、サイトの的中は${old.hits[0]}でした。いまの成績には混ぜていません。</p>` : "";
-  if (!done.length) return `<p class="sub">レースの「補正」で馬・騎手・競馬場を選ぶと、発走前の予想をこの端末に残し、結果が出たらサイトの予想と比べます。</p>${waiting}${before}`;
-  const say = call === "mine" ? "補正した予想の方が当たる、と言えるだけの差が付きました。ただし、馬券で勝てるとは限りません。" : call === "site" ? "補正しない方が当たる、と言えるだけの差が付きました。" : `まだ、どちらが当たるとは言えません。判定の値は${far(ratio)}です。先に20になれば補正した方、0.05になれば補正しない方が当たる、と判定します。補正が正しくても、1レースに1か所ずつなら700〜1,900レースかかる見込みです。`;
+  if (!done.length) return `<p class="sub">レースで「補正」を使うと、サイトの予想とどちらが当たるかを比べます。</p>${waiting}${before}`;
+  const say = call === "mine" ? "補正した予想の方が当たる、と言えるだけの差が付きました。ただし、馬券で勝てるとは限りません。" : call === "site" ? "補正しない方が当たる、と言えるだけの差が付きました。" : `まだ、どちらが当たるとは言えません。`;
   return `<dl class="key3"><div><dt>採点したレース</dt><dd class="n">${done.length}</dd></div><div><dt>自分の的中</dt><dd class="n">${hits[1]}</dd></div><div><dt>サイトの的中</dt><dd class="n">${hits[0]}</dd></div></dl>
   <p style="margin-top:12px">${shift === "0.0" ? "勝った馬に付けた確率は、補正してもほとんど変わっていません。" : `勝った馬に付けた確率は、補正すると1レースあたり平均で${n(shift)}%${mean > 0 ? "高く" : "低く"}なりました。`}</p><p class="sub">${say}</p>${waiting}${before}
-  <details class="fold"><summary>レースごとに見る</summary><section><p class="sub">勝った馬に付けた確率です。左がサイトの予想、右が補正した予想です。</p><ol class="recap">${done.slice(-20).reverse().map(({ id, area, day, place, res: v }) => `<li><span class="sub">${monthDay(day)} <a href="#${area}-${day}-${id}">${esc(place)}</a></span><span class="who">${cap(v.win)}<b>${nm(v.win)}</b></span><span class="n">${pct(v.site, 1)} → <b class="${v.ratio > 1 ? "plus" : v.ratio < 1 ? "minus" : ""}">${pct(v.mine, 1)}</b></span></li>`).join("")}</ol></section></details><p class="sub">残すのは、発走前に最後にこのサイトを開いていたときの予想です。自分の勝率と、自分で入れたオッズは使いません。</p>`;
+  <details class="fold"><summary>レースごとに見る</summary><section><p class="sub">勝った馬に付けた確率です。左がサイトの予想、右が補正した予想です。</p><ol class="recap">${done.slice(-20).reverse().map(({ id, area, day, place, res: v }) => `<li><span class="sub">${monthDay(day)} <a href="#${area}-${day}-${id}">${esc(place)}</a></span><span class="who">${cap(v.win)}<b>${nm(v.win)}</b></span><span class="n">${pct(v.site, 1)} → <b class="${v.ratio > 1 ? "plus" : v.ratio < 1 ? "minus" : ""}">${pct(v.mine, 1)}</b></span></li>`).join("")}</ol></section></details>${more("比べ方", `<p class="sub">比べるのは、発走前に最後にこのサイトを開いていたときの予想です。自分の勝率と、自分で入れたオッズは使いません。</p>${call ? "" : `<p class="sub">いまの判定の値は${far(ratio)}です。先に20になれば補正した方、0.05になれば補正しない方が当たる、と判定します。補正が正しくても、1レースに1か所ずつなら700〜1,900レースかかる見込みです。</p>`}`)}`;
 }

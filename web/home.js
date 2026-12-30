@@ -1,5 +1,5 @@
 // 「ホーム」と「マイページ」。開いて最初に、「本気で予想」と「遊び」のどちらかを選べるようにする。
-import { esc, n, cap, pct, yen, load, store, today, nm, spent, dayName, startOf } from "./util.js";
+import { esc, more, n, cap, pct, yen, load, store, today, nm, spent, dayName, startOf } from "./util.js";
 import { AREA, loadDays, loadCards, loadHorses, loadCal } from "./areas.js";
 import { answers, streak, sets, tally, career } from "./quiz.js";
 import { fans, fanRow, outings, choices, face, horseLink } from "./fans.js";
@@ -30,7 +30,7 @@ async function results(s, context) {
 async function trial() {
   const day = today(), a = answers(day), s = streak(), run = s > 1 ? `${n(s)}日連続です。` : "", live = (await waiting()) ? "選んだレースの結果を待っています。" : "";
   const done = a.length === 5 ? tally(await sets(day), a).me : null;
-  return `<section class="lead2"><h2>${done ? `今日の腕だめしは${n(done.hits)}/5的中` : "今日の腕だめし"}</h2><p>${done ? `${run}次の5問は明日の0時に出ます。` : `実際にあった5レースで、1着の馬を当てます。相手は、このサイトの予想です。${run}`}${live}</p><p class="row">${done ? `<a class="btn line" href="#quiz">結果を見る</a><a class="btn line" href="#duel">これから走る5レースに挑む</a>` : `<a class="btn line" href="#quiz">${a.length ? `${a.length + 1}問目から続ける` : "5問を解く"}</a><a class="btn line" href="#duel">これから走る5レースに挑む</a>`}</p></section>`;
+  return `<section class="lead2"><h2>${done ? `今日の腕だめしは${n(done.hits)}/5的中` : "今日の腕だめし"}</h2><p>${done ? `${run}次の5問は明日の0時に出ます。` : `過去の5レースで1着を当て、サイトの予想と勝負します。${run}`}${live}</p><p class="row">${done ? `<a class="btn line" href="#quiz">結果を見る</a><a class="btn line" href="#duel">これから走る5レースに挑む</a>` : `<a class="btn line" href="#quiz">${a.length ? `${a.length + 1}問目から続ける` : "5問を解く"}</a><a class="btn line" href="#duel">これから走る5レースに挑む</a>`}</p></section>`;
 }
 export async function fanList() {
   const all = fans(), at = (f) => f.area ?? "race", found = new Map(); await Promise.all(["race", "nar"].map(async (area) => { const list = all.filter((f) => at(f) === area); if (list.length) found.set(area, await outings(list, area)); }));
@@ -50,20 +50,20 @@ export async function homeView(context, pull) {
   const none = race ? "" : `<section><p class="off">${status(ix)}</p></section>`, first = [race, nar].filter(Boolean).flatMap((s) => s.list.map((r) => ({ r, area: s.area }))).sort((p, q) => startOf(p.r) - startOf(q.r))[0];
   const soon = first ? `次は${first.r.date === today() ? "" : `${dayName(first.r.date)} `}${n(esc(first.r.time))} ${esc(first.r.course)}${n(first.r.no)}Rです。` : ix ? "いまは、これから走るレースがありません。" : "";
   return `<div class="page home"><h1>本気で読む。3Dで遊ぶ。</h1>
-  <div class="ways"><a class="way" href="#${first ? `${first.area}-${first.r.date}` : "race"}"><span><b>本気で予想</b><span>本物のレースの勝つ確率と、買うか見送るかを見ます。</span>${soon && `<small>${soon}</small>`}</span><span class="btn">レースを選ぶ</span></a>
-  <a class="way play" href="#play"><img src="hero.webp" alt="" width="1600" height="640"><span><b>シミュレーションで遊ぶ</b><span>3Dで馬を走らせたり、過去のレースで腕だめしをします。馬券は関係ありません。</span></span><span class="btn line">遊びを選ぶ</span></a></div>
+  <div class="ways"><a class="way" href="#${first ? `${first.area}-${first.r.date}` : "race"}"><span><b>本気で予想</b><span>本物のレースで、買うか見送るかを決めます。</span>${soon && `<small>${soon}</small>`}</span><span class="btn">レースを選ぶ</span></a>
+  <a class="way play" href="#play"><img src="hero.webp" alt="" width="1600" height="640"><span><b>シミュレーションで遊ぶ</b><span>馬券とは関係なく、3Dや腕だめしで楽しみます。</span></span><span class="btn line">遊びを選ぶ</span></a></div>
   ${startLine()}
   <div class="split"><div>${off ? `${none}${res}` : `${none}${a}${b}`}</div><div><section><h2>推し馬</h2>${liked}</section>${quiz}${off ? "" : res}</div></div>
-  <section class="truth"><h2>この予想の実力</h2><p>過去5,784レースで試すと、どの買い方も、続けると使った金額より減りました。予想は楽しみのために使い、馬券は余裕のある金額で買ってください。<a href="#record">検証の結果を見る</a></p></section></div>`;
+  <section class="truth"><h2>この予想の実力</h2><p>過去5,784レースでは、どの買い方も<a href="#record">続けるとお金が減りました</a>。馬券は余裕のある金額で買ってください。</p></section></div>`;
 }
 export async function myView(wallet) {
   const looks = saved(), worn = Object.entries(looks).filter(([k]) => !k.startsWith("@")).reverse(), used = spent(wallet), c = career(), duels = counted((await review().catch(() => [])).flatMap((d) => d.open));
   return `<div class="page"><h1>マイページ</h1><div class="split"><div><section><h2>推し馬</h2>${await fanList()}<form class="find" id="find"><label>馬を探す<input name="word" type="search" placeholder="馬名の一部" autocomplete="off" minlength="2" required></label><button class="btn line small">探す</button></form><div data-found role="status"></div></section>
-  <section><h2>着せ替えた馬</h2>${worn.length ? `<ul class="fans">${worn.map(([name, v]) => { const body = `${face(name)}<span class="name">${nm({ name })}<small>${esc(v.from ?? "")}</small></span>`; return `<li>${LINK.test(v.at ?? "") ? `<a href="${esc(v.at)}">${body}</a>` : `<div>${body}</div>`}</li>`; }).join("")}</ul>` : `<p class="sub">まだありません。「遊ぶ」の「馬の着せ替え」から、馬と騎手の姿を変えられます。</p>`}</section></div>
-  <div><section><h2>腕だめしの成績</h2>${c.days ? `<dl class="key3"><div><dt>的中</dt><dd class="n">${c.hits}/${c.days * 5}</dd></div><div><dt>3着以内</dt><dd class="n">${c.hits + c.near}/${c.days * 5}</dd></div><div><dt>サイトの予想に</dt><dd class="n">${c.won}勝${c.days - c.won - c.even}敗</dd></div></dl>${c.even ? `<p class="sub">引き分けは${c.even}日です。</p>` : ""}` : `<p class="sub">5問を解き終えた日から、成績がたまります。</p>`}${duels.length ? `<p>これから走るレースの挑戦は${n(duels.length)}レース中${n(duels.filter((v) => v.res.me === 1).length)}レース的中です。</p>` : ""}<p class="row"><a class="btn line small" href="#quiz">今日の5問</a><a class="btn line small" href="#duel">これから走る5レース</a></p></section>
+  <section><h2>着せ替えた馬</h2>${worn.length ? `<ul class="fans">${worn.map(([name, v]) => { const body = `${face(name)}<span class="name">${nm({ name })}<small>${esc(v.from ?? "")}</small></span>`; return `<li>${LINK.test(v.at ?? "") ? `<a href="${esc(v.at)}">${body}</a>` : `<div>${body}</div>`}</li>`; }).join("")}</ul>` : `<p class="sub">まだありません。「遊ぶ」の「馬の着せ替え」で変えられます。</p>`}</section></div>
+  <div><section><h2>腕だめしの成績</h2>${c.days ? `<dl class="key3"><div><dt>的中</dt><dd class="n">${c.hits}/${c.days * 5}</dd></div><div><dt>3着以内</dt><dd class="n">${c.hits + c.near}/${c.days * 5}</dd></div><div><dt>サイトの予想に</dt><dd class="n">${c.won}勝${c.days - c.won - c.even}敗</dd></div></dl>${c.even ? `<p class="sub">引き分けは${c.even}日です。</p>` : ""}` : `<p class="sub">5問を解くと、成績が出ます。</p>`}${duels.length ? `<p>これから走るレースの挑戦は${n(duels.length)}レース中${n(duels.filter((v) => v.res.me === 1).length)}レース的中です。</p>` : ""}<p class="row"><a class="btn line small" href="#quiz">今日の5問</a><a class="btn line small" href="#duel">これから走る5レース</a></p></section>
   <section><h2>自分の補正の成績</h2>${ledgerView()}</section>
-  <section><h2>今月の馬券</h2><p>上限${yen(wallet.limit)}円のうち、${yen(used)}円を使いました。<a href="#money">記録と上限を見る</a></p></section>
-  <section><h2>記録の引っ越しと控え</h2><p class="sub">記録は、すべてこの端末の中だけにあります。長く開かないと、端末の設定によっては消えることがあります。ホーム画面に追加しておくと消えにくくなります。</p><p class="row"><button class="btn line small" data-backup>控えを保存する</button><label class="btn line small">控えから戻す<input type="file" accept="application/json" data-restore class="sr"></label></p><p class="sub" data-kept role="status"></p></section>
+  <section><h2>今月の馬券</h2><p>${n(yen(used))}円 / 上限${n(yen(wallet.limit))}円　<a href="#money">記録と上限</a></p></section>
+  <section><h2>記録の引っ越しと控え</h2><p class="sub">記録はこの端末の中だけにあり、長く開かないと消えることがあります。</p><p class="row"><button class="btn line small" data-backup>控えを保存する</button><label class="btn line small">控えから戻す<input type="file" accept="application/json" data-restore class="sr"></label></p><p class="sub" data-kept role="status"></p>${more("消えにくくするには", `<p class="sub">このサイトを、端末のホーム画面に追加しておくと消えにくくなります。</p>`)}</section>
   <section><h2>予想について</h2><ul class="links"><li><a href="#start">はじめての方へ（使い方）</a></li><li><a href="#record">予想の実績と検証の結果</a></li><li><a href="#how">AIは何を見ているか</a></li><li><a href="#guide">買い方の考え方と用語</a></li></ul></section></div></div></div>`;
 }
 // 控え。この端末の記録を1つのファイルにまとめる

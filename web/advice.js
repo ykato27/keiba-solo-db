@@ -46,7 +46,7 @@ export function autoView(x, judge) {
     <details class="fold"><summary>期待値を見る</summary>${numbers(x, m)}</details>
     ${own ? "" : `<details class="fold"><summary>この買い目にした理由</summary>${why(x, p, cover)}</details>`}
     <details class="fold" ${own ? "open" : ""}><summary>ほかの券種と比べる</summary><section><p class="sub">押すと、その券種だけの買い目に変わります。</p><p class="phead"><span>券種</span><span>${times(want.aim)}の確率</span><span>点数と払戻の見込み</span></p>
-    ${p.compare.map((c) => { const l = c.legs[0], w = c.tickets.map((t) => t.stake * b.pay(t.t, t.key)), lo = Math.min(...w), hi = Math.max(...w); return `<button class="pick" data-type="${l.t}" aria-pressed="${m === c || (!own && m.legs.length === 1 && l.t === lead.t)}"><b>${NAME[l.t]}</b>${n(c.at[want.aim] < .0005 ? "0%" : small(c.at[want.aim]))}<span class="sub">${c.tickets.length}点、当たると約${yen(lo)}${hi - lo > 99 ? `〜${yen(hi)}` : ""}円</span>${icon("M5 12l5 5 9-10")}</button>`; }).join("")}</section></details>`);
+    ${p.compare.map((c) => { const l = c.legs[0], w = c.tickets.map((t) => t.stake * b.pay(t.t, t.key)), lo = Math.min(...w), hi = Math.max(...w); return `<button class="pick" data-type="${l.t}" aria-pressed="${m === c || (!own && m.legs.length === 1 && l.t === lead.t)}"><b>${NAME[l.t]}</b>${n(c.at[want.aim] < .0005 ? "0%" : small(c.at[want.aim]))}<span class="sub">${c.tickets.length}点、当たると<wbr><span class="nb">約${yen(lo)}${hi - lo > 99 ? "〜" : "円"}</span>${hi - lo > 99 ? `<wbr><span class="nb">${yen(hi)}円</span>` : ""}</span>${icon("M5 12l5 5 9-10")}</button>`; }).join("")}</section></details>`);
 }
 
 // おすすめの理由。そのレースの数字だけで説明する

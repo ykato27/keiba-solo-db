@@ -131,8 +131,8 @@ uv run python -m keiba.names                # 馬と騎手の日本語名（Wiki
 | `experiments/` | 予想と買い方を選ぶまでに行った比較。決まりと経過、採点のコード |
 | `web/` | 画面。`app.js` が画面の切り替えと操作の受け口、`list.js` がレースの一覧、`race.js` が1レースの画面で、中身は `advice.js`（予想）、`card.js`（出馬表）、`build.js`（買い目を組む）、`classic.js`（名レース）。そのもとになるのが、`areas.js`（中央と地方のデータの場所）、`odds.js`（直前オッズ）、`context.js`（1レース分の計算）、`desk.js`（端末に残す記録と選択）。`stake.js` が買うか見送るかの判定、`plan.js` が買い目、`sim.js` がレースの展開の計算。3Dは、`avatar.js` が馬、`course.js` が走る道、`world.js` が競馬場、`race3d.js` が撮影、`film.js` が仕上げ、`band.js` が発走前の楽隊、`poster.js` が一覧の絵。`sound.js` が音の合成、`fanfare.js` がファンファーレ集、`tune.js` が自分の補正、`paper.js` が「毎回1万円」、`voices.js` が陣営のコメント、`chat.js` と `booth.js` が「AIの実況席」、`program.js` と `oracle.js` が「予言の生中継」、`ledger.js` が補正した予想の記録と採点、`why.js` が予想の理由とそのガイド、`talk.js` が実況、`worlds.js` と `model.js` が「1,000回走らせる」、`play.js` が「遊ぶ」と「はじめての方へ」、`move.js` が前のURLからの記録の引き継ぎ |
 | `avatar/` | 3Dの馬と騎手、走る動き、競馬場、質感の画像を作るコード |
-| `server/` | 合言葉のある人にだけ画面を配る Cloudflare Worker。`raceday.js` が直前オッズの記録、`paper.js` が合言葉ごとの「毎回1万円」の記録と採点、`entry/` は公開用のURLの入口 |
-| `scripts/` | 実績の集計、発走前の判定の採点（`forward.mjs`）、もとの予想と改良案の混ぜ方（`blend.mjs`）、合言葉の登録、3D描画の部品（three.js）のまとめ |
+| `server/` | 合言葉のある人にだけ画面を配る Cloudflare Worker。`raceday.js` が直前オッズの記録、`paper.js` が合言葉ごとの「毎回1万円」の記録と採点、サイトを開いた日、`entry/` は公開用のURLの入口 |
+| `scripts/` | 実績の集計、発走前の判定の採点（`forward.mjs`）、もとの予想と改良案の混ぜ方（`blend.mjs`）、合言葉の登録と友人の招待（`invite.mjs`）、3D描画の部品（three.js）のまとめ |
 | `reports/` | 検証の結果 |
 | `tests/` | 結果が予想に混ざらないことなどの試験 |
 

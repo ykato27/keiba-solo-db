@@ -1,0 +1,28 @@
+{
+ "races": 213,
+ "runners": 3510,
+ "with_comment": 3411,
+ "top3": {
+  "weight": 0.0675,
+  "se": 0.0642,
+  "low": -0.0583,
+  "high": 0.1933,
+  "gain_per_race": -0.00037,
+  "gain_ci": [
+   -0.01011,
+   0.00908
+  ]
+ },
+ "win": {
+  "weight": -0.0919,
+  "se": 0.1078,
+  "low": -0.3032,
+  "high": 0.1194,
+  "gain_per_race": -0.00366,
+  "gain_ci": [
+   -0.0107,
+   0.0035
+  ]
+ },
+ "corr_with_market": 0.209
+}

@@ -19,7 +19,8 @@ import { esc, n, icon, monthDay, slash, startOf, toPlay } from "./util.js";
 // いま出ている予想が、いつのオッズと馬場で計算した値か
 const NEXT = "発走の30分前から更新します。";
 function basis({ r, m, now }) {
-  if (!soon(r)) return r.nar ? "発走前の最後のオッズ（単勝とほかの券種）で計算した値です。近走や騎手の成績と、結果は使っていません。" : r.early ? "発走前に出した予想に、確定オッズを当てはめた値です。結果は使っていません。" : "前日までの成績と確定オッズから、レースのあとに計算した値です。結果は使っていません。";
+  if (!soon(r) && m.odds) return "あなたが入れたオッズで計算した値です。"; // 終わったあとに直しても、サイトの予想だったようには見せない
+  if (!soon(r)) return r.nar ? `発走前の最後のオッズ${r.last?.share ? "（単勝とほかの券種）" : "（単勝）"}で計算した値です。近走や騎手の成績と、結果は使っていません。` : r.early ? "発走前に出した予想に、確定オッズを当てはめた値です。着順は使わず、競走中止・失格の馬は除いています。" : "前日までの成績と確定オッズから、レースのあとに計算した値です。着順は使わず、競走中止・失格の馬は除いています。";
   const odds = m.odds ? "オッズは、あなたが入れた値です。" : `オッズは${now ? "今日" : `${slash(r.asOfDay)} `}${esc(now?.asOf || r.asOf)}時点です。`, started = startOf(r) < new Date();
   if (r.nar) return "予想はオッズだけで計算し、近走や騎手の成績は使っていません。" + (started ? `発走時刻を過ぎました。結果は翌日の朝に入ります。${odds}` : `${odds}${NEXT}`);
   return `${started ? `発走時刻を過ぎました。結果はまだ取り込んでいません。${odds}` : `${odds}${now ? "" : NEXT}`}馬場は${r.goingFrom ? `${slash(r.goingFrom)}と同じ${esc(r.going)}` : "良"}、天気は晴れとしています。`;

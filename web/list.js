@@ -9,7 +9,7 @@ const feel = (r) => { const s = r.horses.map((h) => 1 / h.odds), top = Math.max(
 const months = (days) => Object.entries(Object.groupBy(days, (d) => `${+d.date.slice(0, 4)}年${+d.date.slice(5, 7)}月`));
 export const coursesOf = (cards) => [...new Set(cards.map((r) => r.course))];
 // 終わったレースは、予想の1番手とその勝つ確率、実際の着順を並べる
-const answer = (r, cal) => { const v = firstOf(r, cal); return v ? `<span class="was">${cap(v.h)}<span class="n">${pct(v.p)}</span>${v.h.finish ? `<b class="n came ${v.h.finish < 4 ? "in3" : ""}">${v.h.finish}<small>着</small></b>` : `<b class="n">―</b>`}</span>` : `<span class="feel">オッズなし</span>`; };
+const answer = (r, cal) => { const v = firstOf(r, cal); return v ? `<span class="was"><span class="sr">予想の◎と勝つ確率、結果</span>${cap(v.h)}<span class="n">${pct(v.p)}</span>${v.h.finish ? `<b class="n came ${v.h.finish < 4 ? "in3" : ""}">${v.h.finish}<small>着</small></b>` : `<b class="n">―</b>`}</span>` : `<span class="feel">${r.horses.length < 5 ? "5頭未満" : "オッズなし"}</span>`; };
 // now は開いているレース、area と place は見ている主催と競馬場
 export function listView({ area, place, days, day, cards, now, cal }) {
   const at = days.indexOf(day), here = cards.filter((r) => r.course === place), done = here.some(ended);

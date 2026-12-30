@@ -9,7 +9,7 @@ const FRONT = -1, BACK = 1; // 道中の先頭を行ったときと、最後方�
 let now = null, kept = null; // いま開いている画面と、3Dを見て戻ったときのための控え
 export function worldsView(x) {
   const race = field(x, x.r.going); return `<div class="worlds"><div class="stage paper" data-worlds><canvas role="img" aria-label="1,000回の結果を、勝った馬ごとに玉で積み上げた図"></canvas><div class="towers" role="group" aria-label="馬ごとの勝った回数" hidden>${race.horses.map((h, i) => `<button data-tower="${i}">${cap(h)}<b class="n"></b><em class="n"></em><span class="sr">${nm(h)}</span></button>`).join("")}</div><p class="wait" role="status">競馬場を組み立てています</p><div class="runline" hidden><p></p><button class="btn line small" data-skip>結果まで飛ばす</button></div><small class="credit">地図 © OpenStreetMap contributors</small></div><div class="tell" aria-live="polite"></div></div>
-  <p class="sub">「もしも」の結果は目安で、サイトの予想には使っていません。</p>${more("計算のしかた", `<p class="sub">勝つ回数は、予想の「勝つ確率」とほぼ同じ割合になります。1,000回でも、偶然で多少ずれます。「もしも」は、位置取りと馬場の過去の傾向から計算しています。</p>`)}`;
+  <p class="sub">シミュレーションで、実際の結果ではありません。「もしも」は目安です。</p>${more("計算のしかた", `<p class="sub">勝つ回数は、予想の「勝つ確率」とほぼ同じ割合になります。1,000回でも、偶然で多少ずれます。「もしも」は、位置取りと馬場の過去の傾向から計算した値で、サイトの予想には使っていません。</p>`)}`;
 }
 export async function mountWorlds(x, root) {
   now?.stop(); now = null; const box = root.querySelector("[data-worlds]"); if (!box) return; const my = (now = { stop() {} }), $ = (s) => root.querySelector(s), tell = $(".tell"), wait = box.querySelector(".wait");

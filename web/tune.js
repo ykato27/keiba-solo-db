@@ -42,7 +42,7 @@ export function tuneView(x, open, kept = "") { // kept は、発走前に残し�
   if (!open) return `<h2>自分の補正</h2><p class="sub">補正できるのは、これから走るレースだけです。</p>`;
   const order = b.site.map((_, i) => i).sort((i, j) => b.site[j] - b.site[i]), show = picked.horse === undefined ? (hs.find((h) => h.no === x.tuning) ?? hs[order[0]]).no : picked.horse; // 開いておく馬。選んでいなければ、リンクで指した馬か、いちばん上の馬
   return `<div class="lead tunehead"><h2>自分の補正</h2>${chosen(hs, course, all) ? `<button class="btn line small" data-untune>すべて戻す</button>` : ""}</div>
-  <p class="sub">AIが見ていない理由がある馬だけ、上げ下げします。1つにつき約2割動きます。</p>
+  <p class="sub">${r.nar ? "地方の予想は、オッズだけで計算しています。" : "AIが見ていない理由がある馬だけ、上げ下げします。"}1つにつき約2割動きます。</p>
   ${more("補正のしくみ", `<p class="sub">勝つ確率が10%の馬なら、1つ選ぶと約12%か約8%になります。次のレースにも残り、騎手は、その騎手が乗るすべての馬に効きます。</p><p class="sub">${r.nar ? "地方のサイトの予想は、オッズだけから計算しています。人気に表れていない" : "過去の着順、騎手の成績、競馬場ごとの成績は、サイトの予想に入っています。それだけでは分からない"}理由がある所だけを選んでください。補正すると当たりやすくなるかは、まだ分かっていません。「すべて戻す」は、ここに出ている馬と騎手の補正を、ほかのレースの分も含めて消します。</p>`)}
   ${hasOld(all) ? `<p class="sub mineon">以前の数字の補正は、予想に入れていません。<button class="btn line small" data-unold>以前の補正を消す</button></p>` : ""}
   <div class="adjust">${order.map((i) => { const h = hs[i], was = b.site[i], now = b.p[i], mark = tags(h, course, all); return `<details name="tune" data-tuning="${h.no}" ${h.no === show ? "open" : ""}><summary>${cap(h)}<span class="name">${nm(h)}<small>${mark || jn(h.jockey)}</small></span><span class="n was">${small(was)}${Math.abs(now - was) >= 5e-4 ? ` → <b class="${!mark ? "" : now > was ? "plus" : "minus"}">${small(now)}</b>` : ""}</span></summary>${gist(x.voice?.said.get(h.no))}${pickers(h, course, all)}</details>`; }).join("")}</div>${kept && `<p class="sub" style="margin-top:16px">${kept}</p>`}`;

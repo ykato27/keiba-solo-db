@@ -33,7 +33,7 @@ export function reasonView(x, i) {
   const all = parts(h); if (!all) return `<section class="reason">${head}<p>${LEAD[turn(was, now)]}。内訳は、このレースには残っていません。</p>${guide}</section>`;
   const big = all.filter((p) => Math.abs(p.by) >= LEAST), rest = all.filter((p) => !big.includes(p)), most = Math.max(...all.map((p) => Math.abs(p.by)), .05);
   return `<section class="reason">${head}<p>${LEAD[turn(was, now)]}。${big.length ? "" : "どのデータも、ほとんど動かしていません。"}</p>
-  ${big.length ? list(big, most) : ""}<p class="sub">AIが何に反応したかです。勝ち負けの原因とは限りません。</p>${more("数字の見かた", `<p class="sub">＋10%は、そのデータを見たことで、勝つ見込みが1.1倍になったという意味です。同じレースの馬の平均と比べています。${rest.length ? `${rest.map((p) => p.name).join("、")}は、影響が1%未満です。` : ""}</p>`)}${guide}</section>`;
+  ${big.length ? list(big, most) : ""}<p class="sub">＋10%は、1.1倍という意味です。勝ち負けの原因とは限りません。</p>${more("数字の見かた", `<p class="sub">そのデータを見たことで、勝つ見込みが何倍になったかです。同じレースの馬の平均と比べています。${rest.length ? `${rest.map((p) => p.name).join("、")}は、影響が1%未満です。` : ""}</p>`)}${guide}</section>`;
 }
 
 // レースの中で、オッズと見方が大きく違う馬。上と下を2頭ずつまで
@@ -41,7 +41,7 @@ export function gapView(x) {
   const { b, hs } = x; if (!b.model) return "";
   const rows = hs.map((h, i) => ({ h, was: b.market[i], now: b.site[i], by: b.site[i] / b.market[i] - 1 })).filter((v) => Math.max(v.was, v.now) >= .03 && Math.abs(v.by) >= .05).sort((p, q) => q.by - p.by), pick = [...rows.filter((v) => v.by > 0).slice(0, 2), ...rows.filter((v) => v.by < 0).slice(-2)];
   const why = (v) => { const p = parts(v.h)?.find((q) => q.by * v.by > 0 && Math.abs(q.by) >= LEAST); return p ? `主に「${p.name}」` : ""; };
-  return `<section class="gaps"><h2>オッズと見方が違う馬</h2>${pick.length ? `<p class="sub">左がオッズの評価、右がサイトの予想です。</p><ul>${pick.map((v) => `<li><a href="${x.base}-h${v.h.no}">${cap(v.h)}<span class="name">${nm(v.h)}<small>${why(v)}</small></span><span class="n">${small(v.was)} → <b class="${v.by > 0 ? "plus" : "minus"}">${small(v.now)}</b></span></a></li>`).join("")}</ul>` : `<p class="sub">どの馬もオッズとほぼ同じ見方です。</p>`}<p><a href="#how">AIは何を見ているか</a></p></section>`;
+  return `<section class="gaps"><h2>オッズと見方が違う馬</h2>${pick.length ? `<p class="sub">左がオッズの評価、右がサイトの予想です。</p><ul>${pick.map((v) => `<li><a href="${x.base}-h${v.h.no}">${cap(v.h)}<span class="name">${nm(v.h)}<small>${why(v)}</small></span><span class="n">${small(v.was)} → <b class="${v.by > 0 ? "plus" : "minus"}">${small(v.now)}</b></span></a></li>`).join("")}</ul>` : `<p class="sub">どの馬もオッズとほぼ同じ見方です。</p>`}</section>`;
 }
 
 // ---- ガイド。I は experiments/influence.py が測った数字（influence.json）-------------------------------
@@ -57,6 +57,6 @@ export function howView(I) {
   <div><section><h2>当たりやすくなったか</h2><dl class="key3"><div><dt>AIの1番手が勝った</dt><dd class="n">${pct(I.hit.model, 1)}</dd></div><div><dt>1番人気が勝った</dt><dd class="n">${pct(I.hit.market, 1)}</dd></div></dl><p class="after">良くなっていますが、わずかです。続けて買うと<a href="#record">お金は減りました</a>。</p><p class="sub">この期間のレースは改良にも使ったので、実際より良く見えている可能性があります。</p>
   ${more("データごとの効き目", `<p class="sub">勝った馬に付けた確率は、オッズだけの予想より平均で${lift(I.gain)}高くなりました。10%の馬なら${(10 * Math.exp(I.gain)).toFixed(1)}%になる差です（95%の範囲は${lift(I.gain_ci[0])}〜${lift(I.gain_ci[1])}）。</p><p class="sub">${clear.length ? `上積みが見えたのは${clear.map((g) => `「${g.name}」（${lift(g.gain)}）`).join("、")}です。${vague.length ? `${some(vague)}は、当たりやすくなったとまでは言えません。` : ""}10のまとまりを同時に見ているので、1つずつの差は目安です。` : "データごとに分けると差が小さく、どれが役に立ったとまでは言えません。"}</p>`)}</section>
   <section><h2>AIが見ていないもの</h2><ul class="unseen"><li>馬体重とパドック</li><li>調教</li><li>調教師や騎手のコメント</li><li>当日の天気と馬場</li><li>同じ日の前のレース</li></ul>${more("馬場と天気の扱い", `<p class="sub">馬場は2日前までの開催から借り（なければ良）、天気は晴れとして計算します。</p>`)}</section>
-  <section><h2>自分で直すかの目安</h2><dl class="advise"><div><dt>AIが見ていないことを知っている</dt><dd class="plus">直す</dd></div><div><dt>近走や騎手など、AIがもう見ている</dt><dd>直さない</dd></div><div><dt>理由に納得できる</dt><dd>直さない</dd></div></dl><p class="sub">直すときは、レースの「補正」か、馬のページの「自分の勝率」を使います。</p></section>
+  <section><h2>自分で直すかの目安</h2><dl class="advise"><div><dt>AIが見ていないことを知っている</dt><dd class="plus">直す</dd></div><div><dt>AIがもう見ている（中央の近走や騎手など）</dt><dd>直さない</dd></div><div><dt>理由に納得できる</dt><dd>直さない</dd></div></dl><p class="sub">直すときは、レースの「補正」か、馬のページの「自分の勝率」を使います。</p></section>
   <section><h2>地方競馬は、オッズだけで予想</h2><p class="sub">近走や騎手の成績は使いません。</p>${more("使わない理由", `<p class="sub">単勝に加えて、馬単・3連単・馬連・ワイド・3連複の売れ方を合わせて計算します。5年分の成績を足しても、正確さはほとんど変わりませんでした。</p>`)}<p><a href="#guide">買い方と計算のしかた</a></p></section></div></div></div>`;
 }

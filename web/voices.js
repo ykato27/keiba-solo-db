@@ -23,7 +23,7 @@ export function voiceView(x) {
   const { hs, b, voice, r } = x, open = tunable(r); if (!voice) return `<p class="empty">コメントはありません。G1などの大きなレースだけ、2日ほど前から載ります。</p>`;
   const said = b.site.map((_, i) => i).filter((i) => voice.said.has(hs[i].no)).sort((i, j) => b.site[j] - b.site[i]);
   return `<h2>調教師と騎手のコメント</h2>
-  <p class="sub">英語の記事を、AIが短く言いかえました。まちがいが混ざることがあります。${/^https:\/\/japanracing\.jp\//.test(voice.url) ? `<a href="${esc(voice.url)}" target="_blank" rel="noopener noreferrer">元の記事</a>` : ""}</p>
-  ${more("サイトの予想には入っていません", `<p class="sub">過去の大レース213回で試しましたが、予想が良くなるとは確かめられませんでした。${open ? "気になる馬は「予想に反映」から、自分で上げ下げできます。" : ""}</p>`)}
+  <p class="sub">英語の記事を、AIが短く言いかえました。まちがいが混ざることがあり、サイトの予想には入れていません。${/^https:\/\/japanracing\.jp\//.test(voice.url) ? `<a href="${esc(voice.url)}" target="_blank" rel="noopener noreferrer">元の記事</a>` : ""}</p>
+  ${more("予想に入れない理由", `<p class="sub">過去の大レース213回で試しましたが、予想が良くなるとは確かめられませんでした。${open ? "気になる馬は「予想に反映」から、自分で上げ下げできます。" : ""}</p>`)}
   <ol class="voices">${said.map((i) => { const h = hs[i]; return `<li><div class="horse2 plain">${cap(h)}<span class="name">${nm(h)}<small>${jn(h.jockey)}　勝つ確率${pct(b.p[i], 1)}</small></span>${open ? `<a class="btn line small" href="${x.base}-tune${h.no}" aria-label="${nm(h)}を予想に反映">予想に反映</a>` : ""}</div>${gist(voice.said.get(h.no))}</li>`; }).join("")}</ol>`;
 }

@@ -2,6 +2,7 @@
 import { NAME, ORDERED } from "./plan.js";
 import { settle } from "./context.js";
 import { all } from "./desk.js";
+import { badge, toPlay } from "./mode.js";
 import { inside, esc, n, icon, cap, yen, podium, topThree } from "./util.js";
 
 export const filmButton = (id, name, thumb) => { const face = `${icon("M8 5l11 7-11 7z")}<span><b>レース映像を見る</b><small>JRA公式チャンネル（YouTube）</small></span>`;
@@ -23,7 +24,7 @@ export function duel(x) {
 }
 export function classicList(cards) {
   const done = cards.filter((r) => all[r.id]?.duel?.open).map((r) => { const w = settle(r, all[r.id].duel.bets); return [w.reduce((a, t) => a + t.stake, 0), w.reduce((a, t) => a + t.back, 0)]; }), stake = done.reduce((a, d) => a + d[0], 0), back = done.reduce((a, d) => a + d[1], 0), years = [...new Set(cards.map((r) => r.date.slice(0, 4)))];
-  return `<h1>名レース</h1><p class="sub">買い目を決めてからJRA公式の映像を見て、実際の払戻で答え合わせできます。絵は1番人気の馬です。</p><p><a href="#fanfare">ファンファーレ集を聞く</a></p>
+  return `${toPlay}${badge("play")}<h1>名レース</h1><p class="sub">買い目を決めてからJRA公式の映像を見て、実際の払戻で答え合わせできます。絵は1番人気の馬です。</p>
   ${done.length ? `<dl class="key3"><div><dt>予想したレース</dt><dd class="n">${done.length}</dd></div><div><dt>的中</dt><dd class="n">${done.filter((d) => d[1]).length}回</dd></div><div><dt>収支</dt><dd class="n ${back >= stake ? "good" : ""}">${back >= stake ? "+" : "−"}${yen(Math.abs(back - stake))}円</dd></div></dl>` : ""}
   ${years.map((y) => `<section><h2>${n(y)}年</h2><div class="posters">${cards.filter((r) => r.date.startsWith(y)).map((r) => { const d = all[r.id]?.duel, w = d?.open ? settle(r, d.bets).reduce((a, t) => a + t.back, 0) : null; return `<a class="poster ${r.surface === "芝" ? "" : "dirt"}" href="#classic-${r.id}">${d?.open && inside ? `<img src="https://i.ytimg.com/vi/${r.video}/hqdefault.jpg" alt="" loading="lazy">` : `<canvas data-poster="${r.id}" aria-hidden="true"></canvas>`}<span class="state ${w ? "" : "miss"}">${w === null ? (d ? "映像待ち" : "") : w ? `的中 ${yen(w)}円` : "外れ"}</span><b>${esc(r.name)}</b><small>${esc(r.course)} ${r.surface}${r.distance}m　${r.horses.length}頭</small></a>`; }).join("")}</div></section>`).join("")}`;
 }

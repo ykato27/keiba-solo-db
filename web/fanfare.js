@@ -1,6 +1,7 @@
 // ファンファーレ集。YouTubeの公式の埋め込みで、まとめ動画の中のその曲だけを再生する。音も動画も写しは持たない。
 // 曲名と開始の秒は、動画の画面に出る曲名を1つずつ見て決めた（2026-12-29）。動画が差し替わったら合わなくなるので、そのときは直す。
-import { esc, icon, n } from "./util.js";
+import { esc, n } from "./util.js";
+import { badge, toPlay } from "./mode.js";
 
 const FILM = {
   jra: { id: "ch0tNGGgs-4", by: "EtchuHorse", title: "【JRA】中央競馬 ファンファーレ集" },
@@ -53,7 +54,7 @@ export const watch = (t) => `https://www.youtube.com/watch?v=${t.id}${t.start ? 
 export function fanfareView(inside) {
   const key = (t) => (inside ? `<button data-tune="${t.key}" aria-pressed="false">${esc(t.short)}</button>` : `<a href="${watch(t)}" target="_blank" rel="noopener">${esc(t.short)}</a>`);
   const area = (list, all) => list.map(([course, by]) => `<div class="tune"><h3>${esc(course)}${by ? `<small>作曲 ${esc(by)}</small>` : ""}</h3><div class="wrap">${all.filter((t) => t.course === course).map(key).join("")}</div></div>`).join("");
-  return `<div class="page solo"><a class="back" href="#classic">${icon("M15 5l-7 7 7 7")}名レース一覧</a><h1>ファンファーレ集</h1><p class="sub">中央${n(jra.length)}曲と地方${n(nar.length)}曲を、競馬場とレースの格で選んで聞けます。再生はYouTubeの動画で、音が出ます。</p>
+  return `<div class="page solo">${toPlay}${badge("play")}<h1>ファンファーレ集</h1><p class="sub">中央${n(jra.length)}曲と地方${n(nar.length)}曲を、競馬場とレースの格で選んで聞けます。再生はYouTubeの動画で、音が出ます。</p>
   <div class="tunes">${inside ? `<div class="player"><div class="film" data-player><p>聞きたい曲を選んでください</p></div><p class="sub" data-playing role="status"></p></div>` : ""}<div>
   <section><h2>中央競馬</h2><p class="sub">2023年にまとめられた動画です。</p>${area(JRA, jra)}</section>
   <section><h2>競馬場での生演奏</h2><div class="tune"><div class="wrap">${live.map((t) => key({ ...t, short: `${t.name}　${t.who}` })).join("")}</div></div></section>

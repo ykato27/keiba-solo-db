@@ -75,7 +75,7 @@ export function dressView(x, no) {
   <div class="seg rooms" role="group" aria-label="着せ替える場所">${ROOM.map(([id, t]) => `<button type="button" data-room="${id}" aria-pressed="${id === room}">${t}</button>`).join("")}</div>
   ${ROOM.map(([id, , , list]) => `<div class="closet" data-panel="${id}" ${id === room ? "" : "hidden"}>${list.map((it) => item(it, k)).join("")}</div>`).join("")}
   <p class="sub">選ぶとすぐ保存します。馬の姿はこの馬が出るレースすべて、騎手の姿はこの騎手が乗る馬すべてに反映されます。騎手の顔・体つき・髪型は想像で、ご本人に似せたものではありません。</p>
-  <p class="row"><a class="btn line" href="${x.base}-run">この姿で3Dレースに出す</a><button type="button" class="btn line" data-undress="${esc(h.name)}" ${all()[h.name] ? "" : "disabled"}>馬を元に戻す</button><button type="button" class="btn line" data-undress="@${esc(h.jockey)}" ${all()[`@${h.jockey}`] ? "" : "disabled"}>騎手を元に戻す</button></p></form></div>`;
+  <p class="row"><a class="btn line" href="${x.base}-run">この姿で走らせる</a><button type="button" class="btn line" data-undress="${esc(h.name)}" ${all()[h.name] ? "" : "disabled"}>馬を元に戻す</button><button type="button" class="btn line" data-undress="@${esc(h.jockey)}" ${all()[`@${h.jockey}`] ? "" : "disabled"}>騎手を元に戻す</button></p></form></div>`;
 }
 // おまかせ。2〜3色でまとめ、馬の毛色と白斑は変えない
 const any = (a) => a[Math.floor(Math.random() * a.length)], maybe = (p, v, other = "なし") => (Math.random() < p ? v : other);

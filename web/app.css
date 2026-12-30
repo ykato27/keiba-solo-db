@@ -244,3 +244,16 @@ button.filmlink{width:100%;border:0;font:inherit;text-align:left;cursor:pointer}
 .adjust{list-style:none;padding:0;margin-top:12px}.adjust li{padding:4px 0 14px;border-bottom:1px solid var(--line)}.adjust .horse2{border:0;min-height:52px}.was{white-space:nowrap}
 .tuneone{margin:16px 0 4px}.tuneone .sub{margin-top:8px}
 @media(max-width:480px){.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.steps>div{grid-template-columns:40px 1fr 40px;row-gap:2px}.steps span{grid-column:1/-1;text-align:center}.steps .n{font-size:.9375rem}}
+
+/* 「本気で予想」と「遊び」。塗りの札が本気、破線の札が遊び。色だけに頼らず、形と言葉でも分ける */
+.tabs{grid-template-columns:repeat(4,1fr)}@media(min-width:900px){.tabs{grid-template-columns:repeat(4,auto)}}
+.mode{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:.8125rem;line-height:1.5;color:var(--sub)}.mode b{padding:1px 10px;border:1px solid var(--ink);border-radius:8px;color:var(--ink);font-weight:600;white-space:nowrap}.mode.real b{background:var(--ink);color:var(--bg)}.mode.play b{border-style:dashed}
+.mode+h1,.mode+h2{margin-top:8px}
+.ways{display:grid;gap:16px;margin-top:20px}.way{display:grid;align-content:start;gap:8px;margin:0;padding:20px;border-radius:12px;border:1px solid var(--line);overflow:hidden}.way.real{background:var(--soft)}.way.play{border:1px dashed var(--mark)}.way h2,.show .hero b{font-size:1.5rem}.way .mode+h2{margin-top:0}.way img{display:block;width:calc(100% + 40px);max-width:none;height:120px;margin:-20px -20px 8px;object-fit:cover;object-position:62% 70%}.way>:last-child{margin-top:8px}
+.startline{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 24px;margin-top:16px;padding:12px 0;border-block:1px solid var(--line);font-size:.9375rem}.startline b{margin-right:12px}.startline .row{align-items:center;gap:20px}.startline button{min-height:44px;padding:0 8px;border:0;background:none;color:var(--sub);cursor:pointer}
+.sides{margin:16px 0 12px;max-width:480px}.sides a{display:grid;place-items:center;min-height:44px;border-radius:8px;text-decoration:none;color:var(--sub);font-size:.9375rem}.sides a[aria-current]{background:var(--bg);color:var(--ink);font-weight:600}.race>.mode{margin:12px 0}.sides+.sub{margin-bottom:12px}.way h2+.sub{margin-top:-4px}
+.play .show{margin-top:0}.show>p{margin-top:12px;max-width:44em}.show>p+p{margin-top:4px}.games{display:grid;gap:0 48px;margin-top:32px}.game{margin:0;padding:20px 0;border-top:1px solid var(--line)}.game>p{margin-top:4px;max-width:36em}.game .row{align-items:center;gap:8px 20px;margin-top:12px}
+.two2{display:grid;gap:16px;margin-top:20px}.two2 section{display:grid;gap:8px;margin:0;padding:20px;border:1px solid var(--line);border-radius:12px}.two2 section:last-child{border-style:dashed}.words{margin-top:12px}.words+p{margin-top:16px}
+@media(min-width:700px){.ways,.games,.two2{grid-template-columns:1fr 1fr}.way.real{align-content:center;padding:32px}}
+@media(min-width:900px){.back[href="#play"]{display:inline-flex}}
+@media(max-width:480px){.views{gap:16px}.views a{font-size:.9375rem}}

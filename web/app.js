@@ -10,6 +10,7 @@ import { duelView, pick as duelPick } from "./duel.js";
 import { cheer, leave, back, press, portrait, search, face, horseLink, calendar } from "./fans.js";
 import { send } from "./share.js";
 import { fanfareView, playTune } from "./fanfare.js";
+import { playView, startView, hideStart } from "./play.js";
 import { jot, close, keepUp } from "./ledger.js";
 import { shift, forget, saveTunes } from "./tune.js";
 import { inside, esc, yen, cap, load, today, nm, namesReady, slash, times, roomOf, saveFile } from "./util.js";
@@ -53,6 +54,8 @@ function swap(html, top) { // 表を横へ動かした位置は、描き直し�
 }
 const PAGE = {
   home: async () => plain(await homeView(context, pull)),
+  play: async () => plain(await playView()),
+  start: async () => plain(startView()),
   my: async () => { await close(); return plain(await myView(wallet.read())); },
   quiz: async () => plain(await quizView(quizDay())),
   duel: async () => plain(await duelView(context, pull)),
@@ -82,7 +85,7 @@ async function races(hash) {
     swap(`<div class="shell ${id ? "open" : ""}"><div class="list">${listView({ area, place, days: ix.days, day, cards, now })}</div><div class="race">${X ? raceView(X, view, message) : ""}</div></div>`, top);
   };
 }
-const GROUP = { nar: "race", duel: "quiz", record: "my", guide: "my", money: "my", fanfare: "classic" }; // 下の並びで、どの見出しを選んだ形にするか
+const GROUP = { nar: "race", quiz: "play", duel: "play", classic: "play", fanfare: "play", start: "home", record: "my", guide: "my", money: "my" }; // 下の並びで、どの見出しを選んだ形にするか
 let turn = 0;
 async function render(top) {
   const my = ++turn, late = () => my !== turn; await Promise.all([seenReady, namesReady]); if (late()) return;
@@ -104,6 +107,7 @@ addEventListener("hashchange", (e) => { const race = (u) => u.split("#")[1]?.spl
 // ---- 押したとき。名前は、ボタンの data-○○。d はその値、b はボタン、m はレースのメモ -----------------
 const STAY = { // 出ている案内（message）を残すもの
   retry: () => render(),
+  hideStart(d, b) { hideStart(); b.closest(".startline").remove(); main.focus({ preventScroll: true }); },
   fan(d, b) {
     const h = X.hs[X.at.get(+d.fan)], on = b.getAttribute("aria-pressed") !== "true", shot = main.querySelector("canvas[data-horse]");
     if (!(on ? cheer(h, areaOf(X.r)) : leave(h.name))) return b.insertAdjacentHTML("afterend", '<span class="sub" role="status">この端末では保存できません。</span>');
@@ -145,7 +149,7 @@ const PRESS = { // 案内を消してから動くもの
   bt(d, b, m) { setKind(m, d.bt); return again(`[data-bt="${d.bt}"]`); },
   way(d, b, m) { setWay(m, d.way); return again(`[data-way="${d.way}"]`); },
   clear(d, b, m) { clear(m); return again("[data-clear]"); },
-  fill() { if (fill(X)) return again("[data-fill]"); message = "印がまだありません。「出馬表」か「予想」の出走馬で、◎や○を付けてください。"; return again("[data-fill]").then(() => scrollTo(0, 0)); },
+  fill() { if (fill(X)) return again("[data-fill]"); message = "印がまだありません。「出馬表」か「サイトの予想」の出走馬で、◎や○を付けてください。"; return again("[data-fill]").then(() => scrollTo(0, 0)); },
   add() { if (add(X)) return showAt("#cart"); },
   drop(d, b, m) { m.cart.splice(+d.drop, 1); return again("#cart button"); },
   empty(d, b, m) { m.cart = []; m.real = {}; return again(); },

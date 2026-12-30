@@ -7,6 +7,7 @@ import { duel, filmButton, spoil } from "./classic.js";
 import { dressView } from "./dress.js";
 import { keptLine } from "./ledger.js";
 import { runView } from "./live.js";
+import { about, badge } from "./mode.js";
 import { ended, soon, tunable } from "./odds.js";
 import { tuneView } from "./tune.js";
 import { esc, n, icon, monthDay, slash, startOf } from "./util.js";
@@ -34,6 +35,11 @@ export function raceView(x, view = "auto", message = "") {
   const mine = Object.keys(x.m.mine).length, quiet = r.video || ["card", "run", "tune"].includes(tab); // quiet は、オッズの説明を出さない表示
   const body = panel(x, view); // 映像との勝負（duel）は、ここで決まる買い目 x.tickets を読むので、先に作る
   const scene = r.video && ["auto", "build"].includes(view) ? `<div id="real">${duel(x)}</div>` : r.film && view === "auto" ? `<div class="onefilm">${filmButton(r.film, `${r.course}${r.no}R`)}${spoil}</div>` : "";
-  return `${head}<nav class="views" aria-label="レースの表示">${[["auto", "予想", ""], ["card", "出馬表", "-card"], ...(tunable(r) ? [["tune", "補正", "-tune"]] : []), ["build", "自分で組む", "-build"], ...(r.nar ? [] : [["run", "3Dレース", "-run"]])].map(([k, name, h]) => `<a href="${x.base}${h}" ${k === tab ? 'aria-current="page"' : ""}>${name}</a>`).join("")}</nav>
+  const sim = tab === "run", link = (name, h, on) => `<a href="${x.base}${h}" ${on ? 'aria-current="page"' : ""}>${name}</a>`;
+  // いちばん上で「予想」と「シミュレーション」を分ける。地方には3Dがないので、分けずに出す
+  const side = r.nar ? "" : `<nav class="seg sides" aria-label="予想とシミュレーションの切り替え">${link(r.video ? "予想して答え合わせ" : "本気で予想", "", !sim)}${link("シミュレーション", "-run", sim)}</nav>`;
+  const note = sim ? about("play", "遊びの画面です。勝つ確率をもとに毎回ちがう展開で走らせるので、実際の結果とは関係ありません。") : r.video ? about("play", "終わったG1を予想して、映像で答え合わせをする遊びです。") : side ? "" : badge("real", ended(r) ? "終わったレースの予想と結果です。" : "本物のレースとオッズで計算した予想です。");
+  const views = sim ? "" : `<nav class="views" aria-label="予想の表示">${[["auto", "サイトの予想", ""], ["card", "出馬表", "-card"], ...(tunable(r) ? [["tune", "補正", "-tune"]] : []), ["build", "買い目を組む", "-build"]].map(([k, name, h]) => link(name, h, k === tab)).join("")}</nav>`;
+  return `${head}${side}${note}${views}
   ${quiet ? "" : `<p class="sub ended">${basis(x)}</p>`}<p class="sub" role="status">${message}</p>${x.over ? `<p class="bad" style="margin-bottom:12px">自分の勝率の合計が100%以上になっているため、入れた勝率を使わずに計算しています。</p>` : mine ? `<p class="sub mineon">自分の勝率を${mine}頭に入れて計算しています。<button class="btn line small" data-unmine>入れた勝率を消す</button></p>` : ""}${b.start !== b.site && tab !== "tune" ? `<p class="sub mineon">自分の補正を入れて計算しています。<a href="${x.base}-tune">補正を見る</a></p>` : ""}${scene}${body}`;
 }

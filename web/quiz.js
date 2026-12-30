@@ -4,6 +4,7 @@ import { board } from "./plan.js";
 import { lean, styleOf } from "./sim.js";
 import { esc, n, cap, yen, load, store, today, nm, jn, monthDay, slash, podium, topThree } from "./util.js";
 import { sheet, send, HOME } from "./share.js";
+import { badge, toPlay } from "./mode.js";
 
 const book = store("quiz", {}), kept = {}, START = "2026-12-28", DAY = 864e5; // 1日目。kept は、端末に保存できないときのための控え
 const all = () => ({ ...book.read(), ...kept }), noon = (d) => new Date(`${d}T12:00`), plus = (d, k) => new Date(noon(d).getTime() + k * DAY).toLocaleDateString("sv-SE");
@@ -33,16 +34,16 @@ const row = (h) => `<label class="runner"><input type="radio" name="pick" value=
 const score = (t) => `<table class="data duelsum"><thead><tr><th></th><th class="right">的中</th><th class="right">3着以内</th><th class="right">点数</th></tr></thead><tbody>${RIVALS.map(([k, name]) => `<tr class="${k}"><td>${name}</td><td class="right n">${t[k].hits}/${t[k].v.length}</td><td class="right n">${t[k].hits + t[k].near}/${t[k].v.length}</td><td class="right n">${yen(t[k].back)}</td></tr>`).join("")}</tbody></table>`;
 export function verdict({ me, ours, crowd }) { const best = Math.max(ours.back, crowd.back); return me.back > best ? "サイトの予想と1番人気に勝ちました" : me.back > ours.back ? "サイトの予想に勝ちました" : me.back === ours.back ? "サイトの予想と引き分けました" : me.hits ? "サイトの予想に負けました" : me.near ? `的中なし。${me.near}頭が3着以内でした` : "的中なし。次は当たります".replace("次は当たります", "明日また挑戦できます"); }
 
-export const rooms = (now) => `<nav class="views" aria-label="腕だめしの種類"><a href="#quiz" ${now === "quiz" ? 'aria-current="page"' : ""}>過去の5問</a><a href="#duel" ${now === "duel" ? 'aria-current="page"' : ""}>本番の5レース</a></nav>`;
+export const rooms = (now) => `<nav class="views" aria-label="腕だめしの種類"><a href="#quiz" ${now === "quiz" ? 'aria-current="page"' : ""}>過去の5問</a><a href="#duel" ${now === "duel" ? 'aria-current="page"' : ""}>これから走る5レース</a></nav>`;
 let shown = null; // 答えを見せている問題の番号
 export async function quizView(day) {
   const qs = await sets(day), ids = qs.map((q) => q.r.id), was = all()[day], moved = was && was.ids.join() !== ids.join(), picks = moved ? [] : answers(day), open = shown !== null && shown < picks.length, at = Math.min(open ? shown : picks.length, 4), q = qs[at], done = tally(qs, picks);
   const pips = `<ol class="pips" aria-label="進み具合">${qs.map((_, i) => `<li class="${i < picks.length ? ["miss", "near", "hit"][done.me.m[i]] : i === at ? "now" : ""}">${i < picks.length ? `<span aria-hidden="true">${"×△○"[done.me.m[i]]}</span>` : ""}<span class="sr">${i + 1}問目${i < picks.length ? [" 外れ", " 3着以内", " 的中"][done.me.m[i]] : ""}</span></li>`).join("")}</ol>`;
-  const head = `<header class="quizhead"><h1>腕だめし</h1>${rooms("quiz")}<p class="sub">${monthDay(day)}の5問${streak() > 1 ? `　${n(streak())}日連続` : ""}</p>${pips}</header>`;
+  const head = `<header class="quizhead">${toPlay}${badge("play")}<h1>腕だめし</h1>${rooms("quiz")}<p class="sub">${monthDay(day)}の5問${streak() > 1 ? `　${n(streak())}日連続` : ""}</p>${pips}</header>`;
   if (!open && picks.length === 5) { const t = done, next = plus(day, 1), back = plus(day, -1), rare = luck(qs, t.me.hits); // 5問とも終わった
     return `<div class="page quiz">${head}<section class="final"><h2>${verdict(t)}</h2>${score(t)}${t.me.hits ? `<p>オッズの支持どおりに選ぶ人が${n(t.me.hits)}問以上当てるのは、100回に約${n(Math.max(1, Math.round(rare * 100)))}回です。</p>` : ""}<p class="row"><button class="btn" data-quizshare>結果を画像にする</button><button class="btn line" data-quizcopy>文字でコピーする</button></p><p class="sub" data-said role="status">点数は、単勝100円の払戻と同じ数です。${day === today() ? "次の5問は、明日の0時に出ます。" : ""}</p></section>
     <section><h2>答え合わせ</h2><ol class="recap">${qs.map((v, i) => { const w = v.hs.find((h) => h.finish === 1), h = v.hs.find((k) => k.no === picks[i]); return `<li><span class="sub">${esc(v.r.date.slice(0, 4))}年${+v.r.date.slice(5, 7)}月　${place(v.r)}</span><span class="who">${cap(w)}<b>${nm(w)}</b><small>1着　${w.odds.toFixed(1)}倍</small></span><span class="${paid(v, picks[i]) ? "good" : "sub"}">${paid(v, picks[i]) ? `的中 ${yen(paid(v, picks[i]))}点` : `あなたの${h.no}番 ${nm(h)}は${h.finish}着`}</span></li>`; }).join("")}</ol></section>
-    <p class="row"><a class="btn line" href="#duel">本番の5レースに挑む</a>${day > START && answers(back).length < 5 ? `<a class="btn line" href="#quiz-${back}">${monthDay(back)}の問題を解く</a>` : ""}${day < today() ? `<a class="btn line" href="#quiz${next === today() ? "" : `-${next}`}">${monthDay(next)}の問題を解く</a>` : ""}</p></div>`; }
+    <p class="row"><a class="btn line" href="#duel">これから走る5レースに挑む</a>${day > START && answers(back).length < 5 ? `<a class="btn line" href="#quiz-${back}">${monthDay(back)}の問題を解く</a>` : ""}${day < today() ? `<a class="btn line" href="#quiz${next === today() ? "" : `-${next}`}">${monthDay(next)}の問題を解く</a>` : ""}</p></div>`; }
   const r = q.r, title = `<h2>${n(at + 1)}問目　${place(r)}</h2>`, of = (no) => q.hs.find((h) => h.no === no);
   if (open) { const pick = of(picks[at]), got = paid(q, pick.no); // 答え合わせ
     return `<div class="page quiz">${head}<section>${title}<p class="call ${got ? "win" : "lose"}"><b>${got ? "的中" : pick.finish < 4 ? "惜しい" : "外れ"}</b><span>${pick.no}番 ${nm(pick)}は${pick.finish}着</span>${got ? n(`${yen(got)}点`) : ""}</p>

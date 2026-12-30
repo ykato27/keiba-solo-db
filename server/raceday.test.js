@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { RaceDay, due, jst, parseOdds, parseRefs, postAt } from "./raceday.js";
 
+console.log = () => {}; // 試す側の出力が、Nodeの試験の通信に混ざると、まれに「Unable to deserialize cloned data」で失敗する
 const DAY = "2027-01-05", ID = (no) => `2027010506${String(no).padStart(2, "0")}`;
 const row = (no, odds) => `<TR> <TD class="h"><FONT>1</FONT></TD><TD>${no}</TD><TD><A horseno="20240000${no}" bamei="X">X</A></TD><TD>C2</TD><TD>56.0</TD><TD>a<BR>b</TD><TD>a<BR>b</TD><TD>a<BR>b</TD><TD>a<BR>b</TD><TD>1</TD>\n<TD> <FONT color="#ff0000">${odds}</FONT> </TD>\n`;
 const card = (post, asOf, odds) => `<TD>January 5, 2027, 1200m, Dirt, Post time ${post}</TD><TABLE><TR><TD>As of ${asOf}</TD></TR>${odds.map((o, i) => row(i + 1, o)).join("")}</TR></TABLE>`;

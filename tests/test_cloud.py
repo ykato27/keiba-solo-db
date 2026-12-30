@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -49,7 +50,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(cloud, "take_results", lambda c, days, now: done.append(("結果", days)) if days else None)
     monkeypatch.setattr(cloud, "take_cards", lambda c, day: done.append(("出馬表", day)) or True)
     monkeypatch.setattr(cloud, "predict", lambda day, results: (data / "races.parquet").write_text("後") if results else None)
-    monkeypatch.setattr(cloud, "publish", lambda changed: done.append(("書き出し", changed)))
+    monkeypatch.setattr(cloud, "publish", lambda changed: done.append(("書き出し", changed)) or True)
     monkeypatch.setattr(cloud, "shell", lambda *a: done.append("公開"))
     monkeypatch.setattr(cloud.export, "FILMS", data / "films.json")
     monkeypatch.setattr(cloud.export, "CALENDAR", data / "calendar.json")
@@ -221,7 +222,7 @@ def repo(tmp_path):
         (tools / name).write_text(f"#!/bin/bash\n{body}\n")
         (tools / name).chmod(0o755)
     subprocess.run(["git", "clone", "-q", "--depth", "1", f"file://{origin}", str(clone)], check=True)
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("WORKERS_", "KEIBA_"))} | {"PATH": f"{tools}:{os.environ['PATH']}", "KEIBA_DATA_DIR": str(tmp_path / "data"), "KEIBA_ORIGIN": f"file://{origin}", "KEIBA_WAIT": "1", "KEIBA_PAUSE": "0.2"}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("WORKERS_", "KEIBA_"))} | {"PATH": f"{tools}:{os.environ['PATH']}", "KEIBA_DATA_DIR": str(tmp_path / "data"), "KEIBA_ORIGIN": f"file://{origin}", "KEIBA_WAIT": "1", "KEIBA_PAUSE": "0.2", "KEIBA_FIRST": ids["a"]}
     go = lambda **more: subprocess.run(["bash", str(clone / "scripts/cloud.sh")], env=env | more, capture_output=True, text=True)
     return ids, (lambda kind, name: git("update-ref", f"refs/{kind}/main", ids[name])), go
 
@@ -244,9 +245,30 @@ def test_品質チェックに通っていない版は公開せず_最後に通�
     assert out.returncode == 1 and f"動いた版 a {ids['a']}" in out.stdout and "動いた版 b" not in out.stdout and "ここは動かない" not in out.stdout
 
 
-def test_通った版が1つもなければ_何も動かさない(repo):
-    out = repo[2]()
-    assert out.returncode == 1 and "動いた版" not in out.stdout
+def test_通った版が1つもなければ_この仕組みを入れる前の版で更新を続ける(repo):
+    ids, _, go = repo
+    out = go()
+    assert out.returncode == 1 and f"動いた版 a {ids['a']}" in out.stdout
+
+
+def test_待つ間にもっと新しい版が入ったら_すぐに待つのをやめ_失敗にはしない(repo, tmp_path):
+    ids, mark, go = repo
+    mark("checked", "a")
+    subprocess.run(["git", "-C", str(tmp_path / "origin"), "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "c"], check=True)
+    began = time.monotonic()
+    out = go(KEIBA_WAIT="60")
+    assert out.returncode == 0 and f"動いた版 a {ids['a']}" in out.stdout and time.monotonic() - began < 20
+    assert go(KEIBA_WAIT="60", UV_STATUS="2").returncode == 2
+
+
+@pytest.mark.parametrize("code, good", [(0, True), (3, False), (1, None), (127, None)])
+def test_点検は_中央の問題なら止め_地方だけの問題なら知らせて続ける(monkeypatch, code, good):
+    monkeypatch.setattr(cloud.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, code))
+    if good is None:
+        with pytest.raises(SystemExit):
+            cloud.sound()
+    else:
+        assert cloud.sound() is good
 
 
 def test_急ぐときは_品質チェックを待たずに公開できる(repo):

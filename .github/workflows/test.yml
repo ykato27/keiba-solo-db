@@ -32,7 +32,7 @@ jobs:
   screen:
     name: 画面（${{ matrix.name }}）
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -46,7 +46,7 @@ jobs:
         with: { node-version-file: .nvmrc, cache: npm, cache-dependency-path: e2e/package-lock.json }
       - run: npm ci --no-audit --no-fund
         working-directory: e2e
-      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: timeout 100 npx playwright install --with-deps ${{ matrix.browser }} || timeout 150 npx playwright install --with-deps ${{ matrix.browser }} # まれに止まったまま進まないので、1回だけやり直す
         working-directory: e2e
       - run: npx playwright test --project=${{ matrix.project }} pages flows login
         working-directory: e2e
@@ -64,4 +64,8 @@ jobs:
     permissions: { contents: write }
     steps:
       - uses: actions/checkout@v5
-      - run: git push --force origin "HEAD:refs/${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')) && 'failed' || 'checked' }}/main"
+      - env:
+          KIND: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')) && 'failed' || 'checked' }}
+        run: |
+          if [ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]; then echo "もっと新しい版があるので、印を付けない"; exit 0; fi # 古い回をやり直しても、前の版に戻さない
+          git push --force origin "HEAD:refs/$KIND/main" || { git push origin ":refs/$KIND/main"; git push origin "HEAD:refs/$KIND/main"; } # 動かせないときは、付け直す

@@ -13,7 +13,7 @@ import { check } from "../scripts/check-data.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url)), WEB = path.join(HERE, "..", "web"), PORT = +process.env.PORT || 8790, tmp = fs.mkdtempSync(path.join(os.tmpdir(), "keiba-e2e-")), DATA = path.join(tmp, "data");
 const TYPE = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json", ".woff2": "font/woff2", ".webp": "image/webp", ".mp3": "audio/mpeg" };
 execFileSync(process.execPath, [path.join(HERE, "data.mjs"), WEB, DATA]);
-const { bad } = check(DATA); if (bad.length) throw new Error(`テストのデータの形が、本物と違う\n${bad.join("\n")}`);
+const seen = check(DATA), bad = [...seen.bad, ...seen.nar, ...seen.note]; if (bad.length) throw new Error(`テストのデータの形が、本物と違う\n${bad.join("\n")}`);
 
 const inside = (root, name) => { const f = path.join(root, path.normalize(name)); return f.startsWith(root + path.sep) && fs.existsSync(f) && fs.statSync(f).isFile() ? f : null; };
 const live = (kind) => ({ idFromName: (n) => n, get: () => ({ fetch: async (u) => { const f = inside(DATA, `${kind}${new URL(u).pathname.slice(1).replace("/", "-")}.json`); return new Response(f ? fs.readFileSync(f) : '{"races":{},"shots":[]}'); } }) });

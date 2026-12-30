@@ -202,8 +202,16 @@ def shell(*args: str) -> None:
     subprocess.run(args, cwd=ROOT, check=True)
 
 
-def publish(changed: set | None) -> None:
-    """画面用に書き出す。changed は書き直す開催日で、None なら全部。
+def sound() -> bool:
+    """公開の前の点検。中央のデータがおかしければ、ここで止まり、前の版が公開されたまま残る。地方だけの問題なら False を返して続ける。"""
+    code = subprocess.run(["node", "scripts/check-data.mjs", str(export.WEB_DATA)], cwd=ROOT).returncode
+    if code not in (0, 3):
+        raise SystemExit("データの点検に通らないので、公開しない")
+    return code == 0
+
+
+def publish(changed: set | None) -> bool:
+    """画面用に書き出す。changed は書き直す開催日で、None なら全部。地方のデータに問題があれば False を返す。
 
     実績とペースは、過去の検証から作った動かない数字なので、保存してあるものを使う。
     """
@@ -215,9 +223,10 @@ def publish(changed: set | None) -> None:
     for path in (DATA_DIR / "nar" / "web").glob("*.json"):
         shutil.copy(path, export.WEB_DATA / path.name)
     shell("node", "scripts/forward.mjs")  # 発走前に出した予想と買い目の採点
-    shell("node", "scripts/check-data.mjs", str(export.WEB_DATA))  # おかしなデータなら、ここで止まる。前の版が公開されたまま残る
+    good = sound()
     shutil.rmtree(DATA_DIR / "pages", ignore_errors=True)
     shutil.copytree(export.WEB_DATA, DATA_DIR / "pages", ignore=shutil.ignore_patterns("nar-*"))  # 地方の分は nar/web に持つ
+    return good
 
 
 def local(store, manifest: dict, now: datetime) -> bool:
@@ -321,7 +330,8 @@ def run(store, dry: bool, trouble: list[str] | None = None) -> int:
     manifest["films"] = films
     manifest["waiting"] = True  # 公開まで終わらなければ、次の回に公開からやり直す
     save(store, manifest, [*(["tables"] if results else []), *(["forecasts"] if day or told else []), *(["live"] if live else []), *(["nar"] if away else [])])
-    publish(changed)
+    if not publish(changed):
+        trouble.append("地方のデータに問題がある")
     shell("npm", "run", "deploy")
     manifest |= {"waiting": False, "commit": commit or manifest.get("commit")}
     save(store, manifest, ["pages", *(["nar"] if away else [])])  # 地方は、採点の控え（scored.json）が増えている

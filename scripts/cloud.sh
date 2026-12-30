@@ -4,16 +4,20 @@
 # 最後に通った版で毎日の更新を続け、最後に失敗として終わる。
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# まだ1つも印がないときに使う版。この仕組みを入れる直前に公開していたもの
+FIRST="${KEIBA_FIRST:-386a342f5b1c3b44f262e3e69874b0713345f1c1}"
 ORIGIN="${KEIBA_ORIGIN:-https://github.com/ykato27/keiba-solo-db.git}"
 
 mark() { git ls-remote "$ORIGIN" "refs/$1/main" | cut -f1; } # checked は通った版、failed は通らなかった版
 
-# 品質チェックの印を待つ。印は、main に入ってから4分ほどで付く
+# 品質チェックの印を待つ。印は、main に入ってから4分ほどで付く。Cloudflareの1回は20分までで、更新に最長12分かかるので、待つのは7分まで
 passed() {
-  local until=$((SECONDS + ${KEIBA_WAIT:-900}))
+  local until=$((SECONDS + ${KEIBA_WAIT:-420})) tip
   while true; do
     if [ "$(mark checked || true)" = "$1" ]; then return 0; fi
     if [ "$(mark failed || true)" = "$1" ]; then echo "この版は品質チェックに通らなかった"; return 1; fi
+    tip="$(git ls-remote "$ORIGIN" refs/heads/main | cut -f1 || true)"
+    if [ -n "$tip" ] && [ "$tip" != "$1" ]; then echo "もっと新しい版が main に入った"; newer=1; return 1; fi
     if [ "$SECONDS" -ge "$until" ]; then echo "品質チェックの結果が届かない"; return 1; fi
     sleep "${KEIBA_PAUSE:-15}"
   done
@@ -25,9 +29,9 @@ main() {
   export TZ=Asia/Tokyo KEIBA_WORKERS=2 KEIBA_DATA_DIR="${KEIBA_DATA_DIR:-/tmp/keiba-data}"
   # 時刻の合図で動く回は、Cloudflareが版の番号の代わりに「main」を渡す。コードが変わったかを見分けられるよう、番号はGitから読む
   export WORKERS_CI_COMMIT_SHA="$(git rev-parse HEAD 2>/dev/null || echo "${WORKERS_CI_COMMIT_SHA:-}")"
-  local held="" status=0
+  local held="" status=0 newer=""
   if [ "${KEIBA_STEP:-run}" = run ] && [ "${KEIBA_GATE:-on}" != off ] && ! passed "$WORKERS_CI_COMMIT_SHA"; then # 急ぐときは、ビルドの変数 KEIBA_GATE を off にすると待たずに公開する
-    git fetch -q --depth 1 "$ORIGIN" refs/checked/main || { echo "品質チェックに通った版がまだないので、公開しない"; exit 1; }
+    git fetch -q --depth 1 "$ORIGIN" refs/checked/main || git fetch -q --depth 1 "$ORIGIN" "$FIRST"
     held="$WORKERS_CI_COMMIT_SHA"
     git checkout -q --detach FETCH_HEAD
     export WORKERS_CI_COMMIT_SHA="$(git rev-parse HEAD)"
@@ -38,7 +42,7 @@ main() {
   if [ -n "$held" ] || [ ! -d node_modules/wrangler ]; then npm ci --no-audit --no-fund; fi
   command -v uv > /dev/null || pip install -q uv
   uv run --frozen --no-default-groups python -u -m keiba.cloud "${KEIBA_STEP:-run}" || status=$?  # ビルドの変数 KEIBA_STEP を check にすると予行になる
-  if [ -n "$held" ]; then echo "新しい版 ${held:0:7} は公開していない。GitHubの品質チェックを確かめる"; exit 1; fi
+  if [ -n "$held" ] && [ -z "$newer" ]; then echo "新しい版 ${held:0:7} は公開していない。GitHubの品質チェックを確かめる"; exit 1; fi
   exit "$status"
 }
 main

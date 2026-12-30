@@ -41,7 +41,7 @@ export function gapView(x) {
   const { b, hs } = x; if (!b.model) return "";
   const rows = hs.map((h, i) => ({ h, was: b.market[i], now: b.site[i], by: b.site[i] / b.market[i] - 1 })).filter((v) => Math.max(v.was, v.now) >= .03 && Math.abs(v.by) >= .05).sort((p, q) => q.by - p.by), pick = [...rows.filter((v) => v.by > 0).slice(0, 2), ...rows.filter((v) => v.by < 0).slice(-2)];
   const why = (v) => { const p = parts(v.h)?.find((q) => q.by * v.by > 0 && Math.abs(q.by) >= LEAST); return p ? `主に「${p.name}」` : ""; };
-  return `<section class="gaps"><h2>オッズと見方が違う馬</h2>${pick.length ? `<p class="sub">左がオッズの評価、右がサイトの予想です。</p><ul>${pick.map((v) => `<li><a href="${x.base}-h${v.h.no}">${cap(v.h)}<span class="name">${nm(v.h)}<small>${why(v)}</small></span><span class="n">${small(v.was)} → <b class="${v.by > 0 ? "plus" : "minus"}">${small(v.now)}</b></span></a></li>`).join("")}</ul>` : `<p class="sub">どの馬もオッズとほぼ同じ見方です。</p>`}</section>`;
+  return `<section class="gaps"><h2>オッズと見方が違う馬</h2>${pick.length ? `<p class="sub">左がオッズの評価、右がサイトの予想です。</p><ul>${pick.map((v) => `<li><a href="${x.base}-h${v.h.no}">${cap(v.h)}<span class="name">${nm(v.h)}<small>${why(v)}${v.h.finish && !x.r.video ? ` 結果${v.h.finish}着` : ""}</small></span><span class="n">${small(v.was)} → <b class="${v.by > 0 ? "plus" : "minus"}">${small(v.now)}</b></span></a></li>`).join("")}</ul>` : `<p class="sub">どの馬もオッズとほぼ同じ見方です。</p>`}</section>`;
 }
 
 // ---- ガイド。I は experiments/influence.py が測った数字（influence.json）-------------------------------

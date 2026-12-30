@@ -26,6 +26,13 @@ test.describe("予想", () => {
     await page.clock.runFor(125e3); await expect.poll(cells).not.toEqual(before); await healthy(page, "オッズの更新後");
   });
   test("終わったレースは、結果を出し、買い目の判定は出さない", async ({ page }) => { await open(page, `race-${YESTERDAY}-202612280611`); await expect(page.locator(".podium > div")).toHaveCount(3); await expect(page.locator(".verdict")).toHaveCount(0); });
+  test("終わったレースは、出馬表と出走馬に、馬ごとの確率と実際の着順が並ぶ", async ({ page }) => {
+    const id = "202612280611", race = (await (await page.request.get(`/data/day-${YESTERDAY}.json`)).json()).find((r) => r.id === id), p = await chances(page, `race-${YESTERDAY}-${id}`); near(sum(p), 100, 4);
+    const at = await page.locator("table.card thead th").allInnerTexts().then((v) => v.findIndex((t) => t === "結果")), places = await page.locator("table.card tbody tr").evaluateAll((rows, i) => Object.fromEntries(rows.map((r) => [r.querySelector("[data-mark]").dataset.mark, parseInt(r.cells[i].textContent)])), at);
+    expect(places).toEqual(Object.fromEntries(race.horses.map((h) => [h.no, h.finish]))); await open(page, `race-${YESTERDAY}-${id}`); const rows = page.locator(".field2 .horse2"); await expect(rows).toHaveCount(race.horses.length); await expect(rows.last()).toBeVisible();
+    expect(await rows.evaluateAll((list) => Object.fromEntries(list.map((r) => [r.querySelector(".num").textContent, parseInt(r.querySelector(".came").textContent)])))).toEqual(places);
+  });
+  test("名レースは、答え合わせの前に着順を見せない", async ({ page }) => { for (const v of ["", "-card"]) { await open(page, `classic-202512280611${v}`); await expect(page.locator(".came, .call")).toHaveCount(0); expect(await page.locator("table.card th").allInnerTexts()).not.toContain("結果"); } });
 });
 
 test.describe("一覧", () => {
@@ -35,6 +42,10 @@ test.describe("一覧", () => {
   });
   test("載せる期間を過ぎたレースのリンクでも、空の画面にしない", async ({ page }) => { await open(page, "race-2020-01-01-202001010101"); await expect(page.locator(".races a").first()).toBeVisible(); });
   test("開催日を選ぶと、その日のレースに変わる", async ({ page }) => { await open(page, "race"); await page.locator("[data-day]").selectOption(YESTERDAY); await expect(page).toHaveURL(new RegExp(`race-${YESTERDAY}`)); await expect(page.locator(".races a").first()).toHaveAttribute("href", new RegExp(YESTERDAY)); });
+  test("終わった日の一覧に、予想の1番手の確率と、その馬の着順が出る", async ({ page }) => {
+    const id = "202612280611", race = (await (await page.request.get(`/data/day-${YESTERDAY}.json`)).json()).find((r) => r.id === id), p = await chances(page, `race-${YESTERDAY}-${id}`), no = best(p); await open(page, `race-${YESTERDAY}`); const row = page.locator(`.races a[href$="${id}"] .was`);
+    await expect(row.locator(".num")).toHaveText(no); near(parseFloat(await row.locator("span.n").innerText()), p[no], 1); await expect(row.locator("b")).toHaveText(`${race.horses.find((h) => h.no === +no).finish}着`); await open(page, `race-${TODAY}`); await expect(page.locator(".was")).toHaveCount(0);
+  });
 });
 
 test.describe("買い目と収支", () => {

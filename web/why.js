@@ -42,7 +42,7 @@ export function gapView(x) {
   const { b, hs, r } = x; if (!b.model) return "";
   const rows = hs.map((h, i) => ({ h, was: b.market[i], now: b.site[i], by: b.site[i] / b.market[i] - 1 })).filter((v) => Math.max(v.was, v.now) >= .03 && Math.abs(v.by) >= .05).sort((p, q) => q.by - p.by), pick = [...rows.filter((v) => v.by > 0).slice(0, 2), ...rows.filter((v) => v.by < 0).slice(-2)];
   const why = (v) => { const p = parts(v.h)?.find((q) => q.by * v.by > 0 && Math.abs(q.by) >= LEAST); return p ? `主に「${p.name}」` : ""; };
-  return `<section class="gaps"><h2>オッズと見方が違う馬</h2>${pick.length ? `<p class="sub">${r.nar ? "単勝オッズだけの評価と、ほかの券種の売れ方も合わせた予想の差です。" : "オッズの評価と、過去の成績を合わせた予想の差です。"}馬を押すと${r.nar ? "詳しく" : "理由を"}見られます。</p><ul>${pick.map((v) => `<li><a href="${x.base}-h${v.h.no}">${cap(v.h)}<span class="name">${nm(v.h)}<small>${why(v)}</small></span><span class="n">${small(v.was)} → <b class="${v.by > 0 ? "plus" : "minus"}">${small(v.now)}</b></span></a></li>`).join("")}</ul>` : `<p class="sub">このレースでは、どの馬もオッズとほぼ同じ見方です。</p>`}<p><a href="#how">AIは何を見ているか</a></p></section>`;
+  return `<section class="gaps"><h2>オッズと見方が違う馬</h2>${pick.length ? `<p class="sub">${r.nar ? "単勝オッズだけの評価と、ほかの券種の売れ方も合わせた予想の差です。" : "オッズの評価と、過去の成績を合わせた予想の差です。"}馬を押すと${pick.every((v) => parts(v.h)) ? "理由を" : "詳しく"}見られます。</p><ul>${pick.map((v) => `<li><a href="${x.base}-h${v.h.no}">${cap(v.h)}<span class="name">${nm(v.h)}<small>${why(v)}</small></span><span class="n">${small(v.was)} → <b class="${v.by > 0 ? "plus" : "minus"}">${small(v.now)}</b></span></a></li>`).join("")}</ul>` : `<p class="sub">このレースでは、どの馬もオッズとほぼ同じ見方です。</p>`}<p><a href="#how">AIは何を見ているか</a></p></section>`;
 }
 
 // ---- ガイド。I は experiments/influence.py が測った数字（influence.json）-------------------------------
@@ -54,7 +54,7 @@ export function howView(I) {
     <li><b>オッズを確率に直す。</b><br>単勝オッズは、馬券を買う人みんなの評価で、いちばん大きな手がかりです。1番人気の馬は、${pct(I.hit.market)}のレースで勝ちます。</li>
     <li><b>過去の成績から、オッズの見落としを探す。</b><br>1頭につき約${Math.round(total / 10) * 10}項目を、同じレースの馬と比べます。その日より前のレースの結果だけを使います。</li>
     <li><b>見落としの分だけ、確率を上げ下げする。</b><br>例えばオッズの評価が10%の馬を1.1倍に見直すと、約11%になります。</li></ol></section>
-  <section><h2>どのデータが、どれだけ影響するか</h2><p class="sub">${I.period[0].slice(0, 4)}年${+I.period[0].slice(5, 7)}月〜${I.period[1].slice(0, 4)}年${+I.period[1].slice(5, 7)}月の平地${I.races.toLocaleString("ja-JP")}レースを、それより前のレースだけで学んだAIに予想させて測りました。「動かす幅」は、そのデータを見ることで、1頭の勝つ見込みが平均で何%上か下に動くかです。</p>
+  <section><h2>どのデータが、どれだけ影響するか</h2><p class="sub">${I.period[0].slice(0, 4)}年${+I.period[0].slice(5, 7)}月〜${I.period[1].slice(0, 4)}年${+I.period[1].slice(5, 7)}月の平地${I.races.toLocaleString("ja-JP")}レースを、それより前のレースだけで学んだAIに予想させ、確定したオッズと馬場で測りました。「動かす幅」は、そのデータを見ることで、1頭の勝つ見込みが平均で何%上か下に動くかです。</p>
   <ul class="kindlist">${all.map((g) => `<li><h3>${g.name}</h3><p class="wide"><i style="--v:${(g.move / most * 100).toFixed(1)}"></i>${n(`±${pct(g.move, 1)}`)}</p><p class="sub">${g.what}</p></li>`).join("")}</ul></section></div>
   <div><section class="prose"><h2>動かした結果、当たりやすくなったか</h2><p>勝った馬に付けた確率は、オッズだけの予想より平均で${lift(I.gain)}高くなりました。10%の馬なら${(10 * Math.exp(I.gain)).toFixed(1)}%になる差です（95%の範囲は${lift(I.gain_ci[0])}〜${lift(I.gain_ci[1])}）。良くなってはいますが、わずかです。</p>
   <p>${clear.length ? `内訳を見ると、上積みが見えたのは${clear.map((g) => `「${g.name}」（${lift(g.gain)}）`).join("、")}です。${vague.length ? `${vague.map((g) => `「${g.name}」`).join("、")}は、確率を動かしてはいますが、当たりやすくなったとまでは言えません。` : ""}10のまとまりを同時に見ているので、1つずつの差は目安です。` : "データごとに分けると差が小さく、どれが役に立ったとまでは言えません。"}</p>
@@ -63,6 +63,6 @@ export function howView(I) {
   <section class="prose"><h2>信じるか、自分で直すかの目安</h2><dl>
     <div><dt>理由に納得できるとき</dt><dd>そのままの予想を使います。馬のページの「この確率になった理由」で、何が上げ下げしたかを見られます。</dd></div>
     <div><dt>AIが見ていないことを知っているとき</dt><dd>自分で直す意味があります。馬・騎手・競馬場の「補正」で上げ下げするか、馬のページの「自分の勝率」に見込みを入れます。</dd></div>
-    <div><dt>AIがもう見ていることで直したいとき</dt><dd>近走の着順、この競馬場での着順、騎手などは、すでに予想に入っています。さらに足すと、同じ理由を二重に数えることになります。</dd></div></dl></section>
+    <div><dt>AIがもう見ていることで直したいとき</dt><dd>中央競馬では、近走の着順、この競馬場での着順、騎手などが、すでに予想に入っています。さらに足すと、同じ理由を二重に数えることになります。</dd></div></dl></section>
   <section class="prose"><h2>地方競馬は、オッズだけで予想します</h2><p>単勝に加えて、馬単・3連単・馬連・ワイド・3連複の売れ方を合わせて計算します。5年分の成績を足しても正確さはほとんど変わらなかったので、近走や騎手の成績は使っていません。</p><p><a href="#guide">買い方と計算のしかたを見る</a></p></section></div></div></div>`;
 }

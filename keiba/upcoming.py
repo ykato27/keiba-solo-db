@@ -109,7 +109,9 @@ def explain_last() -> bool:
     made = why.attach(pred, frame, forecast.folder_for(day, races["race_id"].min()))
     if why.COLUMNS[0] not in made:
         return False
-    made.to_parquet(paths[-1], index=False)
+    part = paths[-1].with_suffix(".part")  # 書いている途中で失敗しても、元の予想を壊さない
+    made.to_parquet(part, index=False)
+    part.replace(paths[-1])
     return True
 
 

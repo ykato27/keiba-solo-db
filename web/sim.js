@@ -36,7 +36,7 @@ export function setting({ distance, surface, going, course, horses }, pace) {
 export function prepare(race, pace) {
   const s = setting(race, pace), n = race.horses.length, p = race.horses.map((h) => Math.max(h.p, 1e-5)), lp = p.map(Math.log);
   const [e0, e1, e2, es] = pace.early, [l0, l1, l2, ls] = pace.late, st = race.horses.map((h) => h.lean ?? .5);
-  const places = (r) => { const early = ranks(st.map((v, i) => e0 + e1 * v + e2 * lp[i] + es * normal(r))), late = ranks(early.map((v, i) => l0 + l1 * v + l2 * lp[i] + ls * normal(r))); return { early, late }; };
+  const places = (r) => { const early = ranks(st.map((v, i) => e0 + e1 * v + e2 * lp[i] + es * normal(r) + 99 * (race.horses[i].pin ?? 0))), late = ranks(early.map((v, i) => l0 + l1 * v + l2 * lp[i] + ls * normal(r))); return { early, late }; };
   // 位置の有利を足しても、1頭ずつの勝つ確率が元のまま残るように、あらかじめ差し引く
   const r = seeded(99), draws = Array.from({ length: 400 }, () => places(r).late), base = [...lp];
   for (let k = 0; k < 12; k++) {
@@ -55,9 +55,9 @@ export const TIMES = 1000;
 // 1,000回の結果。w は勝った馬、at はその馬の4コーナーの順位
 export const outcomes = (ready) => Array.from({ length: TIMES }, (_, s) => { const d = decide(ready, seeded(s)), w = d.order[0]; return { w, at: Math.round(d.late[w] * (d.order.length - 1)) + 1 }; });
 export const count = (worlds, size) => { const c = new Array(size).fill(0); worlds.forEach((v) => c[v.w]++); return c; };
-// 条件を変えたレース。馬の力（base）は元のまま、位置取りとその効き方だけを変える
-export function suppose(site, race, pace, { going = race.going, horse = null, lean = null } = {}) {
-  if (going === race.going && lean == null) return site; const r = { ...race, going, horses: race.horses.map((h, i) => (i === horse && lean != null ? { ...h, lean } : h)) }; return { ...prepare(r, pace), base: site.base, edge: setting(r, pace).edge };
+// 条件を変えたレース。馬の力（base）は元のまま、位置取りとその効き方だけを変える。pin が -1 の馬は必ず道中の先頭、1 の馬は必ず最後方になる
+export function suppose(site, race, pace, { going = race.going, horse = null, pin = null } = {}) {
+  if (going === race.going && pin == null) return site; const r = { ...race, going, horses: race.horses.map((h, i) => (i === horse && pin != null ? { ...h, pin, lean: pin < 0 ? 0 : 1 } : h)) }; return { ...prepare(r, pace), base: site.base, edge: setting(r, pace).edge };
 }
 
 export const STEP = .1, STRIDE = 7.3; // 0.1秒ごとに計算する。1完歩は、競走の速さ（毎秒16.7m）で7.3m

@@ -59,7 +59,7 @@ export async function model(box, race, ready, { buttons, first, onPick, onStack,
     } else cam.clearViewOffset();
     const g = cut || calm ? 1 : 1 - Math.exp(-dt * (phase === "run" ? 2.6 : 1.9)); eye.lerp(e1, g); look.lerp(l1, g); if (eye.distanceTo(e1) + look.distanceTo(l1) > .3) busy = true; cut = false; cam.position.copy(eye); cam.lookAt(look); cam.updateProjectionMatrix();
     const R = phase === "run" ? 260 : 210; sun.target.position.copy(phase === "run" ? look : seat); sun.position.copy(sun.target.position).add(V(side.x * 180 - right.x * 260, 330, side.z * 180 - right.z * 260)); Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 20, far: 1000 }); sun.shadow.camera.updateProjectionMatrix(); gl.render(scene, cam);
-    if (phase === "stack") buttons.forEach((b, i) => { const p = foot(i).addScaledVector(side, WZ * D / 2 + 6).setY(ground - 6).project(cam); b.style.transform = `translate(${((p.x + 1) / 2 * w).toFixed(1)}px,${((1 - p.y) / 2 * h).toFixed(1)}px) translate(-50%,0)`; });
+    if (phase === "stack") { const near = Math.abs(foot(1).project(cam).x - foot(0).project(cam).x) / 2 * w < 25; buttons.forEach((b, i) => { const p = foot(i).addScaledVector(side, WZ * D / 2 + 6).setY(ground - 6).project(cam); b.style.transform = `translate(${((p.x + 1) / 2 * w).toFixed(1)}px,${((1 - p.y) / 2 * h + (near && i % 2 ? 42 : 0)).toFixed(1)}px) translate(-50%,0)`; }); } // 狭い画面では、1つおきに下げて2段にする
     still = busy ? 0 : still + 1; if (still > 20) idle = true; else requestAnimationFrame(frame); // 動く物がなくなったら描くのを止めて、電池を使わない
   }
   function wake() { still = 0; if (idle && live) { idle = false; last = performance.now(); requestAnimationFrame(frame); } }

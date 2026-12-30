@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import worker, { origin, sign } from "./worker.js";
 const SECRET = "s".repeat(64), word = "はるのうまはよくはしる", hash = (w) => sign(SECRET, `word:${w}`);
@@ -69,6 +70,17 @@ test("朝の合図だけが記録を始める。更新の合図が失敗して�
   const box = inbox(), env = await make(box); // HOOK がないので、更新の合図は失敗する
   await assert.rejects(worker.scheduled({ cron: "45 8 * * *" }, env)); assert.deepEqual(box.seen, []);
   await assert.rejects(worker.scheduled({ cron: "40 23 * * *" }, env)); assert.deepEqual(box.seen, ["/start", "地方/start"]);
+});
+test("夜の合図は、学習が残っているときだけ更新の処理を起こし、ほかの仕事はしない", async () => {
+  const real = globalThis.fetch, hits = []; globalThis.fetch = async (u) => { hits.push(u); return new Response("ok"); };
+  try {
+    const box = inbox(), night = { cron: "*/30 16-19 * * *" }; let study = { todo: false }; const env = await make({ ...box, HOOK: "https://hook.local/x", STATE: { get: async (k) => (k === "study" ? study : null) } });
+    await worker.scheduled(night, env); study = null; await worker.scheduled(night, env); assert.deepEqual(hits, []);
+    study = { todo: true }; await worker.scheduled(night, env); assert.deepEqual(hits, ["https://hook.local/x"]); assert.deepEqual(box.seen, []);
+  } finally { globalThis.fetch = real; }
+});
+test("合図の時刻は、設定と同じ文字で書いてある", async () => {
+  const [conf, code] = await Promise.all(["wrangler.jsonc", "worker.js"].map((f) => readFile(new URL(f, import.meta.url), "utf8"))); for (const [, cron] of code.matchAll(/(?:MORNING|NIGHT) = "([^"]+)"/g)) assert.ok(conf.includes(`"${cron}"`), cron);
 });
 test("陣営のコメントの要点は、合言葉のある人にだけ返す", async () => {
   const env = await make({ STATE: { get: async () => '[{"url":"u"}]' } }), [, c] = await enter(env); assert.equal((await worker.fetch(get("/voices"), env)).status, 401);

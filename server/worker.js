@@ -83,11 +83,14 @@ async function bets(request, env, name, path) {
   const r = await paper(env, name, path, { method: request.method, body }); return reply(r.status, await r.text(), "application/json");
 }
 
-const MORNING = "40 23 * * *"; // 8:40の合図。wrangler.jsonc の crons と同じ文字にする
+const MORNING = "40 23 * * *", NIGHT = "*/30 16-19 * * *"; // 8:40の合図と、夜の学習の合図。wrangler.jsonc の crons と同じ文字にする
+// 夜の学習（keiba/study.py）。することが残っているときだけ起こす。何もない夜は、無料枠の時間を使わない
+async function study(env) { if ((await env.STATE.get("study", "json"))?.todo) await wake(env); }
 const ask = (box, path) => box.get(box.idFromName("odds")).fetch(`https://odds.local${path}`);
 
 export default {
   async scheduled(event, env) {
+    if (event.cron === NIGHT) return study(env);
     const jobs = [wake(env), collect(env), ...Object.keys(config(env) ?? {}).map((name) => paper(env, name, "/list"))]; // 画面を開かない人の記録も、地方の結果が消える前に採点する
     if (event.cron === MORNING) jobs.push(ask(env.RACEDAY, "/start"), ask(env.NARDAY, "/start"));
     const bad = (await Promise.allSettled(jobs)).find((r) => r.status === "rejected"); if (bad) throw bad.reason; // 片方が失敗しても、もう片方は動かす

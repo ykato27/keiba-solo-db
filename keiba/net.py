@@ -1,4 +1,4 @@
-"""市場確率を出発点に、レース内のずれだけを学ぶニューラルネット。学習はColab、予想は手元で動かす。
+"""市場確率を出発点に、レース内のずれだけを学ぶニューラルネット。学習は fit.py が動かす。
 
 LightGBM と torch を同じ処理で動かすと、並列計算の部品がぶつかって落ちる（macOS）。
 そのため、予想のときは forecast.py から `python -m keiba.net <入力> <出力>` として、別の処理で動かす。
@@ -71,13 +71,15 @@ def chance(net, data, race, slot):
     return p[race, slot]
 
 
-def nll(net, data, index):
+def nll(net, data, index, weight=None):
     x, off, mask, won = (a[index] for a in data)
     score = (net(x, mask) + off).masked_fill(mask == 0, -1e9)
-    return -(torch.log_softmax(score, 1) * won).sum(1).mean()
+    each = -(torch.log_softmax(score, 1) * won).sum(1)
+    return each.mean() if weight is None else (each * weight[index]).mean()
 
 
-def train(kind, data, fit_index, stop_index, seed):
+def train(kind, data, fit_index, stop_index, seed, weight=None):
+    """weight はレースごとの重み。やめる時点を決めるときには使わない。"""
     torch.manual_seed(seed)
     net = NETS[kind](data[0].shape[-1]).to(D)
     steps = EPOCHS * (len(fit_index) // BATCH)
@@ -89,7 +91,7 @@ def train(kind, data, fit_index, stop_index, seed):
         order = fit_index[torch.randperm(len(fit_index), device=D)]
         for i in range(len(order) // BATCH):
             opt.zero_grad()
-            nll(net, data, order[i * BATCH:(i + 1) * BATCH]).backward()
+            nll(net, data, order[i * BATCH:(i + 1) * BATCH], weight).backward()
             nn.utils.clip_grad_norm_(net.parameters(), 1.0)
             opt.step()
             plan.step()

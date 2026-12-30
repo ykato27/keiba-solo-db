@@ -125,3 +125,31 @@ def test_発走したあとに出した予想は_画面に載せない(tmp_path,
     assert sorted(races["race_id"]) == ["main", "morning"], "発走前の予想がないレースは載せない"
     assert pred.set_index("race_id")["edge"].to_dict() == {"main": 0.2, "morning": 0.1}
     assert runners.set_index("race_id")["odds"].to_dict() == {"main": 0.2, "morning": 0.1}, "予想と違う時点のオッズを並べない"
+
+
+def test_改良案の予想があれば_画面はそれを使い_もとの予想も残す(tmp_path, monkeypatch):
+    """rivals.py が混ぜた予想を足していれば、画面に出る数字は混ぜたもの。比べられるように、もとの予想も vs に残す。"""
+    monkeypatch.setattr(export, "DATA_DIR", tmp_path)
+    for name in ("PRED", "PAST", "WEB_DATA"):
+        monkeypatch.setattr(export, name, tmp_path / {"PRED": "pred.parquet", "PAST": "past.parquet", "WEB_DATA": "web"}[name])
+    monkeypatch.setattr(export, "KEY", tmp_path / "key")
+    monkeypatch.setattr(export, "LOOKS", tmp_path / "none")
+    monkeypatch.setattr(export, "FORECASTS", tmp_path / "forecasts")
+    monkeypatch.setattr(export, "ROOT", tmp_path)
+    (tmp_path / "keiba").mkdir()
+    (tmp_path / "keiba" / "classics.json").write_text("{}")
+    rid = "202701040601"
+    old = "202512280601"  # 集計に使う期間の、関係ないレース。使わないと、集計の点検が動かない
+    pd.DataFrame({"race_id": [old], "date": ["2025-12-28"], "jump": [False], "title": [""], "course": ["中山"], "race_no": [6], "post_time": ["15:40"], "distance": [1600], "surface": ["turf"], "going": ["Firm"]}).to_parquet(tmp_path / "races.parquet")
+    pd.DataFrame({"race_id": [old], "horse_id": ["a"], "horse_no": [1], "frame_no": [1], "horse_name": ["X"], "sex": ["C"], "age": [4], "carried": [58.0], "jockey": ["J"], "trainer": ["T"], "owner": ["O"], "sire": ["S"], "dam": ["D"], "damsire": ["E"], "popularity": [1], "corner3": [1.0], "corner4": [1.0], "finish_pos": [1.0], "odds": [2.0], "time_s": [95.0]}).to_parquet(tmp_path / "runners.parquet")
+    pd.DataFrame({"race_id": [old], "bet": ["win"], "combo": ["1"], "payout": [200]}).to_parquet(tmp_path / "payouts.parquet")
+    pd.DataFrame({"race_id": [old], "horse_no": [1], "p_market": [.5], "more": [.5]}).to_parquet(tmp_path / "pred.parquet")
+    pd.DataFrame({"race_id": pd.Series([], dtype=str), "horse_no": pd.Series([], dtype=int), "p_market": pd.Series([], dtype=float), "edge": pd.Series([], dtype=float), "model": pd.Series([], dtype=str)}).to_parquet(tmp_path / "past.parquet")
+    folder = tmp_path / "forecasts" / "2026Q4"
+    folder.mkdir(parents=True)
+    pred = pd.DataFrame({"race_id": [rid, rid], "horse_no": [1, 2], "odds": [2.0, 4.0], "p_market": [.7, .3], "edge": [.1, -.1], "mix": [.3, -.15], "e_base": [.1, -.1], "e_r1": [.5, -.2]})
+    pred.to_parquet(folder / "202701031200.parquet", index=False)
+    (folder / "202701031200.json").write_text(json.dumps({"races": [{"race_id": rid, "date": "2027-01-04", "post_time": "15:40"}], "runners": [{"race_id": rid, "horse_no": 1}, {"race_id": rid, "horse_no": 2}]}))
+    races, runners, payouts, ahead, horses = export.load()
+    row = horses.set_index("horse_no").loc[1]
+    assert row["edge"] == .3 and row["vs"] == {"base": .1, "r1": .5}

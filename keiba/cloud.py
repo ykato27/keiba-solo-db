@@ -7,6 +7,7 @@
 使い方:
     python -m keiba.cloud run                # Cloudflareで動く処理。手元で試すときは --dry を付けると、保存と公開をしない
     python -m keiba.cloud check              # 予行。計算が動くかを、保存も公開もせずに確かめる
+    python -m keiba.cloud night              # 夜の学習を1つ進める（study.py）
     uv run python -m keiba.cloud send        # 手元のデータ一式を送る。最初の1回と、モデルを学習し直したとき
     uv run python -m keiba.cloud bring       # Cloudflareが取り込んだ原本と予想を、手元へ写す
 """
@@ -30,7 +31,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from keiba import backfill, download, export, forecast, learn, parse, snapshot, table, upcoming, update, videos, why
+from keiba import backfill, download, export, forecast, parse, rivals, snapshot, study, table, upcoming, update, videos
 from keiba.jraen import FetchBlocked
 from keiba.nar import daily
 from keiba.paths import DATA_DIR, RAW_DIR, ROOT
@@ -41,6 +42,7 @@ GROUPS = {  # 変わる頻度ごとに、まとめて置く
     "tables": ["races.parquet", "runners.parquet", "payouts.parquet", "laps.parquet", "predictions_past.parquet"],
     "forecasts": ["predictions"],
     "models": ["models"],
+    "rivals": ["rivals"],  # 改良案（keiba/rivals.py）
     "live": ["live"],  # 直前オッズの記録（server/raceday.js）
     "nar": ["nar/site", "nar/live", "nar/web"],  # 地方競馬（keiba/nar/daily.py）
     "pages": ["pages"],  # 画面用に書き出したもの
@@ -55,7 +57,16 @@ class Store:
         return subprocess.run(["npx", "wrangler", "kv", "key", *args, "--namespace-id", SPACE, "--remote"], cwd=ROOT, check=True, stdout=subprocess.PIPE, **more)
 
     def get(self, key: str) -> bytes:
-        return self._run("get", key).stdout
+        for wait in (3, 10, None):  # 一時的な失敗で、ないとみなさない
+            try:
+                return self._run("get", key, stderr=subprocess.PIPE).stdout
+            except subprocess.CalledProcessError as e:
+                if b" - 404" in (e.stderr or b""):  # ないときは、待たない
+                    raise
+                print(f"{key} を読めない: {(e.stderr or b'').decode(errors='replace')[-300:]}", flush=True)
+                if wait is None:
+                    raise
+                time.sleep(wait)
 
     def put(self, key: str, value: bytes) -> None:
         with tempfile.NamedTemporaryFile() as f:
@@ -88,10 +99,13 @@ def unpack(blob: bytes, base: Path) -> None:
         tar.extractall(base, filter="data")
 
 
+def names(blob: bytes) -> list[str]:
+    return [f"blob/{hashlib.sha256(blob).hexdigest()[:24]}/{i}" for i in range(-(-len(blob) // PART))]
+
+
 def upload(store, blob: bytes) -> list[str]:
     """中身から決まる名前で置く。途中で止まっても、前の一式は壊れない。"""
-    mark = hashlib.sha256(blob).hexdigest()[:24]
-    keys = [f"blob/{mark}/{i}" for i in range(-(-len(blob) // PART))]
+    keys = names(blob)
     for i, key in enumerate(keys):
         store.put(key, blob[i * PART:(i + 1) * PART])
     return keys
@@ -186,7 +200,7 @@ def predict(day: str | None, results: bool) -> None:
     if card:
         rows = frame[frame["race_id"].isin(ids)].reset_index(drop=True)
         folder = forecast.folder_for(upcoming.dashed(day), min(ids))
-        upcoming.keep(day, *card, why.attach(forecast.predict(rows, folder), rows, folder))
+        upcoming.keep(day, *card, upcoming.told(rows, upcoming.dashed(day), folder))
 
 
 def explain_last() -> bool:
@@ -242,16 +256,15 @@ def local(store, manifest: dict, now: datetime) -> bool:
         return False
 
 
-def study(store, manifest: dict, todo: str | None, now: datetime) -> None:
-    """四半期ごとの学習を頼む、または受け取る。ここで失敗しても、毎日の更新は済んでいるので、次の回にやり直す。"""
-    if not todo:
+def homework(store, manifest: dict, days: list[str] | None, now: datetime, trouble: list[str]) -> None:
+    """夜の学習（study.py）ですることが残っているかを調べ、残っていれば夜に起こしてもらう。ここで失敗しても、毎日の更新は済んでいる。"""
+    if days is None:
         return
     try:
-        made = learn.start(manifest, now) if todo == "start" else learn.check(manifest, now, learn.recent_rows)
+        trouble += study.plan(store, manifest, days, now)
     except Exception as e:
-        print(f"学習の{'依頼' if todo == 'start' else '受け取り'}に失敗した: {type(e).__name__}: {e}", flush=True)
-        made = None
-    save(store, manifest, ["models"] if made else [])
+        trouble.append("夜の学習の予定を立てられない")
+        print(f"夜の学習の予定を立てられない: {type(e).__name__}: {e}", flush=True)
 
 
 def beat(store, ok: bool, trouble: list[str]) -> None:
@@ -263,9 +276,17 @@ def beat(store, ok: bool, trouble: list[str]) -> None:
 
 
 def watched(store) -> int:
-    """run を動かし、終わり方を残す。"""
+    """run を動かし、終わり方を残す。夜の合図で起きた回は、代わりに学習を1つ進める。"""
     trouble: list[str] = []
     try:
+        now, commit = datetime.now(), os.environ.get("WORKERS_CI_COMMIT_SHA", "")
+        if now.hour in study.HOURS:
+            manifest = load(store)
+            if study.due(manifest, now, commit):
+                return study.night(store, now)
+            if not study.once(store, manifest, now, commit):  # 公開のやり直しを、夜の間じゅうくり返さない
+                print("この版の公開は、今夜すでに試した", flush=True)
+                return 0
         status = run(store, False, trouble)
     except BaseException:
         beat(store, False, [*trouble, "更新が途中で止まった"])
@@ -282,14 +303,13 @@ def run(store, dry: bool, trouble: list[str] | None = None) -> int:
         trouble.append(ODD)
     again = manifest.get("waiting") or (bool(commit) and commit != manifest.get("commit"))  # 前回の公開が終わっていないか、コードが変わった
     results: list[str] = []
-    day, status, client, todo = None, 0, None, None
+    day, status, client, days = None, 0, None, None
     try:
         client, days = update.connect(update.years(now))
         export.CALENDAR.write_text(json.dumps(days))  # 「次の開催日」を画面に出すため
         results = [d for d in update.finished(days, now) if d > manifest["until"]]
         day = target(now)
         day = day if day in days and day > (results or [manifest["until"]])[-1] else None
-        todo = None if dry else learn.lesson(manifest, now, days)
     except FetchBlocked as e:
         print(f"取得を拒否された: {e}", flush=True)
         status = 2
@@ -298,11 +318,19 @@ def run(store, dry: bool, trouble: list[str] | None = None) -> int:
     films = old if films is None else films
     filmed = {r[:8] for r in {**old, **films} if old.get(r) != films.get(r)}  # 映像が付いた日と、消えた日
     away = not dry and daily.due(manifest, now)
-    if not (results or day or again or filmed or todo or away):
+    if not (results or day or again or filmed or away):
         print("変わったことはない")
+        if not dry:
+            homework(store, manifest, days, now, trouble)
         return status
-    for keys in manifest["groups"].values():
-        unpack(fetch(store, keys), DATA_DIR)
+    for name, keys in manifest["groups"].items():
+        try:
+            unpack(fetch(store, keys), DATA_DIR)
+        except (SystemExit, subprocess.CalledProcessError) as e:
+            if name != "rivals":
+                raise
+            print(f"改良案を読めない: {e}", flush=True)  # なくても、もとの予想で続けられる
+            trouble.append("改良案を読めない")
     asked, away = away, away and local(store, manifest, now)
     if asked and not away:
         trouble.append("地方の更新に失敗した")
@@ -317,11 +345,15 @@ def run(store, dry: bool, trouble: list[str] | None = None) -> int:
     if not (results or day or again or filmed or away):
         if asked:
             save(store, manifest, [])
-        study(store, manifest, todo, now)
+        if not dry:
+            homework(store, manifest, days, now, trouble)
         return status
     export.FILMS.write_text(json.dumps(films, ensure_ascii=False))
     live = take_live(store, results)
+    rivals.TROUBLE.clear()
     predict(day, bool(results))
+    if rivals.TROUBLE:
+        trouble.append("改良案の一部を使えない")
     told = bool(again) and not (day or results) and explain_last()
     fame = any(films.get(r, old.get(r))["grade"] == "G1" for r in {**old, **films} if r[:8] in filmed)  # 名レースの一覧も変わる
     changed = None if again or fame or not manifest["groups"].get("pages") else {upcoming.dashed(d) for d in [*results, *([day] if day else []), *filmed]}
@@ -343,7 +375,7 @@ def run(store, dry: bool, trouble: list[str] | None = None) -> int:
     manifest |= {"waiting": False, "commit": commit or manifest.get("commit")}
     save(store, manifest, ["pages", *(["nar"] if away else [])])  # 地方は、採点の控え（scored.json）が増えている
     print(f"公開した。結果 {results}、予想 {day}", flush=True)
-    study(store, manifest, todo, now)
+    homework(store, manifest, days, now, trouble)
     return status
 
 
@@ -392,7 +424,7 @@ def send(store, first: bool = False) -> None:
         if manifest.get("until", "") > held:
             raise SystemExit(f"Cloudflareの方が新しい（{manifest['until']}）。先に bring で手元へ写し、表を作り直す")
         manifest["trained"] = sorted(p.name for p in (base / "models").iterdir())
-        save(store, manifest | {"until": held, "waiting": True}, [g for g in GROUPS if g not in ("pages", "live", "nar")], base)
+        save(store, manifest | {"until": held, "waiting": True}, [g for g in GROUPS if g not in ("pages", "live", "nar", "rivals")], base)
         print(f"送った。{held} までの結果、モデル {quarter} ほか")
 
 
@@ -410,10 +442,12 @@ def bring(store) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("step", choices=["run", "check", "send", "bring"])
+    parser.add_argument("step", choices=["run", "check", "send", "bring", "night"])
     parser.add_argument("--dry", action="store_true", help="保存と公開をしない")
     parser.add_argument("--first", action="store_true", help="send で、保存場所が空のときに付ける")
     args = parser.parse_args()
+    if args.step == "night":
+        return study.night(Store(), datetime.now())
     if args.step == "run":
         return run(Store(), True) if args.dry else watched(Store())
     if args.step == "send":

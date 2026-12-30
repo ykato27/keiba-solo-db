@@ -64,6 +64,13 @@ def reasons(pred: pd.DataFrame) -> list:
     return [None if np.isnan(v).any() else v.round().astype(int).tolist() for v in values]
 
 
+def versions(pred: pd.DataFrame) -> list:
+    """発走前に出した、案ごとの予想のずれ（rivals.py）。毎日の採点（scripts/forward.mjs）が比べるのに使う。改良案のない予想は None。"""
+    names = [c for c in pred if c.startswith("e_")]
+    rows = pred[names].to_numpy(float) if names else np.empty((len(pred), 0))
+    return [{n[2:]: round(v, 4) for n, v in zip(names, row) if not np.isnan(v)} or None for row in rows]
+
+
 def films() -> dict:
     return json.loads(FILMS.read_text()) if FILMS.exists() else {}
 
@@ -87,11 +94,14 @@ def load() -> tuple:
     early = set(ahead["race_id"])  # 発走より前に予想を出したレース
     past = pd.read_parquet(PAST) if PAST.exists() else pred.iloc[:0]
     pred = pd.concat([p for p in (pred, past[~past["race_id"].isin(early)], fresh) if len(p)])
+    pred["vs"] = versions(pred)
+    if "mix" in pred:  # 画面に出すのは、改良案を混ぜた予想（rivals.py）。もとの予想は vs に残る
+        pred["edge"] = pred["mix"].fillna(pred["edge"])
     pred["edge"] = pred["edge"].round(4)
     pred["why"] = reasons(pred)
-    runners = runners.merge(pred[["race_id", "horse_no", "edge", "why"]], on=table.KEYS, how="left").sort_values(table.KEYS)
+    runners = runners.merge(pred[["race_id", "horse_no", "edge", "why", "vs"]], on=table.KEYS, how="left").sort_values(table.KEYS)
     ahead = ahead[~ahead["race_id"].isin(races.index)].set_index("race_id")  # 結果が出たレースは、結果の表の方を使う
-    horses = horses[horses["race_id"].isin(ahead.index)].merge(pred[["race_id", "horse_no", "edge", "why"]], on=table.KEYS, how="left")
+    horses = horses[horses["race_id"].isin(ahead.index)].merge(pred[["race_id", "horse_no", "edge", "why", "vs"]], on=table.KEYS, how="left")
     payouts = pd.read_parquet(DATA_DIR / "payouts.parquet")
     payouts = payouts[payouts["race_id"].isin(races.index) & (payouts["bet"] != "bracket")]
     races["early"] = races.index.isin(early)
@@ -153,7 +163,7 @@ def cloth(title, condition="") -> str:
 
 def card(race_id: str, race: pd.Series, entries: pd.DataFrame, pay: dict) -> dict:
     horses = [{"no": int(r.horse_no), "frame": int(r.frame_no), "name": r.horse_name, "sexAge": f"{SEX[r.sex]}{r.age}", "carried": float(r.carried),
-               "jockey": r.jockey, "odds": float(r.odds), **({"finish": int(r.finish_pos)} if pd.notna(getattr(r, "finish_pos", None)) else {}), **({"edge": r.edge} if pd.notna(r.edge) else {}), **({"why": r.why} if isinstance(r.why, list) else {})}
+               "jockey": r.jockey, "odds": float(r.odds), **({"finish": int(r.finish_pos)} if pd.notna(getattr(r, "finish_pos", None)) else {}), **({"edge": r.edge} if pd.notna(r.edge) else {}), **({"why": r.why} if isinstance(r.why, list) else {}), **({"vs": r.vs} if isinstance(r.vs, dict) else {})}
               for r in entries.itertuples()]
     ahead = {"asOf": race["as_of"], "asOfDay": race["as_of_day"], "goingFrom": race["going_from"] if isinstance(race["going_from"], str) else None} if "as_of" in race else {}
     return {"id": race_id, "date": race["date"], "course": race["course"], "no": int(race["race_no"]), "time": race["post_time"],

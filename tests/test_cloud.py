@@ -55,8 +55,8 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(cloud, "shell", lambda *a: done.append("公開"))
     monkeypatch.setattr(cloud.export, "FILMS", data / "films.json")
     monkeypatch.setattr(cloud.export, "CALENDAR", data / "calendar.json")
-    for key in ("YOUTUBE_API_KEY", "KAGGLE_USERNAME", "KAGGLE_API_TOKEN"):
-        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setattr(cloud.study, "plan", lambda *a: [])  # 夜の学習は test_study.py で確かめる
+    monkeypatch.delenv("YOUTUBE_API_KEY", raising=False)
 
     def at(*when):
         monkeypatch.setattr(cloud, "datetime", type("Clock", (datetime,), {"now": classmethod(lambda cls, tz=None: datetime(*when))}))
@@ -111,18 +111,54 @@ def test_映像が付いたら_その日だけを書き直す_G1なら名レー�
     assert done == [("書き出し", None), "公開"]
 
 
-def test_学習の依頼に失敗しても_毎日の更新は終わる(world):
+def test_夜の学習の予定を立てられなくても_毎日の更新は終わる(world):
     store, done, at, patch = world
 
-    def broken(manifest, now):
-        manifest["learning"] = {"quarter": "2026Q4", "tries": 1, "running": False}
-        raise RuntimeError("Kaggleにつながらない")
+    def broken(*a):
+        raise RuntimeError("読めない")
 
-    patch.setattr(cloud.learn, "lesson", lambda *a: "start")
-    patch.setattr(cloud.learn, "start", broken)
+    patch.setattr(cloud.study, "plan", broken)
     assert at(2026, 12, 26, 17, 45) == 0
-    assert done[-1] == "公開" and cloud.load(store)["until"] == "20261226" and cloud.load(store)["learning"]["tries"] == 1
-    assert at(2026, 12, 26, 18, 0) == 0 and done == [], "学習だけの回では、公開しない"
+    assert done[-1] == "公開" and cloud.load(store)["until"] == "20261226"
+
+
+def test_夜の回は学習だけを進め_コードが変わっていれば公開を先にする(world):
+    store, done, at, patch = world
+    at(2026, 12, 27, 1, 30)
+    done.clear()
+    patch.setattr(cloud.study, "night", lambda store, now: done.append("学習") or 0)
+    assert cloud.watched(store) == 0 and done == ["学習"] and "health" not in store.kept
+    patch.setenv("WORKERS_CI_COMMIT_SHA", "b")
+    done.clear()
+    cloud.watched(store)
+    assert "学習" not in done and done[-1] == "公開"
+
+
+def test_夜に公開できない版は_一晩に1回しか試さない(world):
+    store, done, at, patch = world
+    patch.setenv("WORKERS_CI_COMMIT_SHA", "b")
+
+    def reject(changed):
+        done.append("書き出し")
+        raise SystemExit("点検で止まった")
+
+    patch.setattr(cloud, "publish", reject)
+    with pytest.raises(SystemExit):
+        at(2026, 12, 27, 1, 0)
+    store.kept.pop("study", None)
+    done.clear()
+    with pytest.raises(SystemExit):
+        cloud.watched(store)
+    assert cloud.watched(store) == 0 and done.count("書き出し") == 1
+
+
+def test_改良案の一式が壊れていても_毎日の更新は終わる(world):
+    store, done, at, patch = world
+    manifest = cloud.load(store)
+    manifest["groups"]["rivals"] = ["blob/bad/0"]
+    store.kept |= {"blob/bad/0": b"x", "manifest": json.dumps(manifest).encode()}
+    at(2026, 12, 26, 17, 45)
+    assert done[-1] == "公開"
 
 
 def test_地方の更新が失敗しても_中央は続き_その日は取り直さない(world):

@@ -20,23 +20,30 @@ def quarter_of(date: str) -> str:
     return str(pd.Period(date, "Q"))
 
 
+def ready_folders(home: Path, date: str, first_race: str) -> list[Path]:
+    """その日の予想に使える、四半期ごとのモデル。古い順。"""
+    return [f for f in sorted(home.glob("20*Q*")) if f.name <= quarter_of(date) and (f / "meta.json").exists() and json.loads((f / "meta.json").read_text())["last_race"] < first_race]
+
+
 def folder_for(date: str, first_race: str) -> Path:
     """その日に使うモデル。その四半期のものがなければ、それより前のいちばん新しいもので続ける。
 
-    学習はColabで人が動かすので、間に合わないことがある。1つ前の四半期のモデルは、直近3か月の結果を学んでいないだけで、使える。
+    四半期の初めは、夜の学習（study.py）が終わるまで1日ほどかかる。1つ前の四半期のモデルは、直近3か月の結果を学んでいないだけで、使える。
     """
-    ready = [f for f in sorted(MODELS.glob("20*Q*")) if f.name <= quarter_of(date) and (f / "meta.json").exists() and json.loads((f / "meta.json").read_text())["last_race"] < first_race]
+    ready = ready_folders(MODELS, date, first_race)
     if not ready:
-        raise SystemExit(f"{date} に使えるモデルがない。colab/run.py で学習する")
+        raise SystemExit(f"{date} に使えるモデルがない。keiba.fit で学習する")
     if ready[-1].name != quarter_of(date):
         print(f"注意: {quarter_of(date)} のモデルがないので、{ready[-1].name} のモデルを使う", flush=True)
     return ready[-1]
 
 
-def blend(market: np.ndarray, parts: list[np.ndarray], starts: np.ndarray) -> np.ndarray:
-    """市場確率に、各予想の市場とのずれを同じ重みで足す。"""
+def blend(market: np.ndarray, parts: list[np.ndarray], starts: np.ndarray, share: list[float] | None = None) -> np.ndarray:
+    """市場確率に、各予想の市場とのずれを足す。share がなければ、同じ重みで足す。"""
     lm = np.log(market)
-    return model.softmax(lm + sum(np.log(p) - lm for p in parts) / len(parts), starts)
+    if share is None:
+        return model.softmax(lm + sum(np.log(p) - lm for p in parts) / len(parts), starts)
+    return model.softmax(lm + sum(w * (np.log(p) - lm) for w, p in zip(share, parts)), starts)
 
 
 def nets(folder: Path, spec: dict, offset, ids):
@@ -64,7 +71,7 @@ def ready(frame: pd.DataFrame, folder: Path):
     def answer(X: np.ndarray) -> dict[str, np.ndarray]:
         trees = [model.softmax(b.predict(X) + offset, starts) for b in boosters]
         tree, net = sum(trees) / len(trees), blend(market, list(net_of(X)), starts)
-        p = blend(market, [tree, net], starts)
+        p = blend(market, [tree, net], starts, None if spec.get("share") is None else [spec["share"], 1 - spec["share"]])
         return {"p_market": market, "tree": tree, "net": net, "p": p, "edge": np.log(p / market)}
 
     return answer

@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from keiba import forecast, table
+from keiba import forecast, rivals, table
 
 # 上から順に当てはめる。画面の名前と説明は web/why.js にあり、並びは同じにする
 GROUPS = {
@@ -63,24 +63,24 @@ def split(value, X: np.ndarray, plain: np.ndarray, groups: np.ndarray) -> np.nda
     return out
 
 
-def explain(frame: pd.DataFrame, folder: Path) -> pd.DataFrame:
-    """馬ごとの why_ の列。合計は forecast.predict の edge と同じ。"""
+def explain(frame: pd.DataFrame, folder: Path, use: list | None = None) -> pd.DataFrame:
+    """馬ごとの why_ の列。合計は forecast.predict の edge と同じ。use（rivals.py の parts）を渡すと、混ぜた予想の mix と同じ。"""
     names, parts = json.loads((folder / "meta.json").read_text())["columns"], []
     groups = np.array([list(GROUPS).index(group_of(c)) for c in names])
     races = frame["race_id"].unique()
     for i in range(0, len(races), CHUNK):
         d = frame[frame["race_id"].isin(races[i:i + CHUNK])]
         X, plain = d[names].to_numpy(np.float32), d.groupby("race_id")[names].transform("mean").to_numpy(np.float32)
-        answer = forecast.ready(d, folder)
-        parts.append(d[table.KEYS].assign(**dict(zip(COLUMNS, split(lambda x: answer(x)["edge"], X, plain, groups).T))))
+        edge = rivals.mixer(d, use or [("base", folder, 1.0)])[0]
+        parts.append(d[table.KEYS].assign(**dict(zip(COLUMNS, split(edge, X, plain, groups).T))))
     return pd.concat(parts, ignore_index=True)
 
 
-def attach(pred: pd.DataFrame, frame: pd.DataFrame, folder: Path) -> pd.DataFrame:
+def attach(pred: pd.DataFrame, frame: pd.DataFrame, folder: Path, use: list | None = None) -> pd.DataFrame:
     """予想に理由を付ける。理由が作れなくても、予想は出す。"""
     try:
-        begun, made = datetime.now(), explain(frame, folder)
-        off = float((made.set_index(table.KEYS)[COLUMNS].sum(axis=1) - pred.set_index(table.KEYS)["edge"]).abs().max())
+        begun, made = datetime.now(), explain(frame, folder, use)
+        off = float((made.set_index(table.KEYS)[COLUMNS].sum(axis=1) - pred.set_index(table.KEYS)["mix" if "mix" in pred else "edge"]).abs().max())
         if not off < 1e-3:
             raise ValueError(f"合計が予想のずれと合わない（{off:.1e}）")
         print(f"理由を付けた {len(made)}頭 {(datetime.now() - begun).seconds}秒", flush=True)

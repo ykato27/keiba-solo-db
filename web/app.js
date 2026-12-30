@@ -17,7 +17,7 @@ import { loadVoices, voiceOf } from "./voices.js";
 import { inside, esc, yen, cap, load, today, nm, namesReady, slash, times, roomOf, saveFile } from "./util.js";
 import { AREA, areaOf, loadDays, loadCards, loadHorses, loadCal } from "./areas.js";
 import { wallet, want, canCover, keepWant, setBudget, keep, picked } from "./desk.js";
-import { latest, soon, pull, tunable } from "./odds.js";
+import { latest, soon, pull } from "./odds.js";
 import { context, nosOf } from "./context.js";
 import { classicList } from "./classic.js";
 import { raceCard } from "./card.js";
@@ -88,10 +88,10 @@ const PAGE = {
 async function races(hash) {
   const [, date, id, view] = hash.match(/^(?:race|nar)(?:-(\d{4}-\d\d-\d\d)(?:-(\d+)(?:-(build|card|voice|tune\d*|run|[hd]\d+))?)?)?$/) || [], here = area;
   const [ix, cal, F] = await Promise.all([loadDays(here), loadCal(here), load("forward").catch(() => null)]), rule = { ...RULE, ...(here === "nar" ? F?.nar : F)?.rule };
-  const day = ix.days.find((d) => d.date === date) || ix.days[0], [cards, info] = await Promise.all([loadCards(here, day.date), loadHorses(here, day.date)]), [voices] = await Promise.all([here === "race" && day.date >= today() ? loadVoices() : [], pull(day.date, id, here)]);
+  const day = ix.days.find((d) => d.date === date) || ix.days[0], [cards, info] = await Promise.all([loadCards(here, day.date), loadHorses(here, day.date)]), [voices] = await Promise.all([here === "race" ? loadVoices() : [], pull(day.date, id, here)]);
   return (top) => {
     jot(cards, day, cal); const now = cards.find((r) => r.id === id) || (wide() ? cards.find((r) => r.course === place) || cards[0] : null), courses = coursesOf(cards);
-    X = now && Object.assign(context(now, day, cal, info), { rule, mates: cards.filter((r) => r.course === now.course), voice: tunable(now) ? voiceOf(now, voices) : null }); if (id && now) place = now.course; else if (!courses.includes(place)) place = now?.course ?? courses[0];
+    X = now && Object.assign(context(now, day, cal, info), { rule, mates: cards.filter((r) => r.course === now.course), voice: voiceOf(now, voices) }); if (id && now) place = now.course; else if (!courses.includes(place)) place = now?.course ?? courses[0];
     swap(`<div class="shell ${id ? "open" : ""}"><div class="list">${listView({ area, place, days: ix.days, day, cards, now })}</div><div class="race">${X ? raceView(X, view, message) : ""}</div></div>`, top);
   };
 }
@@ -105,7 +105,7 @@ async function render(top) {
   try { const draw = await (PAGE[tab] ?? races)(hash); if (late()) return; draw(top); message = ""; } // 案内は1回だけ出す。オッズの更新で描き直したときに、もう一度出さない
   catch (e) { if (late()) return; main.innerHTML = `<p class="empty">データを読み込めませんでした。${esc(e.message)}<br><button class="btn" data-retry style="margin-top:12px">もう一度読み込む</button></p>`; }
   const title = (main.querySelector(".race h1") ?? main.querySelector(":scope > .page h1, :scope > h1"))?.textContent.replace(/\s+/g, " ").trim(); document.title = title && tab !== "home" ? `${title}｜もしも競馬` : "もしも競馬";
-  if (top) { scrollTo(0, top === true ? 0 : top.y); if (top === true && /-tune\d+$/.test(hash)) main.querySelector(".adjust [open]")?.scrollIntoView({ block: "center" }); main.focus({ preventScroll: true }); }
+  if (top) { scrollTo(0, top === true ? 0 : top.y); main.focus({ preventScroll: true }); }
   if (top === true) toHorse();
   keepUp(); // 補正した予想を、発走前に残す
 }

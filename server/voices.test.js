@@ -12,6 +12,7 @@ test("一覧から、数日以内のコメントの記事だけを選ぶ", () =>
 test("馬ごとに発言を読む。引用符が抜けていても、消し忘れがあっても読む", () => assert.deepEqual(parse(PAGE).map((v) => [v.name, v.text]), [["Horse A", "“He’s fit.”"], ["Horse B", "“Left open"], ["Horse C", '"Straight."']]));
 test("決まりを守らない答えは使わない", () => {
   assert.deepEqual(check('{"good":"好調です。","worry":""}'), { good: "好調です。", worry: "" });
+  assert.deepEqual(check('{"good":"好調です。","worry":"特にありません。"}'), { good: "好調です。", worry: "" });
   for (const bad of ["", "好調です", "{", '{"good":"","worry":""}', '{"good":"Gold Dream は好調です。","worry":""}', '{"good":"<b>好調です。","worry":""}', JSON.stringify({ good: "とても好調です。".repeat(12), worry: "" }), '{"good":"状態良好","worry":""}']) assert.equal(check(bad), null, bad);
 });
 test("新しい記事の要点だけを残し、2回目は取りに行かない", async () => {
@@ -23,3 +24,7 @@ test("半分も作れなければ残さず、失敗として知らせる", async
   const none = make(undefined, "<p>作りが変わった</p>"); await assert.rejects(collect(none.env, none.tools), /要点を作れない/);
 });
 test("取得を断られたら、そこでやめる", async () => { const { env, log, tools } = make(); await assert.rejects(collect(env, { ...tools, net: async (u) => { log.push(u); return new Response("", { status: 403 }); } }), /403/); assert.equal(log.length, 1); });
+test("1つの記事が壊れていても、もう1つは残す", async () => {
+  const { env, tools } = make(), two = LISTED + link("270218-02.html", "Other Stakes (G1) - Comments from runners' connections");
+  await assert.rejects(collect(env, { ...tools, net: async (u) => (u.includes("270219-02") ? new Response("", { status: 500 }) : new Response(u.includes("/news/") ? two : PAGE)) }), /500/); assert.deepEqual(JSON.parse(await shown(env)).map((a) => a.day), ["2027-02-18"]);
+});

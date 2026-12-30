@@ -18,4 +18,4 @@ const notes = store("notes", {});
 const blank = () => ({ marks: {}, mine: {}, odds: null, real: {}, cart: [], b: { t: "quinella", way: "nagashi", sel: [[], [], []], multi: false, how: "level", money: 1000 } });
 export const all = notes.read(), note = (id) => (all[id] ??= blank()), keep = () => notes.write(all);
 
-export const picked = { type: null, sort: "no", sell: false }; // 比べるために選んだ券種、出馬表の並び、閉じてある買い目を開いて見ているか
+export const picked = { type: null, sort: "no", sell: false, horse: undefined }; // 比べるために選んだ券種、出馬表の並び、閉じてある買い目を開いて見ているか、補正で開いている馬（null は、どの馬も閉じた）

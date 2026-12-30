@@ -4,11 +4,11 @@ import { saveFile } from "./util.js";
 // 公開先。move.js にも同じ値があるが、あちらは読み込むだけで引っ越しの処理が動くので、ここから使わない
 export const HOME = "https://kaidoki-keiba.pages.dev";
 const FONT = '"Hiragino Sans","Noto Sans JP",sans-serif', BRAND = 92;
-export async function sheet(w, h, draw) { // 生成り色の地に、下の帯へアプリの名前とURLを入れた1枚
-  await Promise.all([document.fonts.load('600 40px Head', "買いどき競馬"), document.fonts.load("600 40px Num", "0")]).catch(() => {}); const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d");
-  g.fillStyle = "#f0eee6"; g.fillRect(0, 0, w, h); g.textBaseline = "alphabetic";
-  const text = (s, x, y, { size = 32, color = "#141413", head = false, num = false, weight = 400, align = "left", most } = {}) => { g.fillStyle = color; g.textAlign = align; g.font = head ? `600 ${size}px Head,"Hiragino Mincho ProN",serif` : num ? `600 ${size}px Num,${FONT}` : `${weight} ${size}px ${FONT}`; g.fillText(s, x, y, most); return g.measureText(s).width; };
-  await draw(g, text); g.fillStyle = "#e3e0d5"; g.fillRect(0, h - BRAND, w, BRAND); text("買いどき競馬", 56, h - 34, { size: 32, head: true, color: "#a84b2b" }); text(HOME.replace("https://", ""), w - 56, h - 34, { size: 26, color: "#65645d", align: "right" }); return c;
+export async function sheet(w, h, draw) { // 淡い緑の地に、下の帯へアプリの名前とURLを入れた1枚
+  await Promise.all([document.fonts.load("600 40px Num", "0")]).catch(() => {}); const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d");
+  g.fillStyle = "#f1f6f3"; g.fillRect(0, 0, w, h); g.textBaseline = "alphabetic";
+  const text = (s, x, y, { size = 32, color = "#141816", head = false, num = false, weight = 400, align = "left", most } = {}) => { g.fillStyle = color; g.textAlign = align; g.font = head ? `700 ${size}px ${FONT}` : num ? `600 ${size}px Num,${FONT}` : `${weight} ${size}px ${FONT}`; g.fillText(s, x, y, most); return g.measureText(s).width; };
+  await draw(g, text); g.fillStyle = "#dde4df"; g.fillRect(0, h - BRAND, w, BRAND); text("もしも競馬", 56, h - 34, { size: 32, head: true, color: "#17653f" }); text(HOME.replace("https://", ""), w - 56, h - 34, { size: 26, color: "#59635c", align: "right" }); return c;
 }
 // 共有の画面が使える端末では開き、使えなければ画像を保存する。戻り値は、した事の説明
 export async function send(canvas, name, text = "", path = "") {

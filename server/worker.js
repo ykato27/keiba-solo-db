@@ -1,6 +1,7 @@
 // 競馬アプリの見本を、合言葉を知っている人にだけ配る。
 // 設定が1つでも抜けていれば、何も見せずに 503 を返す。
 import { HOME } from "../web/move.js";
+import { collect, shown } from "./voices.js";
 export { RaceDay } from "./raceday.js"; // 開催日の直前オッズを記録する（中央）
 export { NarDay } from "./narday.js"; // 同じく、地方競馬
 
@@ -36,11 +37,11 @@ export function origin(ip) {
 
 const reply = (status, body, type = "text/plain", extra = {}) => new Response(body, { status, headers: { ...HEADERS, "Content-Type": `${type}; charset=utf-8`, "Cache-Control": "no-store", ...extra } });
 const page = (note = "") => `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>合言葉を入力</title>
-<style>:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;background:light-dark(#faf9f5,#1f1e1d);font:16px/1.6 "Hiragino Sans","Noto Sans JP",sans-serif;color:light-dark(#141413,#f5f4ee)}form{width:min(340px,calc(100vw - 32px));display:grid;gap:16px}h1{font:600 1.625rem/1.4 "Hiragino Mincho ProN","Noto Serif JP",serif;margin:0}label{font-size:.875rem;display:grid;gap:6px}input{font:inherit;min-height:48px;padding:8px 12px;border:1px solid light-dark(#c9c5b8,#55524b);border-radius:8px;background:light-dark(#fff,#2b2a27);color:inherit}button{font:inherit;font-weight:700;min-height:50px;border:0;border-radius:8px;background:light-dark(#a84b2b,#e8957a);color:light-dark(#fff,#1f1e1d)}p{margin:0;color:light-dark(#a11d1d,#ff9a8f);font-size:.9375rem}:focus-visible{outline:3px solid light-dark(#a84b2b,#e8957a);outline-offset:2px}</style>
+<style>:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;background:light-dark(#fff,#131714);font:16px/1.6 "Hiragino Sans","Noto Sans JP",sans-serif;color:light-dark(#141816,#eef3ef)}form{width:min(340px,calc(100vw - 32px));display:grid;gap:16px}h1{font-size:1.625rem;line-height:1.4;margin:0}label{font-size:.875rem;display:grid;gap:6px}input{font:inherit;min-height:48px;padding:8px 12px;border:1px solid light-dark(#b9c4bc,#4d5851);border-radius:8px;background:light-dark(#fff,#1e2521);color:inherit}button{font:inherit;font-weight:700;min-height:50px;border:0;border-radius:8px;background:light-dark(#17653f,#7fcd9f);color:light-dark(#fff,#131714)}p{margin:0;color:light-dark(#a11d1d,#ff9a8f);font-size:.9375rem}:focus-visible{outline:3px solid light-dark(#17653f,#7fcd9f);outline-offset:2px}</style>
 <form method="post" action="/login"><h1>合言葉を入れてください</h1><label>合言葉<input name="word" type="password" autocomplete="current-password" required autofocus></label>${note ? `<p role="alert">${note}</p>` : ""}<button>入る</button></form></html>`;
 
 // 前のURLから移る途中の画面。端末の記録を move.js が引き継ぐ
-const moving = (old) => reply(200, `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>買いどき競馬</title><noscript><meta http-equiv="refresh" content="0;url=${HOME}/"></noscript><p>新しいURLへ移動しています。</p><p><a href="${HOME}/">${HOME}/</a></p><script type="module" src="/move.js"></script></html>`, "text/html", old ? { "Referrer-Policy": "origin" } : {}); // 新しいURLが、前のURLから来たことを確かめられるようにする
+const moving = (old) => reply(200, `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>もしも競馬</title><noscript><meta http-equiv="refresh" content="0;url=${HOME}/"></noscript><p>新しいURLへ移動しています。</p><p><a href="${HOME}/">${HOME}/</a></p><script type="module" src="/move.js"></script></html>`, "text/html", old ? { "Referrer-Policy": "origin" } : {}); // 新しいURLが、前のURLから来たことを確かめられるようにする
 async function asset(request, env, cache) {
   const response = await env.ASSETS.fetch(request), headers = new Headers(response.headers);
   for (const [k, v] of Object.entries(HEADERS)) headers.set(k, v);
@@ -70,7 +71,7 @@ const ask = (box, path) => box.get(box.idFromName("odds")).fetch(`https://odds.l
 
 export default {
   async scheduled(event, env) {
-    const jobs = [wake(env)]; if (event.cron === MORNING) jobs.push(ask(env.RACEDAY, "/start"), ask(env.NARDAY, "/start"));
+    const jobs = [wake(env), collect(env)]; if (event.cron === MORNING) jobs.push(ask(env.RACEDAY, "/start"), ask(env.NARDAY, "/start"));
     const bad = (await Promise.allSettled(jobs)).find((r) => r.status === "rejected"); if (bad) throw bad.reason; // 片方が失敗しても、もう片方は動かす
   },
   async fetch(request, env) {
@@ -94,6 +95,7 @@ export default {
     if (!(await member(request, env, words, now))) return url.pathname === "/" || url.pathname === "/login" ? reply(401, page(), "text/html") : reply(401, "合言葉が必要です。");
     if (!read) return reply(405, "この操作はできません。");
     const live = url.pathname.match(/^\/(live|nar)(\/\d{4}-\d\d-\d\d(?:\/\d{12})?)$/); if (live) return reply(200, await (await ask(live[1] === "nar" ? env.NARDAY : env.RACEDAY, live[2])).text(), "application/json"); // 直前オッズ。中央は /live、地方は /nar
+    if (url.pathname === "/voices") return reply(200, await shown(env), "application/json"); // 陣営のコメントの要点
     return asset(request, env, url.pathname.startsWith("/fonts/") ? "private, max-age=604800" : "private, no-cache");
   },
 };

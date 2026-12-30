@@ -7,12 +7,14 @@ import { recordView, moneyView, guideView } from "./pages.js";
 import { homeView, myView, backup, restore } from "./home.js";
 import { quizView, quizPick, quizNext, quizShare, sets, answers, tally, words, number } from "./quiz.js";
 import { duelView, pick as duelPick } from "./duel.js";
+import { worldsClick, mountWorlds } from "./worlds.js";
 import { cheer, leave, back, press, portrait, search, face, horseLink, calendar } from "./fans.js";
 import { send } from "./share.js";
 import { fanfareView, playTune } from "./fanfare.js";
 import { playView, startView, hideStart } from "./play.js";
 import { jot, close, keepUp } from "./ledger.js";
-import { choose as chooseFeel, forget, dropOld, saveTunes } from "./tune.js";
+import { choose as adjust, forget, dropOld, saveTunes } from "./tune.js";
+import { loadVoices, voiceOf } from "./voices.js";
 import { inside, esc, yen, cap, load, today, nm, namesReady, slash, times, roomOf, saveFile } from "./util.js";
 import { AREA, areaOf, loadDays, loadCards, loadHorses, loadCal } from "./areas.js";
 import { wallet, want, canCover, keepWant, setBudget, keep, picked } from "./desk.js";
@@ -30,7 +32,7 @@ let area = "race", place = null, message = "", X = null; // 見ている主催�
 
 // 開いているレースの直前オッズを、1分ごとに見に行く
 async function refresh() {
-  const r = X?.r, was = r && latest(r)?.asOf; if (!r || !soon(r) || document.hidden || document.activeElement?.matches("input, select")) return;
+  const r = X?.r, was = r && latest(r)?.asOf; if (!r || !soon(r) || document.hidden || document.activeElement?.matches("input, select") || main.querySelector("[data-run], [data-worlds]")) return; // シミュレーションの途中では、描き直さない
   await pull(r.date, r.id, areaOf(r)); if (X?.r === r && latest(r)?.asOf !== was) await render();
 }
 setInterval(async () => { await refresh(); if (!document.hidden) keepUp(); }, 60e3);
@@ -42,7 +44,7 @@ function mount() {
   main.querySelectorAll("canvas[data-horse]").forEach((c) => list.push({ canvas: c, race: X.r, h: X.hs[X.at.get(+c.dataset.horse)], hs: X.hs, phase: .32 }));
   // 3Dの部品は約7MBあるので、絵が画面に入ってから読む
   const late = new IntersectionObserver((seen) => { const now = seen.filter((e) => e.isIntersecting).map((e) => list.find((v) => v.canvas === e.target)); if (!now.length) return; late.disconnect(); pictures([...now, ...list.filter((v) => !now.includes(v))]); }, { rootMargin: "120px" }); list.forEach((v) => late.observe(v.canvas));
-  if (main.querySelector("[data-run]")) mountRun(X, main); else leaveRun(); mountDress(X, main);
+  if (main.querySelector("[data-run]")) mountRun(X, main); else leaveRun(); mountWorlds(X, main); mountDress(X, main);
 }
 
 // ---- 画面の切り替え。どのページも、読み終えてから描く関数を返す ----------------------------
@@ -81,31 +83,33 @@ const PAGE = {
     });
   },
   async classic(hash) {
-    const [cards, info, R] = await Promise.all([load("classic"), load("classic-horses"), load("record")]), [, id, view] = hash.match(/^classic(?:-(\d+)(?:-(build|card|run|[hd]\d+))?)?$/) || [], now = cards.find((r) => r.id === id);
+    const [cards, info, R] = await Promise.all([load("classic"), load("classic-horses"), load("record")]), [, id, view] = hash.match(/^classic(?:-(\d+)(?:-(build|card|run|worlds|[hd]\d+))?)?$/) || [], now = cards.find((r) => r.id === id);
     return (top) => { X = now ? context(now, { date: now.date }, R.cal, info) : null; posters = cards; stable = info; swap(X ? `<div class="race solo">${raceView(X, view, message)}</div>` : classicList(cards), top); };
   },
   race: races, nar: races,
 };
 async function races(hash) {
-  const [, date, id, view] = hash.match(/^(?:race|nar)(?:-(\d{4}-\d\d-\d\d)(?:-(\d+)(?:-(build|card|tune|run|[hd]\d+))?)?)?$/) || [], here = area;
+  const [, date, id, view] = hash.match(/^(?:race|nar)(?:-(\d{4}-\d\d-\d\d)(?:-(\d+)(?:-(build|card|voice|tune\d*|run|worlds|[hd]\d+))?)?)?$/) || [], here = area;
   const [ix, cal, F] = await Promise.all([loadDays(here), loadCal(here), load("forward").catch(() => null)]), rule = { ...RULE, ...(here === "nar" ? F?.nar : F)?.rule };
-  const day = ix.days.find((d) => d.date === date) || ix.days[0], [cards, info] = await Promise.all([loadCards(here, day.date), loadHorses(here, day.date)]); await pull(day.date, id, here);
+  const day = ix.days.find((d) => d.date === date) || ix.days[0], [cards, info] = await Promise.all([loadCards(here, day.date), loadHorses(here, day.date)]), [voices] = await Promise.all([here === "race" ? loadVoices() : [], pull(day.date, id, here)]);
   return (top) => {
     jot(cards, day, cal); const now = cards.find((r) => r.id === id) || (wide() ? cards.find((r) => r.course === place) || cards[0] : null), courses = coursesOf(cards);
-    X = now && Object.assign(context(now, day, cal, info), { rule, mates: cards.filter((r) => r.course === now.course) }); if (id && now) place = now.course; else if (!courses.includes(place)) place = now?.course ?? courses[0];
+    X = now && Object.assign(context(now, day, cal, info), { rule, mates: cards.filter((r) => r.course === now.course), voice: voiceOf(now, voices) }); if (id && now) place = now.course; else if (!courses.includes(place)) place = now?.course ?? courses[0];
     swap(`<div class="shell ${id ? "open" : ""}"><div class="list">${listView({ area, place, days: ix.days, day, cards, now })}</div><div class="race">${X ? raceView(X, view, message) : ""}</div></div>`, top);
   };
 }
 const GROUP = { nar: "race", quiz: "play", duel: "play", classic: "play", fanfare: "play", start: "home", how: "race", record: "my", guide: "my", money: "my" }; // 下の並びで、どの見出しを選んだ形にするか
 let turn = 0;
+const toHorse = () => X?.tuning && main.querySelector(`[data-tuning="${X.tuning}"]`)?.scrollIntoView({ block: "center" }); // 馬番つきのリンクで開いた補正は、その馬まで送る
 async function render(top) {
   const my = ++turn, late = () => my !== turn; await Promise.all([seenReady, namesReady]); if (late()) return;
   const hash = location.hash.slice(1) || "home", tab = hash.split("-")[0]; if (AREA[tab]) area = tab;
   document.querySelectorAll("[data-tab]").forEach((a) => (a.dataset.tab === (GROUP[tab] ?? tab) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   try { const draw = await (PAGE[tab] ?? races)(hash); if (late()) return; draw(top); message = ""; } // 案内は1回だけ出す。オッズの更新で描き直したときに、もう一度出さない
   catch (e) { if (late()) return; main.innerHTML = `<p class="empty">データを読み込めませんでした。${esc(e.message)}<br><button class="btn" data-retry style="margin-top:12px">もう一度読み込む</button></p>`; }
-  const title = (main.querySelector(".race h1") ?? main.querySelector(":scope > .page h1, :scope > h1"))?.textContent.replace(/\s+/g, " ").trim(); document.title = title && tab !== "home" ? `${title}｜買いどき競馬` : "買いどき競馬";
+  const title = (main.querySelector(".race h1") ?? main.querySelector(":scope > .page h1, :scope > h1"))?.textContent.replace(/\s+/g, " ").trim(); document.title = title && tab !== "home" ? `${title}｜もしも競馬` : "もしも競馬";
   if (top) { scrollTo(0, top === true ? 0 : top.y); main.focus({ preventScroll: true }); }
+  if (top === true) toHorse();
   keepUp(); // 補正した予想を、発走前に残す
 }
 const focus = (sel) => main.querySelector(sel)?.focus({ preventScroll: true }), say = (sel, text) => { main.querySelector(sel).textContent = text; };
@@ -118,7 +122,7 @@ const editWallet = (change) => { const w = wallet.read(); change(w); return wall
 const spots = (() => { try { return JSON.parse(sessionStorage.getItem("spots")) ?? {}; } catch { return {}; } })(); let spot = history.state?.spot, count = 0;
 const sign = () => { spot = `${Date.now()}-${++count}`; history.replaceState({ spot }, ""); }; history.scrollRestoration = "manual"; const first = spots[spot]; if (!spot) sign();
 addEventListener("pagehide", () => { spots[spot] = scrollY; try { sessionStorage.setItem("spots", JSON.stringify(spots)); } catch { /* 残せなければ、上から見せる */ } });
-addEventListener("hashchange", () => { spots[spot] = scrollY; spot = history.state?.spot; const y = spot && spots[spot]; if (!spot) sign(); message = ""; picked.type = null; quizNext(); render(y ? { y } : true); });
+addEventListener("hashchange", () => { spots[spot] = scrollY; spot = history.state?.spot; const y = spot && spots[spot]; if (!spot) sign(); message = ""; picked.type = null; picked.horse = undefined; quizNext(); render(y ? { y } : true); });
 
 // ---- 押したとき。名前は、ボタンの data-○○。d はその値、b はボタン、m はレースのメモ -----------------
 const STAY = { // 出ている案内（message）を残すもの
@@ -135,9 +139,9 @@ const STAY = { // 出ている案内（message）を残すもの
     e.querySelector("button").onclick = (v) => { v.stopPropagation(); back(d.unfan, was); e.replaceWith(li); }; li.replaceWith(e);
   },
   ics(d) { const v = JSON.parse(d.ics); saveFile(`${v[0]}-${v[1]}.ics`, new Blob([calendar(v)], { type: "text/calendar" })); },
-  backup() { saveFile(`買いどき競馬の控え-${today()}.json`, new Blob([backup()], { type: "application/json" })); say("[data-kept]", "控えを保存しました。"); },
+  backup() { saveFile(`もしも競馬の控え-${today()}.json`, new Blob([backup()], { type: "application/json" })); say("[data-kept]", "控えを保存しました。"); },
   allin(d, b) { b.previousElementSibling.classList.remove("long"); b.remove(); },
-  async racecard(d, b) { b.disabled = true; say("[data-carded]", await send(await raceCard(X), `予想-${X.r.date}-${X.r.course}${X.r.no}R`, "買いどき競馬の予想")); b.disabled = false; },
+  async racecard(d, b) { b.disabled = true; say("[data-carded]", await send(await raceCard(X), `予想-${X.r.date}-${X.r.course}${X.r.no}R`, "もしも競馬の予想")); b.disabled = false; },
   quiznext() { quizNext(); return render(true); },
   async quizshare(d, b) { b.disabled = true; say("[data-said]", await quizShare(quizDay())); b.disabled = false; },
   async quizcopy() { const day = quizDay(), t = tally(await sets(day), answers(day)); say("[data-said]", await navigator.clipboard.writeText(words(day, t)).then(() => "コピーしました。", () => "この端末ではコピーできません。")); },
@@ -152,14 +156,14 @@ const STAY = { // 出ている案内（message）を残すもの
     const ix = await loadDays(area), day = X?.day || ix.days[0], c = (await loadCards(area, day.date)).find((r) => r.course === d.place); location.hash = `${area}-${day.date}-${c.id}`;
   },
 };
-const FIRST = ".adjust [aria-pressed=true]"; // 押したボタンが消えるときに、次に選ぶ場所
+const FIRST = ".adjust summary"; // 押したボタンが消えるときに、次に選ぶ場所
 function retune(all, sel) { picked.type = null; if (!saveTunes(all)) message = "この端末では補正を保存できません。"; return again(sel); }
 const PRESS = { // 案内を消してから動くもの
   type(d) { picked.type = d.type || null; return showAt(".lead"); },
   budget(d) { message = setBudget(+d.budget); picked.type = null; return again(`[data-budget="${d.budget}"]`); },
   reset(d, b, m) { b.form.reset(); m.odds = null; return again(); },
   unmine(d, b, m) { m.mine = {}; return again(); },
-  feel: (d, b) => retune(chooseFeel(X.hs[X.at.get(+d.no)], X.r.course, +d.feel), `#${b.id}`),
+  level: (d, b) => { picked.horse = +d.no; return retune(adjust(d.kind, X.hs[X.at.get(+d.no)], X.r.course, +d.level), `#${b.id}`); },
   untune: () => retune(forget(X.hs, X.r.course), FIRST),
   unold: () => retune(dropOld(), FIRST),
   bt(d, b, m) { setKind(m, d.bt); return again(`[data-bt="${d.bt}"]`); },
@@ -183,7 +187,7 @@ const PRESS = { // 案内を消してから動くもの
 };
 const pickBy = (table, d) => table[Object.keys(table).find((k) => k in d)];
 main.addEventListener("click", (e) => {
-  const b = e.target.closest("button"); if (!b || runClick(b, (sel) => render().then(() => focus(sel)))) return;
+  const b = e.target.closest("button"); if (!b || worldsClick(b) || runClick(b, (sel) => render().then(() => focus(sel)))) return;
   const d = b.dataset, m = X?.m, stay = pickBy(STAY, d); if (stay) return stay(d, b, m); message = ""; pickBy(PRESS, d)?.(d, b, m);
 });
 
@@ -238,9 +242,11 @@ main.addEventListener("submit", (e) => { e.preventDefault(); message = ""; SUBMI
 
 // ---- そのほか ---------------------------------------------------------------
 let left = [today(), Date.now()];
-document.addEventListener("visibilitychange", () => { if (document.hidden) { left = [today(), Date.now()]; return; } if ((left[0] !== today() || Date.now() - left[1] > 18e5) && !main.querySelector("form :focus, [data-run], [data-dress], iframe[data-player]")) render(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { left = [today(), Date.now()]; return; } if ((left[0] !== today() || Date.now() - left[1] > 18e5) && !main.querySelector("form :focus, [data-run], [data-worlds], [data-dress], iframe[data-player]")) render(); });
 main.addEventListener("redraw", () => render());
-main.addEventListener("toggle", (e) => { if (e.target.matches("[data-sell]")) picked.sell = e.target.open; }, true);
+main.addEventListener("toggle", (e) => { if (e.target.matches("[data-sell]")) picked.sell = e.target.open; const no = +e.target.dataset?.tuning; if (no) { if (e.target.open) picked.horse = no; else if (picked.horse === no) picked.horse = null; } }, true);
+// 補正で別の馬を開くと、上で開いていた馬が閉じて行がずれる。押した行を、押したときの高さに保つ
+main.addEventListener("click", (e) => { const s = e.target.closest("[data-tuning] summary"), y = s?.getBoundingClientRect().top; if (s) requestAnimationFrame(() => scrollBy(0, s.getBoundingClientRect().top - y)); });
 main.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && e.target.matches("input[type=number]") && !e.target.form) e.target.blur(); });
 main.addEventListener("focusin", (e) => { if (e.target.matches("input[type=number]")) e.target.select(); }); // 押したら、そのまま新しい数字を打てるように
-render(first ? { y: first } : undefined);
+render(first ? { y: first } : undefined).then(() => first || toHorse());

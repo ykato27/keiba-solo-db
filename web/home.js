@@ -49,7 +49,7 @@ export async function homeView(context, pull) {
   const [a, b, res, quiz, liked] = await Promise.all([race ? safe(ahead(race, context, pull)) : "", nar ? safe(ahead(nar, context, pull)) : "", last ? safe(results(last, context)) : "", safe(trial()), safe(fanList())]);
   const none = race ? "" : `<section><p class="off">${status(ix)}</p></section>`, first = [race, nar].filter(Boolean).flatMap((s) => s.list.map((r) => ({ r, area: s.area }))).sort((p, q) => startOf(p.r) - startOf(q.r))[0];
   const soon = first ? `次は${first.r.date === today() ? "" : `${dayName(first.r.date)} `}${n(esc(first.r.time))} ${esc(first.r.course)}${n(first.r.no)}Rです。` : ix ? "いまは、これから走るレースがありません。" : "";
-  return `<div class="page home"><h1>どちらで楽しみますか</h1>
+  return `<div class="page home"><h1>本気で読む。3Dで遊ぶ。</h1>
   <div class="ways"><a class="way" href="#${first ? `${first.area}-${first.r.date}` : "race"}"><span><b>本気で予想</b><span>本物のレースの勝つ確率と、買うか見送るかを見ます。</span>${soon && `<small>${soon}</small>`}</span><span class="btn">レースを選ぶ</span></a>
   <a class="way play" href="#play"><img src="hero.webp" alt="" width="1600" height="640"><span><b>シミュレーションで遊ぶ</b><span>3Dで馬を走らせたり、過去のレースで腕だめしをします。馬券は関係ありません。</span></span><span class="btn line">遊びを選ぶ</span></a></div>
   ${startLine()}

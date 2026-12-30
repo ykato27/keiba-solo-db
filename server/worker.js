@@ -1,6 +1,7 @@
 // 競馬アプリの見本を、合言葉を知っている人にだけ配る。
 // 設定が1つでも抜けていれば、何も見せずに 503 を返す。
 import { HOME } from "../web/move.js";
+import { collect, shown } from "./voices.js";
 export { RaceDay } from "./raceday.js"; // 開催日の直前オッズを記録する（中央）
 export { NarDay } from "./narday.js"; // 同じく、地方競馬
 
@@ -70,7 +71,7 @@ const ask = (box, path) => box.get(box.idFromName("odds")).fetch(`https://odds.l
 
 export default {
   async scheduled(event, env) {
-    const jobs = [wake(env)]; if (event.cron === MORNING) jobs.push(ask(env.RACEDAY, "/start"), ask(env.NARDAY, "/start"));
+    const jobs = [wake(env), collect(env)]; if (event.cron === MORNING) jobs.push(ask(env.RACEDAY, "/start"), ask(env.NARDAY, "/start"));
     const bad = (await Promise.allSettled(jobs)).find((r) => r.status === "rejected"); if (bad) throw bad.reason; // 片方が失敗しても、もう片方は動かす
   },
   async fetch(request, env) {
@@ -94,6 +95,7 @@ export default {
     if (!(await member(request, env, words, now))) return url.pathname === "/" || url.pathname === "/login" ? reply(401, page(), "text/html") : reply(401, "合言葉が必要です。");
     if (!read) return reply(405, "この操作はできません。");
     const live = url.pathname.match(/^\/(live|nar)(\/\d{4}-\d\d-\d\d(?:\/\d{12})?)$/); if (live) return reply(200, await (await ask(live[1] === "nar" ? env.NARDAY : env.RACEDAY, live[2])).text(), "application/json"); // 直前オッズ。中央は /live、地方は /nar
+    if (url.pathname === "/voices") return reply(200, await shown(env), "application/json"); // 陣営のコメントの要点
     return asset(request, env, url.pathname.startsWith("/fonts/") ? "private, max-age=604800" : "private, no-cache");
   },
 };

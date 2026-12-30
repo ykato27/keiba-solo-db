@@ -70,3 +70,7 @@ test("朝の合図だけが記録を始める。更新の合図が失敗して�
   await assert.rejects(worker.scheduled({ cron: "45 8 * * *" }, env)); assert.deepEqual(box.seen, []);
   await assert.rejects(worker.scheduled({ cron: "40 23 * * *" }, env)); assert.deepEqual(box.seen, ["/start", "地方/start"]);
 });
+test("陣営のコメントの要点は、合言葉のある人にだけ返す", async () => {
+  const env = await make({ STATE: { get: async () => '[{"url":"u"}]' } }), [, c] = await enter(env); assert.equal((await worker.fetch(get("/voices"), env)).status, 401);
+  const r = await worker.fetch(get("/voices", c), env); assert.equal(r.status, 200); assert.equal(await r.text(), '[{"url":"u"}]');
+});

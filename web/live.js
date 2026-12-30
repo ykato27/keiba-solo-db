@@ -47,6 +47,7 @@ function how(race, pace) {
 }
 export async function mountRun(x, root) {
   const box = root.querySelector("[data-run]"), $ = (s) => root.querySelector(s), canvas = box.querySelector("canvas"), wait = box.querySelector(".wait"); if (show?.id !== x.r.id) { if (show) going = null; }
+  if (one?.id === x.r.id && one.ready.base.length !== x.hs.length) { one = null; root.querySelector("[data-one]")?.remove(); } // 選んだあとで馬が取り消された
   const my = (show = { id: x.r.id, ground: groundOf(x.r.surface, going ?? x.r.going) }); if (sound) sound.kind = my.ground; if (!webgl()) { wait.textContent = "この端末では3Dの映像を表示できません。"; return; }
   box.querySelector("[data-volume]")?.addEventListener("input", (e) => { volume = +e.target.value; ears.write({ on: loud, volume }); wake(); sound?.volume(volume); my.song?.volume(volume); });
   if (!one?.whole) hush(); try {

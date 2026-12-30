@@ -7,7 +7,8 @@ const band = (d) => (d <= 1400 ? "短" : d <= 1800 ? "中" : "長");
 export const STYLES = ["逃げ・先行", "好位", "中団", "後方"];
 
 // 近5走の3コーナーの位置（0=先頭、1=最後方）。走ったことがなければ null
-export function lean(runs) { const v = runs.slice(0, 5).map((q) => clamp((q[12][0] - 1) / Math.max(1, q[6] - 1), 0, 1)); return v.length ? mean(v) : null; }
+export function lean(runs) { // 3コーナーの位置。係数（keiba/pace.py）もそこで決めている
+  const v = runs.slice(0, 5).map((q) => clamp(((q[12].at(-2) ?? q[12][0]) - 1) / Math.max(1, q[6] - 1), 0, 1)); return v.length ? mean(v) : null; }
 export const styleOf = (v) => (v == null ? "不明" : STYLES[v < .25 ? 0 : v < .5 ? 1 : v < .75 ? 2 : 3]);
 
 // (x, y) の点をなめらかに結ぶ。行き過ぎない（単調な区間は単調のまま）

@@ -115,7 +115,7 @@ def past_runs(history: pd.DataFrame, races: pd.DataFrame, date: str) -> list:
     out = []
     for k in history[history["date"] < date].sort_values("date", ascending=False).itertuples():
         race, timed = races.loc[k.race_id], pd.notna(k.time_s)
-        corners = [int(x) for x in (k.corner3, k.corner4) if pd.notna(x)] or [int(k.field // 2)]
+        corners = [int(x) for x in (getattr(k, f"corner{i}", None) for i in (1, 2, 3, 4)) if pd.notna(x)] or [int(k.field // 2)]
         out.append([k.date, race["course"], int(race["race_no"]), surface(race["surface"]), int(race["distance"]), GOING[race["going"]], int(k.field),
                     int(k.finish_pos), int(k.popularity), float(k.odds), float(k.time_s) if timed else 0,
                     round(max(0, k.time_s - k.best), 1) if timed else 0, corners, k.jockey, float(k.carried)])
@@ -185,7 +185,8 @@ def numbers(races, runners, ahead, horses, days: list[str], looks: dict, only: s
     stats.TROUBLE.clear()
     try:
         made: dict = {}
-        stats.build(races, runners, ahead, horses, days, looks.get("name", {}), made.__setitem__, only)
+        gone = stats.others(pd.read_parquet(DATA_DIR / "races.parquet", columns=["race_id", "date", "course", "race_no", "jump", "distance"]), pd.read_parquet(DATA_DIR / "runners.parquet", columns=["race_id", "horse_id", "finish_pos", "odds"]))
+        stats.build(races, runners, ahead, horses, days, looks.get("name", {}), gone, made.__setitem__, only)
         for name, value in made.items():  # 途中で失敗したときに、新旧が混ざらないよう、最後にまとめて書く
             write(name, value)
     except Exception as e:

@@ -76,6 +76,7 @@ def build(races, runners, payouts, laps, scratches, card: tuple | None = None, o
     # 騎手の乗り替わりなどは、同じ馬の前のレースと比べて求める。そのため、only に出る馬が走ったレースは、すべて行を作る
     wanted = set(runners.loc[runners["horse_id"].isin(runners.loc[runners["race_id"].isin(only), "horse_id"]), "race_id"]) if only else None
     since = races.loc[races["race_id"].isin(only), "date"].min() if only else None
+    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")  # 並べて動かす処理のそれぞれが行列の計算でも並列になると、取り合いになって何倍も遅くなる
     with ProcessPoolExecutor(int(os.environ.get("KEIBA_WORKERS", 4))) as pool:  # 1つで最大4GBほど使う
         parts = [pool.submit(_only, only, _base, races, runners, ids, wanted), pool.submit(_only, only, surprise.build, races, runners, wanted), pool.submit(_only, only, ridge.build, races, runners, 2 if since else 4, since),
                  pool.submit(_only, only, extra.build, races, runners, payouts, laps, scratches, wanted)]

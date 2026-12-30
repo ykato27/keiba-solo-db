@@ -42,7 +42,8 @@ export function settled(races, done, cal) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), ".."), WEB = path.join(ROOT, "web", "data"), DATA = process.env.KEIBA_DATA_DIR || path.join(os.homedir(), "data", "keiba-solo-db"), read = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
   const gather = (folder, name, make) => (fs.existsSync(folder) ? fs.readdirSync(folder) : []).filter((f) => /^\d{4}-\d\d-\d\d\.json$/.test(f)).sort().flatMap((f) => { const card = path.join(WEB, name + f); return fs.existsSync(card) ? make(read(card), read(path.join(folder, f))) : []; });
+  const plain = (r) => ({ ...r, edge: r.vs?.base ?? r.edge }); // 確定オッズの側は、もとの予想で計算してある。混ぜた予想と比べない
   const { b } = read(path.join(ROOT, "web", "cal.json")), cal = read(path.join(ROOT, "web", "nar.json")), prior = read(path.join(ROOT, "experiments", "shrink_nar.json")), given = JSON.parse(fs.readFileSync(0, "utf8"));
   const [local, late] = settled(gather(path.join(DATA, "nar", "live"), "nar-", (c, l) => pairLocal(c, l, cal)), given.nar, cal), s = prior.grid[prior.like.indexOf(Math.max(...prior.like))];
-  console.log(JSON.stringify({ jra: timing(gather(path.join(DATA, "live"), "day-", (c, l) => pair(c, l, b)), given.edge, b), nar: timing(local, late, cal.b, s) }, null, 1));
+  console.log(JSON.stringify({ jra: timing(gather(path.join(DATA, "live"), "day-", (c, l) => pair(c, l, b).map(plain)), given.edge, b), nar: timing(local, late, cal.b, s) }, null, 1));
 }

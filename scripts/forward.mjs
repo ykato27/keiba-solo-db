@@ -86,6 +86,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const now = new Map(kept.map((r) => [r.id, r])); for (const r of again) now.set(r.id, { ...r, ...now.get(r.id), share: r.share }); const local = [...now.values()].sort((x, y) => (x.id < y.id ? -1 : 1));
   if (again.length) fs.writeFileSync(stock, JSON.stringify(local));
   const races = gather(path.join(DATA, "live"), "day-", (c, l) => pair(c, l, b)), side = blend(local, cal, prior("auto_nar")), recent = Object.entries(side.days).slice(-40);
-  const out = { ...score(races, prior("shrink_dev")), mix: central(races), nar: { ...score(side.races, prior("shrink_nar")), mix: { ...side.mix, days: Object.fromEntries(recent) } } }; fs.writeFileSync(path.join(WEB, "forward.json"), JSON.stringify(out));
+  const team = path.join(DATA, "rivals", "roster.json"), brief = ({ rule, races, bets, hits, stake, back, ready }) => ({ rule, races, bets, hits, stake, back, ready }); // plain は、もとの予想だけで判定していた場合。混ぜたことの影響を見分けるために残す
+  const out = { ...score(races, prior("shrink_dev")), mix: central(races, fs.existsSync(team) ? read(team).map((o) => o.id) : []), plain: brief(score(races.map((r) => ({ ...r, edge: r.vs?.base ?? r.edge })), prior("shrink_dev"))), nar: { ...score(side.races, prior("shrink_nar")), plain: brief(score(local, prior("shrink_nar"))), mix: { ...side.mix, days: Object.fromEntries(recent) } } }; fs.writeFileSync(path.join(WEB, "forward.json"), JSON.stringify(out));
   for (const [name, o] of [["中央", out], ["地方", out.nar]]) console.log(`発走前の判定の採点（${name}） ${o.races}レース、買い${o.bets}点、s ${o.rule.s}、a ${o.rule.a}、改良案の比 ${o.trial.ratio}、混ぜる割合 ${JSON.stringify(o.mix.weights)}（${o.mix.races}レースで ${o.mix.gain}）`);
 }

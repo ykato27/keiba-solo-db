@@ -21,6 +21,7 @@ def home(made, tmp_path, monkeypatch):  # noqa: F811
     shutil.copytree(folder, at)
     meta = json.loads((at / "meta.json").read_text())
     (at / "meta.json").write_text(json.dumps(meta | {"spec": meta["spec"] | {"share": .9}}))
+    (tmp_path / "rivals" / "roster.json").write_text(json.dumps([{"id": "r1", "change": {}, "on": True}]))
     monkeypatch.setattr(rivals, "HOME", tmp_path / "rivals")
     monkeypatch.setattr(rivals, "DATA_DIR", tmp_path)
     return tmp_path
@@ -48,7 +49,7 @@ def test_もとの予想を残したまま_割合どおりに混ぜ_理由の合
 
 def test_記録がまだなければ_もとの予想を多めに混ぜる(made, home):  # noqa: F811
     folder, now, *_ = made
-    assert [(n, round(w, 6)) for n, _, w in rivals.parts(now["date"].iloc[0], now["race_id"].min(), folder)] == [("base", .9), ("r1", .1)]
+    assert [(n, round(w, 6)) for n, _, w in rivals.parts(now["date"].iloc[0], now, folder)] == [("base", .9), ("r1", .1)]
 
 
 @pytest.mark.parametrize("harm", ["モデルがない", "壊れている"])
@@ -84,21 +85,44 @@ def test_決まりにある設定は_どれも学習の設定に当てはまる(
 OLD = [{"id": "r1", "change": {"half_life": 3}}, {"id": "r2", "change": {"share": .7}}, {"id": "r3", "change": {"share": .3}}]
 
 
+def each(**logs):
+    return {k: {"races": 400, "log": v} for k, v in logs.items()}
+
+
+SHARE = {"base": .2, "r1": .7, "r2": .06, "r3": .04}
+
+
 def test_当たっていない案だけを_いちばん当たっている案を変えたものと入れ替える():
-    new = rivals.renew(OLD, {"base": .2, "r1": .7, "r2": .06, "r3": .04}, 400, "2027Q2")
+    new = rivals.renew(OLD, SHARE, each(r1=3, r2=-.1, r3=-2), "2027Q2")
     assert [o["id"] for o in new] == ["r1", "r2", "r2027Q2"] and new[-1]["from"] == "r1"
-    assert new[-1]["change"] not in [o["change"] for o in OLD] and rivals.renew(OLD, {"base": .2, "r1": .7, "r2": .06, "r3": .04}, 400, "2027Q2") == new
-    assert rivals.renew(OLD, {"base": .2, "r1": .7, "r2": .06, "r3": .04}, 299, "2027Q2") == OLD, "比べたレースが少ない"
-    assert rivals.renew(OLD, {"base": .7, "r1": .1, "r2": .1, "r3": .1}, 400, "2027Q2") == OLD, "割合が下がっていない"
-    assert rivals.renew(OLD, {}, 0, "2027Q1") == OLD
+    assert new[-1]["change"] not in [o["change"] for o in OLD] and rivals.renew(OLD, SHARE, each(r1=3, r2=-.1, r3=-2), "2027Q2") == new
+    assert rivals.renew(OLD, SHARE, each(r1=3, r2=1) | {"r3": {"races": 299, "log": -9}}, "2027Q2") == OLD, "その案のレースが少ない"
+    assert rivals.renew(OLD, SHARE, each(r1=3, r2=.1, r3=.1), "2027Q2") == OLD, "割合が小さくても、もとの予想より当たっていればやめない"
+    assert rivals.renew(OLD, {}, {}, "2027Q1") == OLD
 
 
-def test_入れ替えを何年くり返しても_同じ案は出ず_もとの予想と同じ設定にもならない():
-    now = OLD
+def test_入れ替えを何年くり返しても_やめた案は出ず_2か所ずつ変わる():
+    now, gone = OLD, []
     for year in range(2027, 2037):
         for q in range(1, 5):
             ids = [o["id"] for o in now]
-            new = rivals.renew(now, {"base": .5, ids[0]: .3, ids[1]: .15, ids[2]: .05}, 500, f"{year}Q{q}")
+            new = rivals.renew(now, {"base": .5, ids[0]: .3, ids[1]: .15, ids[2]: .05}, each(**dict(zip(ids, (-1, -2, -3)))), f"{year}Q{q}", gone)
             assert len(new) == 3 and new[-1]["id"] == f"r{year}Q{q}" and all(o["change"] for o in new)
-            assert len({json.dumps(o["change"], sort_keys=True) for o in new}) == 3
+            assert sum(new[-1]["change"].get(k, rivals.standard(k)) != rivals.standard(k) for k in rivals.RULES["knobs"]) == 2, "いちばん大きい割合は、もとの予想"
+            gone.append(now[2]["change"])
+            assert new[-1]["change"] not in gone + [o["change"] for o in now]
             now = new
+
+
+def test_1つの案が壊れていても_ほかの案は使い_壊れた案の割合は取っておく(made, home):  # noqa: F811
+    folder, now, *_ = made
+    for name in ("r2", "r3"):
+        shutil.copytree(home / "rivals" / "r1", home / "rivals" / name)
+    (home / "rivals" / "roster.json").write_text(json.dumps([{"id": n, "change": {}, "on": n != "r3"} for n in ("r1", "r2", "r3")]))
+    (home / "rivals" / "r1" / "2020Q1" / "nets.npz").write_bytes(b"x")
+    show(home, {"base": .2, "r1": .6, "r2": .2})
+    rivals.TROUBLE.clear()
+    assert [(n, round(w, 6)) for n, _, w in rivals.parts(now["date"].iloc[0], now, folder)] == [("base", .5), ("r2", .5)] and rivals.TROUBLE == ["r1"], "r3 は、まだ使い始めていない"
+    meta = home / "rivals" / "r2" / "2020Q1" / "meta.json"
+    meta.write_text(json.dumps((m := json.loads(meta.read_text())) | {"columns": [*m["columns"], "new"]}))
+    assert [n for n, *_ in rivals.parts(now["date"].iloc[0], now, folder)] == ["base"]

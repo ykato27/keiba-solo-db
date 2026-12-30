@@ -55,7 +55,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(cloud, "shell", lambda *a: done.append("公開"))
     monkeypatch.setattr(cloud.export, "FILMS", data / "films.json")
     monkeypatch.setattr(cloud.export, "CALENDAR", data / "calendar.json")
-    monkeypatch.setattr(cloud.study, "plan", lambda *a: False)  # 夜の学習は test_study.py で確かめる
+    monkeypatch.setattr(cloud.study, "plan", lambda *a: [])  # 夜の学習は test_study.py で確かめる
     monkeypatch.delenv("YOUTUBE_API_KEY", raising=False)
 
     def at(*when):
@@ -132,6 +132,33 @@ def test_夜の回は学習だけを進め_コードが変わっていれば公�
     done.clear()
     cloud.watched(store)
     assert "学習" not in done and done[-1] == "公開"
+
+
+def test_夜に公開できない版は_一晩に1回しか試さない(world):
+    store, done, at, patch = world
+    patch.setenv("WORKERS_CI_COMMIT_SHA", "b")
+
+    def reject(changed):
+        done.append("書き出し")
+        raise SystemExit("点検で止まった")
+
+    patch.setattr(cloud, "publish", reject)
+    with pytest.raises(SystemExit):
+        at(2026, 12, 27, 1, 0)
+    store.kept.pop("study", None)
+    done.clear()
+    with pytest.raises(SystemExit):
+        cloud.watched(store)
+    assert cloud.watched(store) == 0 and done.count("書き出し") == 1
+
+
+def test_改良案の一式が壊れていても_毎日の更新は終わる(world):
+    store, done, at, patch = world
+    manifest = cloud.load(store)
+    manifest["groups"]["rivals"] = ["blob/bad/0"]
+    store.kept |= {"blob/bad/0": b"x", "manifest": json.dumps(manifest).encode()}
+    at(2026, 12, 26, 17, 45)
+    assert done[-1] == "公開"
 
 
 def test_地方の更新が失敗しても_中央は続き_その日は取り直さない(world):

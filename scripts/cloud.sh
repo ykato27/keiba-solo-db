@@ -3,6 +3,7 @@
 # 公開するのは、GitHubの品質チェック（.github/workflows/test.yml）に通った版だけ。通っていない版が main に入ったときは、
 # 最後に通った版で毎日の更新を続け、最後に失敗として終わる。
 set -euo pipefail
+export KEIBA_BEGUN="$(date +%s)"  # 1回20分の上限までの残りを、夜の学習（keiba/study.py）が数える
 cd "$(dirname "$0")/.."
 # まだ1つも印がないときに使う版。この仕組みを入れる直前に公開していたもの
 FIRST="${KEIBA_FIRST:-386a342f5b1c3b44f262e3e69874b0713345f1c1}"
@@ -36,6 +37,7 @@ fallback() {
 # 途中で別の版に入れ替えるので、全体を関数にして、先に読み終える
 main() {
   if [ "${WORKERS_CI_BRANCH:-main}" != main ]; then echo "main 以外のブランチは公開しない"; exit 0; fi
+  if [[ ! "${WORKERS_CI_COMMIT_SHA:-}" =~ ^[0-9a-f]{40}$ ]] && [[ "$(TZ=Asia/Tokyo date +%H)" =~ ^0[1-4]$ ]]; then export KEIBA_WAIT="${KEIBA_WAIT:-0}"; fi # 夜の合図の回は、印を待たずに学習の時間に使う
   export TZ=Asia/Tokyo KEIBA_WORKERS=2 KEIBA_DATA_DIR="${KEIBA_DATA_DIR:-/tmp/keiba-data}"
   # 時刻の合図で動く回は、Cloudflareが版の番号の代わりに「main」を渡す。コードが変わったかを見分けられるよう、番号はGitから読む
   export WORKERS_CI_COMMIT_SHA="$(git rev-parse HEAD 2>/dev/null || echo "${WORKERS_CI_COMMIT_SHA:-}")"

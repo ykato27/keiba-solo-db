@@ -31,7 +31,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from keiba import backfill, download, export, forecast, parse, snapshot, study, table, upcoming, update, videos
+from keiba import backfill, download, export, forecast, parse, rivals, snapshot, study, table, upcoming, update, videos
 from keiba.jraen import FetchBlocked
 from keiba.nar import daily
 from keiba.paths import DATA_DIR, RAW_DIR, ROOT
@@ -57,7 +57,13 @@ class Store:
         return subprocess.run(["npx", "wrangler", "kv", "key", *args, "--namespace-id", SPACE, "--remote"], cwd=ROOT, check=True, stdout=subprocess.PIPE, **more)
 
     def get(self, key: str) -> bytes:
-        return self._run("get", key).stdout
+        for wait in (3, 10, None):  # 一時的な失敗で、ないとみなさない
+            try:
+                return self._run("get", key).stdout
+            except subprocess.CalledProcessError:
+                if wait is None:
+                    raise
+                time.sleep(wait)
 
     def put(self, key: str, value: bytes) -> None:
         with tempfile.NamedTemporaryFile() as f:
@@ -90,10 +96,13 @@ def unpack(blob: bytes, base: Path) -> None:
         tar.extractall(base, filter="data")
 
 
+def names(blob: bytes) -> list[str]:
+    return [f"blob/{hashlib.sha256(blob).hexdigest()[:24]}/{i}" for i in range(-(-len(blob) // PART))]
+
+
 def upload(store, blob: bytes) -> list[str]:
     """中身から決まる名前で置く。途中で止まっても、前の一式は壊れない。"""
-    mark = hashlib.sha256(blob).hexdigest()[:24]
-    keys = [f"blob/{mark}/{i}" for i in range(-(-len(blob) // PART))]
+    keys = names(blob)
     for i, key in enumerate(keys):
         store.put(key, blob[i * PART:(i + 1) * PART])
     return keys
@@ -249,9 +258,9 @@ def homework(store, manifest: dict, days: list[str] | None, now: datetime, troub
     if days is None:
         return
     try:
-        if study.plan(store, manifest, days, now):
-            trouble.append("夜の学習が進まない")
+        trouble += study.plan(store, manifest, days, now)
     except Exception as e:
+        trouble.append("夜の学習の予定を立てられない")
         print(f"夜の学習の予定を立てられない: {type(e).__name__}: {e}", flush=True)
 
 
@@ -265,10 +274,16 @@ def beat(store, ok: bool, trouble: list[str]) -> None:
 
 def watched(store) -> int:
     """run を動かし、終わり方を残す。夜の合図で起きた回は、代わりに学習を1つ進める。"""
-    if study.due(load(store), datetime.now(), os.environ.get("WORKERS_CI_COMMIT_SHA", "")):
-        return study.night(store, datetime.now())
     trouble: list[str] = []
     try:
+        now, commit = datetime.now(), os.environ.get("WORKERS_CI_COMMIT_SHA", "")
+        if now.hour in study.HOURS:
+            manifest = load(store)
+            if study.due(manifest, now, commit):
+                return study.night(store, now)
+            if not study.once(store, manifest, now, commit):  # 公開のやり直しを、夜の間じゅうくり返さない
+                print("この版の公開は、今夜すでに試した", flush=True)
+                return 0
         status = run(store, False, trouble)
     except BaseException:
         beat(store, False, [*trouble, "更新が途中で止まった"])
@@ -305,8 +320,14 @@ def run(store, dry: bool, trouble: list[str] | None = None) -> int:
         if not dry:
             homework(store, manifest, days, now, trouble)
         return status
-    for keys in manifest["groups"].values():
-        unpack(fetch(store, keys), DATA_DIR)
+    for name, keys in manifest["groups"].items():
+        try:
+            unpack(fetch(store, keys), DATA_DIR)
+        except (SystemExit, subprocess.CalledProcessError) as e:
+            if name != "rivals":
+                raise
+            print(f"改良案を読めない: {e}", flush=True)  # なくても、もとの予想で続けられる
+            trouble.append("改良案を読めない")
     asked, away = away, away and local(store, manifest, now)
     if asked and not away:
         trouble.append("地方の更新に失敗した")
@@ -326,7 +347,10 @@ def run(store, dry: bool, trouble: list[str] | None = None) -> int:
         return status
     export.FILMS.write_text(json.dumps(films, ensure_ascii=False))
     live = take_live(store, results)
+    rivals.TROUBLE.clear()
     predict(day, bool(results))
+    if rivals.TROUBLE:
+        trouble.append("改良案の一部を使えない")
     told = bool(again) and not (day or results) and explain_last()
     fame = any(films.get(r, old.get(r))["grade"] == "G1" for r in {**old, **films} if r[:8] in filmed)  # 名レースの一覧も変わる
     changed = None if again or fame or not manifest["groups"].get("pages") else {upcoming.dashed(d) for d in [*results, *([day] if day else []), *filmed]}

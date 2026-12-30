@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
-import { NEW, central, learn, local, mixed, refit, seats } from "./blend.mjs";
+import { BACK, NEW, central, forget, learn, local, mixed, refit, rest, seats } from "./blend.mjs";
 import { chance, partsOn, pooled } from "../web/pools.js";
 import { rng } from "./score.mjs";
 
@@ -15,24 +15,45 @@ function made(n, { truth, size = .2, seed = 5, per = 30 }) {
   const next = rng(seed);
   return Array.from({ length: n }, (_, k) => {
     const market = norm(Array.from({ length: 10 }, () => Math.exp(gauss(next)))), base = market.map(() => .2 * gauss(next)), r1 = base.map((e) => e + size * gauss(next)), real = { base, r1 }[truth] ?? base.map((e, i) => (e + r1[i]) / 2);
-    return { d: date(Math.floor(k / per)), market, vs: { base, r1 }, w: draw(norm(market.map((m, i) => m * Math.exp(real[i]))), next) };
+    return { d: date(Math.floor(k / per)), market, vs: { base, r1 }, edge: base, w: draw(norm(market.map((m, i) => m * Math.exp(real[i]))), next) };
   });
 }
 test("案の割合は、いつも合計1。新しい案は決まった割合で入り、やめた案の分は残りで分ける", () => {
   assert.deepEqual(Object.entries(seats({}, ["base", "r1", "r2", "r3"])).map(([k, v]) => [k, +v.toFixed(6)]), [["base", .7], ["r1", .1], ["r2", .1], ["r3", .1]]);
   const s = seats({ base: .5, r1: .3, r2: .2 }, ["base", "r1", "r4"]); close(total(s), 1); close(s.r4, NEW); close(s.base / s.r1, .5 / .3);
 });
-test("本当に当たる案の割合が増え、混ぜた予想はもとの予想より正確になる", () => { const r = central(made(3000, { truth: "r1" })); assert.ok(r.weights.r1 > .95, JSON.stringify(r)); assert.ok(r.gain > 5); });
-test("もとの予想が正しければ、損は平均すると最初に渡した割合の分に収まる（20通りの平均。1日分をまとめて直すので、1回ごとには超えることもある）", () => {
-  const gains = Array.from({ length: 20 }, (_, i) => central(made(1500, { truth: "base", size: .03 + .006 * (i + 1), seed: (i + 1) * 71 })).gain), mean = gains.reduce((a, b) => a + b) / gains.length;
-  assert.ok(mean > Math.log(1 - NEW) - .02, `${mean}`); assert.ok(gains.every((g) => g > 5 * Math.log(1 - NEW)), JSON.stringify(gains));
+test("本当に当たる案の割合が増え、混ぜた予想はもとの予想より正確になる", () => { const r = central(live(made(1500, { truth: "r1", size: .3 }))); assert.ok(r.weights.r1 > .95, JSON.stringify(r)); assert.ok(r.gain > 5); });
+const bent = (r, e) => norm(r.market.map((m, i) => m * Math.exp(e[i])));
+// 前の日までの割合で混ぜた予想を、画面に出したもの（edge）として入れる
+function live(races) { const out = []; for (const d of [...new Set(races.map((r) => r.d))]) { const w = seats(central(out).weights, ["base", "r1"]); for (const r of races.filter((q) => q.d === d)) { const p = mixed(w, { base: bent(r, r.vs.base), r1: bent(r, r.vs.r1) }); out.push({ ...r, edge: p.map((v, i) => Math.log(v / r.market[i])) }); } } return out; }
+test("1日1レースなら、もとの予想に負ける分は、どんな結果でも決まった線を超えない", () => {
+  for (let seed = 1; seed <= 6; seed++) for (const size of [.05, .3, 1]) { const r = central(live(made(120, { truth: seed % 2 ? "base" : null, size, seed, per: 1 }))); assert.ok(r.gain >= Math.log(1 - NEW) + 120 * Math.log(1 - BACK) - 1e-2, `${seed} ${size} ${r.gain}`); }
+});
+test("1日分をまとめて直しても、もとの予想が正しいときの損は、平均すると同じ線に収まる（1回ごとには超えることがある）", () => {
+  const gains = Array.from({ length: 20 }, (_, i) => central(live(made(900, { truth: "base", size: .03 + .006 * (i + 1), seed: (i + 1) * 71 }))).gain), mean = gains.reduce((a, b) => a + b) / gains.length;
+  assert.ok(mean > Math.log(1 - NEW) + 30 * Math.log(1 - BACK), `${mean}`);
 });
 test("その日の割合は、その日の結果を知らずに決まる", () => {
-  const all = made(60, { truth: "r1" }), a = central(all), b = central(all.map((r, k) => (k < 30 ? r : { ...r, w: (r.w + 1) % 10 }))), first = central(all.slice(0, 30));
-  assert.notDeepEqual(a.weights, b.weights); const want = all.slice(30).reduce((t, r) => { const c = Object.fromEntries(["base", "r1"].map((n) => [n, norm(r.market.map((m, i) => m * Math.exp(r.vs[n][i])))])); return t + Math.log(mixed(first.weights, c)[r.w] / c.base[r.w]); }, first.gain); close(a.gain, want, 2e-3);
+  const all = made(60, { truth: "r1" }), flip = all.map((r, k) => (k < 30 ? r : { ...r, w: (r.w + 1) % 10 })), a = live(all), b = live(flip);
+  a.forEach((r, k) => assert.deepEqual(r.edge, b[k].edge)); assert.notDeepEqual(central(a).weights, central(b).weights);
 });
+test("途中で当たる案が入れ替わっても、割合が付いていく", () => {
+  const before = made(3000, { truth: "r1", size: .3 }), after = made(3000, { truth: "base", size: .3, seed: 8 }).map((r) => ({ ...r, d: `2028${r.d.slice(4)}` }));
+  assert.ok(central(before).weights.base < .01); assert.ok(central([...before, ...after]).weights.base > .9);
+});
+test("休んだ案の割合は変えず、やめた案の分だけを分ける", () => {
+  const all = made(300, { truth: "r1", size: .4 }), last = "2027-03-01", off = { ...all[0], d: last, vs: { base: all[0].vs.base } }, before = central(all).weights;
+  close(central([...all, off], ["r1"]).weights.r1, before.r1, 1e-2); assert.deepEqual(Object.keys(central([...all, off], []).weights), ["base"]);
+  close(central([...all, off, { ...all[1], d: "2027-03-02" }]).weights.r1, before.r1, .05);
+});
+test("入れ替えに使う差は、その案が加わってからのレースだけで数える", () => {
+  const all = made(90, { truth: "r1" }).map((r, k) => (k < 60 ? { ...r, vs: { base: r.vs.base } } : r)), { each } = central(all); assert.deepEqual(Object.keys(each), ["r1"]); assert.equal(each.r1.races, 30);
+  close(each.r1.log, all.slice(60).reduce((t, r) => t + Math.log(bent(r, r.vs.r1)[r.w] / bent(r, r.vs.base)[r.w]), 0), 1e-3);
+});
+test("戻す分だけ最初の割合に近づき、合計は1のまま", () => { const w = rest({ base: 0, r1: 1 }, .1); close(w.base, .09); close(total(w), 1); });
+test("古い記録は、決めた日数で半分忘れ、出発点は残る", () => { assert.deepEqual(forget([[30]], [[10]], 60, 60), [[20]]); close(forget([[30]], [[10]], 6e4, 60)[0][0], 10); });
 test("その日に予想のない案は、割合が変わらない", () => { const p = [.5, .5], { weights } = learn({ base: .6, r1: .2, r2: .2 }, [{ w: 0, chances: { base: p, r1: [.9, .1] } }]); close(weights.r2, .2); close(total(weights), 1); assert.ok(weights.r1 > .2); });
-test("改良案のない日は、何も変えない", () => { const r = central([{ d: "2027-01-05", market: [.5, .5], w: 0 }]); assert.deepEqual(r, { weights: {}, races: 0, gain: 0, since: null }); });
+test("改良案のない日は、何も変えない", () => { const r = central([{ d: "2027-01-05", market: [.5, .5], w: 0 }]); assert.deepEqual(r, { weights: {}, races: 0, gain: 0, since: null, each: {} }); });
 
 // 地方の作りもの。x は手がかり、w は勝ち馬の位置
 const cal = JSON.parse(fs.readFileSync(new URL("../web/nar.json", import.meta.url), "utf8")), start = JSON.parse(fs.readFileSync(new URL("../experiments/auto_nar.json", import.meta.url), "utf8")), BETS = ["exacta", "trifecta", "quinella", "wide", "trio"];

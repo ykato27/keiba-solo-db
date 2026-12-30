@@ -9,11 +9,13 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
 from experiments import nar_dev as dev
 from keiba.paths import ROOT
 
 PULL = 2.0  # 係数を決めたときに、0へ寄せた力（nar_dev.logit と同じ）
+BACK = 0.002  # 開催日ごとに、最初の割合へ戻す分（blend.mjs）
 START = {"base": 0.8, "add": 0.1, "fast": 0.1}
 
 
@@ -41,13 +43,14 @@ def step(w: np.ndarray, H: np.ndarray, rows: list[tuple]) -> tuple[np.ndarray, n
     return v, A
 
 
-def simulate(races: list[tuple], cut: str, trust: dict) -> dict:
+def simulate(races: list[tuple], cut: str, trust: dict, half: dict) -> dict:
     """cut の月までで係数を決め、それより後を1日ずつ進めたときの、もとの係数との対数尤度の差（合計）。"""
     old = [(x, w) for day, x, w in races if day[:7] <= cut]
     w0 = dev.logit([(x, [w]) for x, w in old])
     H0 = curve(old, w0) + PULL * np.eye(len(w0))
     fits = {"base": (w0, H0)} | {n: (w0, H0 * k) for n, k in trust.items()}
-    share, total = dict(START), dict.fromkeys([*trust, "mix"], 0.0)
+    floor = {n: fits[n][1] for n in trust}
+    share, total, last = dict(START), dict.fromkeys([*trust, "mix"], 0.0), None
     for day in sorted({d for d, *_ in races if d[:7] > cut}):
         today = [(x, w) for d, x, w in races if d == day]
         logs = {n: np.array([np.log(dev.softmax(x @ w)[won]) for x, won in today]) for n, (w, _) in fits.items()}
@@ -58,8 +61,13 @@ def simulate(races: list[tuple], cut: str, trust: dict) -> dict:
         raw = {n: np.log(share[n]) + v.sum() for n, v in logs.items()}
         top = max(raw.values())
         share = {n: np.exp(v - top) for n, v in raw.items()}
-        share = {n: v / sum(share.values()) for n, v in share.items()}
-        fits = {n: fit if n == "base" else step(*fit, today) for n, fit in fits.items()}
+        share = {n: (1 - BACK) * v / sum(share.values()) + BACK * START[n] for n, v in share.items()}
+        for n in trust:
+            w, H = fits[n]
+            if last and n in half:  # 古い記録を忘れる（blend.mjs の forget）
+                H = floor[n] + 0.5 ** ((pd.Timestamp(day) - pd.Timestamp(last)).days / half[n]) * (H - floor[n])
+            fits[n] = step(w, H, today)
+        last = day
     return {"races": sum(d[:7] > cut for d, *_ in races)} | {n: round(float(v), 2) for n, v in total.items()}
 
 
@@ -69,7 +77,7 @@ def main(*args: str) -> None:
     made = json.loads(path.read_text())
     if args == ("simulate",):
         for cut in ("2026-04", "2026-05", "2026-06"):
-            print(cut, simulate(races, cut, made["trust"]))
+            print(cut, simulate(races, cut, made["trust"], made["half"]))
         return
     w = np.array(json.loads((ROOT / "web" / "nar.json").read_text())["w"])
     H = curve([(x, won) for _, x, won in races], w) + PULL * np.eye(len(w))

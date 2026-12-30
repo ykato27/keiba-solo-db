@@ -26,7 +26,7 @@ export function context(r, day, cal, info, m = note(r.id)) { // m は、この�
 export function firstOf(r, cal) {
   const last = r.nar ? latest(r) : null, hs = r.horses.map((h) => ({ h, odds: r.nar ? last?.odds[h.no] || 0 : h.odds || 0 })).filter((v) => v.odds >= 1).sort((a, b) => a.h.no - b.h.no); if (hs.length < 5) return null;
   const bent = hs.every(({ h }) => h.edge != null), raw = hs.map(({ h, odds }) => odds ** -cal.b * (bent ? Math.exp(h.edge) : 1)), all = raw.reduce((a, b) => a + b, 0);
-  const p = r.nar && last.share && hs.every(({ h }) => last.share.exacta[h.no] != null) ? chance(hs.map(({ h }) => h.no), Object.fromEntries(hs.map(({ h, odds }) => [h.no, odds])), last.share, cal.w) : raw.map((v) => v / all);
+  const p = r.nar && last.share && hs.every(({ h }) => last.share.exacta[h.no] != null) ? pooled(hs.map(({ h }) => h.no), Object.fromEntries(hs.map(({ h, odds }) => [h.no, odds])), last.share, partsOn(cal, r.date)) : raw.map((v) => v / all);
   const i = p.reduce((a, v, k) => (v > p[a] || (v === p[a] && hs[k].odds < hs[a].odds) ? k : a), 0); return { h: hs[i].h, p: p[i] };
 }
 export const horsesOf = (x, key) => key.split("-").map((i) => x.hs[i]);

@@ -1,5 +1,5 @@
 // 「予言の生中継」。AIが1回だけ走らせるレースを、全員が同じ時刻に見る。何時に何を走らせるかは program.js が決める
-import { esc, n, cap, load, store, today, slash, nm, kanaOf, toPlay } from "./util.js";
+import { esc, n, load, store, today, slash, nm, kanaOf, toPlay } from "./util.js";
 import { loadDays, loadCards, loadHorses, loadCal, AREA } from "./areas.js";
 import { context } from "./context.js";
 import { prepare } from "./sim.js";

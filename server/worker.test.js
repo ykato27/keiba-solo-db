@@ -80,3 +80,7 @@ test("更新の見張りには、合言葉なしで、時刻と日付だけを�
   const r = await worker.fetch(get("/health"), env); assert.equal(r.status, 200); assert.deepEqual(await r.json(), { at: "2027-01-03T20:30:00+09:00", ok: true, trouble: [], race: "2027-01-04", next: "2027-01-05", nar: "2027-01-03" });
   const none = await worker.fetch(get("/health"), await make({ STATE: { get: async () => { throw new Error("読めない"); } } })); assert.equal(none.status, 200); assert.equal((await none.json()).at, null);
 });
+test("時刻の合図のたびに、全員の1万円の記録を採点する。更新の合図が失敗しても採点する", async () => {
+  const seen = [], env = await make({ PAPER: { idFromName: (n) => n, get: (n) => ({ fetch: async (q) => { seen.push(n + new URL(q.url).pathname); return Response.json({ list: [] }); } }) } });
+  await assert.rejects(worker.scheduled({ cron: "45 8 * * *" }, env)); assert.deepEqual(seen.sort(), ["member:friend/list", "member:me/list"]);
+});

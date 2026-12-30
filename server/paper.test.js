@@ -19,7 +19,7 @@ test("発走の前だけ、残す・決め直す・取り消すができる。1�
   assert.deepEqual((await w.list()).map((k) => k.bets), [[win(1, 6000), win(2, 4000)]]); await w.ask("DELETE"); assert.deepEqual(await w.list(), []); await w.ask("PUT", plan([win(3, 10000)]));
   w.now = at("15:40"); assert.equal((await w.ask("PUT", plan([win(1, 10000)])))[0], 409); assert.equal((await w.ask("DELETE"))[0], 409); assert.deepEqual((await w.list())[0].bets, [win(3, 10000)]);
 });
-test("発走時刻の前でも、結果の入ったレースには残せない。ないレースにも残せない", async () => { const w = world([done]); assert.equal((await w.ask("PUT", plan([win(1, 10000)])))[0], 409); assert.equal((await w.ask("PUT", plan([win(1, 10000)]), "202701050699"))[0], 409); });
+test("発走時刻の前でも、結果の入ったレースには残せない。ないレースにも残せない", async () => { const w = world([done]), ran = plan([win(1, 10000)], { p: Object.fromEntries(done.horses.map((h) => [h.no, [1 / 6, h.odds]])) }); assert.equal((await w.ask("PUT", ran))[0], 409); w.files[`/data/day-${DAY}.json`] = [{ ...done, horses: done.horses.map(({ finish, ...h }) => h) }]; assert.equal((await w.ask("PUT", ran))[0], 200); w.files[`/data/day-${DAY}.json`] = [done]; assert.equal((await w.ask("PUT", plan([win(1, 10000)]), "202701050699"))[0], 409); });
 test("合計が1万円でない、いない馬、形の違う記録は受け取らない", async () => {
   const w = world(), bad = [plan([win(1, 9900)]), plan([win(1, 5000)].concat(win(1, 5000))), plan([win(9, 10000)]), plan([win(1, 10050), win(2, -50)]), plan([{ t: "quinella", nos: [1], stake: 10000 }]), plan([{ t: "quinella", nos: [1, 1], stake: 10000 }]), plan([{ t: "constructor", nos: [1], stake: 10000 }]), plan([]), plan([win(1, 10000)], { way: "x" }), plan([win(1, 10000)], { way: "aim", aim: 4 }), plan([win(1, 10000)], { asOf: "<b>" }), plan([win(1, 10000)], { p: { 1: [.5, 2] } }), null];
   for (const v of bad) assert.equal((await w.ask("PUT", v))[0], 409, JSON.stringify(v)); assert.deepEqual(await w.list(), []);
@@ -30,6 +30,9 @@ test("採点は確定した払戻で行う。順番のない券種は、並び�
 });
 test("取消の馬を含む買い目と、売られなかった券種は返還。途中でやめた馬は外れ", () => {
   const r = settle(done, [win(8, 3000), win(7, 2000), { t: "quinella", nos: [1, 8], stake: 2000 }, { t: "trifecta", nos: [1, 2, 3], stake: 1000 }, { t: "place", nos: [2], stake: 2000 }]); assert.deepEqual(r.paid, [null, 0, null, null, 3000]); assert.equal(r.stake, 4000); assert.equal(r.back, 3000);
+});
+test("馬単は、着順どおりに買った分だけが当たる", async () => {
+  const w = world(), bet = (nos, stake) => ({ t: "exacta", nos, stake }); await w.ask("PUT", plan([bet([2, 1], 6000), bet([1, 2], 4000)])); w.now = at("18:00"); w.files[`/data/day-${DAY}.json`] = [done]; assert.deepEqual((await w.list())[0].res.paid, [0, 60000]);
 });
 test("結果が出たら1回だけ採点し、データが消えても成績は残る", async () => {
   const w = world(); await w.ask("PUT", plan([{ t: "quinella", nos: [2, 1], stake: 10000 }], { way: "aim", aim: 3, cover: true })); w.now = at("18:00"); assert.equal((await w.list())[0].res, undefined);

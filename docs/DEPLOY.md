@@ -14,6 +14,7 @@
 ## 守ること
 
 - JRAのデータを含むので、合言葉のある人にだけ見せます。`server/wrangler.jsonc` の `run_worker_first` を外すと、合言葉なしでデータが見えます。
+- 公開したあとの版から、Durable Object のクラス（`RaceDay`・`NarDay`・`Paper`）と `server/wrangler.jsonc` の設定を消さない。消した版は公開できず、毎日の更新も止まる。機能をやめるときも、クラスと設定は残す。
 - 合言葉が登録されていなければ、`server/worker.js` は何も見せずに503を返します。
 
 ## 毎日の更新

@@ -62,7 +62,7 @@ test.describe("毎回1万円", () => {
     await enter(page, `test-${name}`); await open(page, RACE); const undo = page.locator("[data-unpaper]"), here = async () => (await list(page)).filter((k) => k.id === RACE.slice(-12));
     await page.locator('[data-paper="judge"]').click(); await expect(undo).toBeVisible(); const [first] = await here(); expect(first).toMatchObject({ way: "judge", own: false }); expect(total(first)).toBe(10000); expect(first.bets.every((b) => b.t === "win")).toBe(true); expect(await kept(page, "wallet")).toBeNull(); // 実際に買った記録には混ぜない
     await page.reload(); await ready(page); await expect(undo).toBeVisible(); await open(page, "paper"); await healthy(page, "#paper"); await expect(page.locator(`.papers a[href$="${RACE.slice(-12)}"]`)).toBeVisible();
-    await enter(page, `test-${name}-friend`); expect(await here()).toHaveLength(0); await page.goto("/#home"); await page.reload(); await open(page, RACE); await expect(page.locator("[data-paper]").first()).toBeVisible();
+    await enter(page, `test-${name}-friend`); expect(await here()).toHaveLength(0); await page.reload(); await ready(page); await open(page, RACE); await expect(page.locator("[data-paper]").first()).toBeVisible();
     await enter(page, `test-${name}`); await page.reload(); await ready(page); await undo.click(); await page.locator('[data-paper="aim"]').click(); await expect(undo).toBeVisible(); const [second] = await here(); expect(second).toMatchObject({ way: "aim", aim: 3 }); expect(total(second)).toBe(10000); await undo.click(); await expect(undo).toHaveCount(0); expect(await here()).toHaveLength(0);
   });
   test("昨日のレースは、確定した払戻で採点される", async ({ page }) => {

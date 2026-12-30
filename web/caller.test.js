@@ -20,5 +20,7 @@ test("言葉を続けて鳴らし、次の文は終わるまで待ち、叫ぶ�
 });
 test("名前だけ読めなければ馬番で話し、決まり文句も読めなければ failed になり、次は読み直す", async () => {
   const a = stage((f) => f !== "words"); a.c.wake(); await a.c.load(["ウマ"]); assert.equal(a.c.state, "ready"); await a.c.say({ parts: [{ kana: "ウマ", no: 3 }] }); assert.deepEqual(a.log.map((v) => v[0]), [3]);
-  let down = true; const b = stage(() => down); b.c.wake(); await b.c.load(); assert.equal(b.c.state, "failed"); down = false; await b.c.load(); assert.equal(b.c.state, "ready"); b.ctx.state = "suspended"; assert.equal(await b.c.say({ parts: ["行け！"], hot: 1 }), 0);
+  let down = true; const b = stage(() => down); b.c.wake(); await b.c.load(); assert.equal(b.c.able, false); const again = b.c.load(); assert.equal(b.c.able, false, "読み直す間も端末の声にまかせる"); await again; down = false; await b.c.load(); assert.equal(b.c.able, true); b.ctx.state = "suspended"; assert.equal(await b.c.say({ parts: ["行け！"], hot: 1 }), 0); b.ctx.resume = async () => { b.ctx.state = "running"; }; assert.ok(await b.c.say({ parts: ["行け！"], hot: 1 }) > 4, "止まっていた音を動かして話す");
+  const none = new Caller(() => { throw new Error("音を出せない"); }, async () => ({ names: [], clips: {} })); none.wake(); await none.load(); assert.equal(none.able, false);
 });
+test("音に戻している間に止めたら、鳴らさない", async () => { const { c, log } = stage(); c.wake(); await c.load(); const was = c.say({ parts: ["行け！"], hot: 1 }); await Promise.resolve(); await Promise.resolve(); c.stop(); assert.equal(await was, 0); assert.deepEqual(log, []); });

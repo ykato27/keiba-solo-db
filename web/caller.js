@@ -32,15 +32,20 @@ export const pauseAfter = (word) => (/[、分秒]$/.test(word) ? .04 : /！$/.te
 // 1つの文を、音のある言葉の並びにする。馬は { kana, no, hot }。名前の音がない馬は、馬番で呼ぶ
 export const wordsOf = (parts, has) => parts.map((p) => { if (typeof p === "string") return p; const end = p.hot ? "！" : "。", name = `${p.kana}${end}`; return has(name) ? name : `${p.no}番${end}`; });
 
-const get = async (file) => { const r = await fetch(`voice/${file}.bin`, { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error(`声を読めない（${r.status}）`); return unpack(await r.arrayBuffer()); };
+const get = async (file) => { const r = await fetch(`voice/${file}.bin`, { signal: AbortSignal.timeout(90000) }); if (!r.ok) throw new Error(`声を読めない（${r.status}）`); return unpack(await r.arrayBuffer()); };
 export class Caller {
   constructor(context = () => new AudioContext(), read = get) { this.make = context; this.read = read; this.raw = new Map(); this.heard = new Map(); this.names = null; this.state = "none"; this.playing = []; this.until = 0; this.cut = 0; this.asked = new Map(); this.line = Promise.resolve(); }
   // 押した操作の中で呼ぶ。iPhoneでは、ここで音を始めておかないと、あとの実況が出ない。playback は、消音スイッチが入っていても声を出すため
-  wake() { try { this.ctx ??= this.make(); if (globalThis.navigator?.audioSession) navigator.audioSession.type = "playback"; if (this.ctx.state !== "running") this.ctx.resume()?.catch?.(() => {}); } catch { this.state = "failed"; } }
+  wake() { try { this.ctx ??= this.make(); if (globalThis.navigator?.audioSession) navigator.audioSession.type = "playback"; if (this.ctx.state !== "running") this.ctx.resume()?.catch?.(() => {}); } catch { this.broken = true; } }
+  // 声を消したとき。音の設定を戻し、消音スイッチとほかのアプリの音楽をじゃましない
+  rest() { this.stop(); if (globalThis.navigator?.audioSession) navigator.audioSession.type = "auto"; this.ctx?.suspend()?.catch?.(() => {}); }
+  // 電話やアプリの切り替えで止まった音を、また動かす
+  async revive() { if (this.ctx && this.ctx.state !== "running") await Promise.race([this.ctx.resume(), new Promise((r) => setTimeout(r, 400))]).catch(() => {}); return this.ctx?.state === "running"; }
+  get able() { return !this.broken && this.state !== "failed"; } // 作ってある声で話せるか。読み込んでいる間も true
   once(file) { if (!this.asked.has(file)) this.asked.set(file, this.read(file).then(({ clips, names }) => { for (const [k, v] of Object.entries(clips)) this.raw.set(k, v); return names; }).catch((e) => { this.asked.delete(file); throw e; })); return this.asked.get(file); }
-  // 決まり文句と、出走馬の名前を読む。名前は、読めなくても馬番で呼べる。state が failed の間は、端末の声にまかせる
+  // 決まり文句と、出走馬の名前を読む。名前は、読めなくても馬番で呼べる。state が failed の間は、読み直していても、端末の声にまかせる
   async load(kana = []) {
-    if (this.state !== "ready") this.state = "loading"; try { this.names ??= new Set(await this.once("words")); this.state = "ready"; } catch { this.state = "failed"; return; }
+    if (this.state === "none") this.state = "loading"; try { this.names ??= new Set(await this.once("words")); this.state = "ready"; } catch { this.state = "failed"; return; }
     await Promise.all(kana.filter((k) => this.names.has(k)).map((k) => this.once(fileOf(k)).catch(() => {})));
   }
   async sound(k) { if (!this.heard.has(k)) { if (this.heard.size > 80) this.heard.clear(); this.heard.set(k, await this.ctx.decodeAudioData(this.raw.get(k).slice(0))); } return this.heard.get(k); } // 全部を音に戻すと重いので、使う分だけにする
@@ -48,7 +53,7 @@ export class Caller {
   say({ parts, hot }, volume = 100) {
     if (hot) this.stop(); const cut = this.cut, words = wordsOf(parts, (k) => this.raw.has(k)).filter((k) => this.raw.has(k));
     return (this.line = this.line.then(async () => {
-      if (!words.length || cut !== this.cut || this.ctx?.state !== "running") return 0; const list = await Promise.all(words.map((k) => this.sound(k))); if (cut !== this.cut) return 0;
+      if (!words.length || cut !== this.cut || !await this.revive()) return 0; const list = await Promise.all(words.map((k) => this.sound(k))); if (cut !== this.cut) return 0;
       const now = this.ctx.currentTime, out = this.ctx.createGain(); out.gain.value = loudness(volume * 1.25); out.connect(this.ctx.destination); let at = Math.max(now + .02, this.until); // つまみのはじめの位置（80）で、いちばん大きくする
       list.forEach((buffer, i) => { const s = this.ctx.createBufferSource(); s.buffer = buffer; s.connect(out); s.start(at); at += buffer.duration + pauseAfter(words[i]); s.onended = () => { this.playing = this.playing.filter((v) => v !== s); }; this.playing.push(s); }); this.until = at; return at - now;
     }).catch(() => 0));

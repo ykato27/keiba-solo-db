@@ -14,12 +14,12 @@ export function script(game, race, { straight = 310, mine = null, from: skip = 0
   let t = when(D - 500); s = at(t); say(t, ["3番手に、", nm(s.o[2]), ...(n > 4 ? ["4番手に、", nm(s.o[3])] : []), "いちばん後ろは、", nm(s.o[n - 1])]);
   if (D > 1400) { t = when(D - 1000); say(t, ["最初の1000メートルは、", ...timeWords(t), `${paceWord(game.hot)}です。`]); me(t + 6); }
   if (D > straight + 500) { t = when(straight + 330); s = at(t); const was = at(Math.max(0, t - 5)), near = s.o.slice(1, 5).filter((i) => was.x[was.o[0]] - was.x[i] - (s.x[s.o[0]] - s.x[i]) > .8); say(t, ["3コーナーを回って、先頭は、", nm(s.o[0]), ...(near.length ? ["差を詰めてきたのは、", ...near.slice(0, 2).map(nm)] : ["続いて、", nm(s.o[1]), nm(s.o[2])])]); }
-  const w = order[0]; if (D > straight + 200) { t = when(straight + 60); s = at(t); say(t, rank(s, w) > 5 ? ["後ろから！", up(w), "上がってきた！"] : ["さあ、直線へ！ 先頭は！", up(s.o[0]), "並んで！", up(s.o[1])], 1); }
+  const w = order[0]; if (D > straight + 200) { t = when(straight + 60); s = at(t); say(t, rank(s, w) > 5 ? ["後ろから！", up(w), "上がってきた！"] : ["さあ、直線へ！ 先頭は！", up(s.o[0]), away(s, s.o[0], s.o[1]) < 1.5 ? "並んで！" : "追うのは！", up(s.o[1])], 1); }
   t = when(200); s = at(t); say(t, ["残り200！ 先頭は！", up(s.o[0]), ...(s.o[0] !== w ? ["迫ってくるのは！", up(w)] : ["追うのは！", up(s.o[1])])], 1);
   if (mine != null && mine !== w) { t = when(110); if (rank(at(t), mine) < 6) say(t, [up(mine), "伸びてきた！"], 1, true, .5); }
-  say(when(65), [up(w), up(order[1])], 1, false, 1); // ゴールの声に切られないよう、間に合うときだけ話す
+  say(when(65), [up(w), up(order[1])], 1, false, .5); // ゴールの声に切られないよう、間に合うときだけ話す
   out.push(line(Math.max(finish[w] + .15, 0), [up(w), "1着でゴール！", secondWord(margin(finish[order[1]] - finish[w])), nm(order[1])], 1));
-  out.push(line(finish[w] + 7, mine === w ? ["応援している、", nm(w), "勝ちました！ おめでとうございます！"] : [...(mine != null ? ["応援している、", nm(mine), placeWord(order.indexOf(mine) + 1)] : []), "勝ちタイムは、", ...timeWords(finish[w])], 0, mine != null));
+  out.push(line(Math.min(finish[w] + 7, game.end - .3), mine === w ? ["応援している、", nm(w), "勝ちました！ おめでとうございます！"] : [...(mine != null ? ["応援している、", nm(mine), placeWord(order.indexOf(mine) + 1)] : []), "勝ちタイムは、", ...timeWords(finish[w])], 0, mine != null));
   if (!skip) return out; // 途中から見るときは、いまの並びを先に言う
   s = at(skip); const k = mine == null ? 0 : rank(s, mine); return [line(skip, [leftWord(s.left), "先頭は、", nm(s.o[0]), ...(k > 1 ? ["応援している、", nm(mine), rankWord(k)] : [])], 0, mine != null), ...out.filter((l) => l.t > skip + 3)];
 }
@@ -27,7 +27,8 @@ export function script(game, race, { straight = 310, mine = null, from: skip = 0
 export const canSpeak = () => !!(globalThis.AudioContext || device());
 const device = () => !!(globalThis.speechSynthesis && globalThis.SpeechSynthesisUtterance);
 let caller = null; export const useCaller = (c) => { caller = c; }; // 試験で差し替える
-const human = () => caller && caller.state !== "failed"; // 読み込んでいる間は話さない。途中で声が替わらないようにする
+const human = () => caller?.able; // 読み込んでいる間は話さない。途中で声が替わらないようにする
+export const revive = () => caller?.revive(), rest = () => { hush(); caller?.rest(); }; // 画面に戻ったとき、声を消したとき
 export const hush = () => { caller?.stop(); if (device()) globalThis.speechSynthesis.cancel(); quiet(); };
 // 出走馬の名前の音を読んでおく。race がなければ、決まり文句だけ
 export function ready(race) { if (globalThis.AudioContext) caller ??= new Caller(); return caller?.load(race ? race.horses.map(kanaOf) : []); }

@@ -3,7 +3,7 @@ import { tuneFor, prelude, roomy, seen } from "./fanfare.js";
 import { inside, esc, small, cap, load, store, nm, kanaOf } from "./util.js";
 import { webgl, saved, lookOf, touched, splitCap, infoOf } from "./dress.js";
 import { Sound, groundOf } from "./sound.js";
-import { script, speak, hush, canSpeak, onVoice, prime, ready as gather, greet as greeting } from "./talk.js";
+import { script, speak, hush, canSpeak, onVoice, prime, ready as gather, revive, rest, greet as greeting } from "./talk.js";
 import { STEP, lean, styleOf, prepare, run, paceWord, clock, margin, setting } from "./sim.js";
 
 const GOINGS = ["良", "稍重", "重", "不良"], VIEWS = { tv: "中継", side: "並走", rider: "騎手の目線", front: "正面", sky: "空から" }, pathD = { play: "M8 5l11 7-11 7z", pause: "M8 5v14M16 5v14", full: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", on: "M4 10v4h3l5 4V6L7 10zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11", off: "M4 10v4h3l5 4V6L7 10zM16 10l5 5M21 10l-5 5" };
@@ -17,7 +17,7 @@ const soundFace = () => `${ico(loud ? "on" : "off")}<span>${loud ? "音を消す
 function wake() { // ブラウザの決まりで、押した操作の中でしか音を始められない
   if (!loud) return; try { sound ??= new Sound(new AudioContext()); if (show?.ground) sound.kind = show.ground; sound.volume(volume); sound.ctx.resume(); } catch { loud = false; }
 }
-document.addEventListener("visibilitychange", () => { if (sound) document.hidden || !loud ? sound.ctx.suspend() : show && sound.ctx.resume(); });
+document.addEventListener("visibilitychange", () => { if (sound) document.hidden || !loud ? sound.ctx.suspend() : show && sound.ctx.resume(); if (!document.hidden && aloud && show) revive(); });
 onVoice((on) => sound?.under(on));
 
 // ---- 実況。文は映像に重ね、声は選んだ人にだけ出す ----
@@ -96,7 +96,7 @@ export function runClick(b, redraw) { const did = press(b, redraw), d = b.datase
 function press(b, redraw) {
   const d = b.dataset, mark = (name) => document.querySelectorAll(`[data-${name}]`).forEach((e) => e.setAttribute("aria-pressed", e === b));
   if ("sound" in d) { hear(!loud, b); return true; }
-  if ("aloud" in d) { aloud = !aloud; mouth.write({ on: aloud }); b.textContent = talkFace(); b.setAttribute("aria-pressed", aloud); if (aloud) { prime(show?.race); greeting("実況の声を出します。", loud ? volume : 100); } else hush(); return true; }
+  if ("aloud" in d) { aloud = !aloud; mouth.write({ on: aloud }); b.textContent = talkFace(); b.setAttribute("aria-pressed", aloud); if (aloud) { prime(show?.race); greeting("実況の声を出します。", loud ? volume : 100); } else rest(); return true; }
   if (d.go === "skip") { wake(); show?.song?.skip(); return true; }
   if (d.go === "fanfare") { hear(true); show?.fanfare?.(); return true; } // 曲を選んだ人には、続く蹄と歓声も聞こえるようにする
   if ("go" in d || "again" in d || "toggle" in d) wake();

@@ -14,6 +14,7 @@
 ## 守ること
 
 - JRAのデータを含むので、合言葉のある人にだけ見せます。`server/wrangler.jsonc` の `run_worker_first` を外すと、合言葉なしでデータが見えます。
+- 公開したあとの版から、Durable Object のクラス（`RaceDay`・`NarDay`・`Paper`）と `server/wrangler.jsonc` の設定を消さない。消した版は公開できず、毎日の更新も止まる。機能をやめるときも、クラスと設定は残す。
 - 合言葉が登録されていなければ、`server/worker.js` は何も見せずに503を返します。
 
 ## 毎日の更新
@@ -123,6 +124,8 @@ npm run deploy
 前の版に戻すときは `npx wrangler rollback --config server/wrangler.jsonc` を使います。ただし、直前オッズの記録（Durable Object）を足した版より前には、この方法では戻せません。そのときは、記録を残したまま機能だけを外した版を新しく公開します。実績の画面の数字も作り直すときは、公開の前に `node scripts/record.mjs` を動かします。
 
 ## 合言葉を決める・変える
+
+「毎回1万円」の記録（`server/paper.js`）は、`me=自分` の `me` のような記号ごとに分かれます。合言葉を変えても、記号が同じなら記録は続きます。記号を変えると、新しい記録になります。1つの合言葉を何人かで使うと、記録も一緒になります。
 
 ```bash
 node scripts/set-words.mjs me=自分 friend=友人

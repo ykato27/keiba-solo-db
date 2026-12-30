@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import worker, { origin, sign } from "./worker.js";
 const SECRET = "s".repeat(64), word = "はるのうまはよくはしる", hash = (w) => sign(SECRET, `word:${w}`);
-const make = async (over = {}) => { let n = 0; return { SECRET, WORDS: JSON.stringify({ me: await hash(word), friend: await hash("another-long-word") }), LOGIN_LIMIT: { limit: async () => ({ success: ++n <= 16 }) }, ASSETS: { fetch: async () => new Response("中身") }, ...over }; };
+const make = async (over = {}) => { let n = 0; return { SECRET, WORDS: JSON.stringify({ me: await hash(word), friend: await hash("another-long-word") }), LOGIN_LIMIT: { limit: async () => ({ success: ++n <= 16 }) }, ASSETS: { fetch: async () => new Response("中身") }, PAPER: { idFromName: (n) => n, get: () => ({ fetch: async () => Response.json({ list: [] }) }) }, ...over }; };
 const get = (path, cookie) => new Request(`https://kaidoki-keiba.pages.dev${path}`, { headers: cookie ? { Cookie: cookie } : {} });
 const login = (w) => new Request("https://kaidoki-keiba.pages.dev/login", { method: "POST", body: new URLSearchParams({ word: w }) });
 const enter = async (env, w = word) => { const r = await worker.fetch(login(w), env); return [r, (r.headers.get("Set-Cookie") || "").split(";")[0]]; };
@@ -79,4 +79,8 @@ test("更新の見張りには、合言葉なしで、時刻と日付だけを�
   const env = await make({ ASSETS: { fetch: async (q) => Response.json(files[new URL(q.url).pathname]) }, STATE: { get: async () => ({ at: "2027-01-03T20:30:00+09:00", ok: true, trouble: [], secret: "x" }) } });
   const r = await worker.fetch(get("/health"), env); assert.equal(r.status, 200); assert.deepEqual(await r.json(), { at: "2027-01-03T20:30:00+09:00", ok: true, trouble: [], race: "2027-01-04", next: "2027-01-05", nar: "2027-01-03" });
   const none = await worker.fetch(get("/health"), await make({ STATE: { get: async () => { throw new Error("読めない"); } } })); assert.equal(none.status, 200); assert.equal((await none.json()).at, null);
+});
+test("時刻の合図のたびに、全員の1万円の記録を採点する。更新の合図が失敗しても採点する", async () => {
+  const seen = [], env = await make({ PAPER: { idFromName: (n) => n, get: (n) => ({ fetch: async (q) => { seen.push(n + new URL(q.url).pathname); return Response.json({ list: [] }); } }) } });
+  await assert.rejects(worker.scheduled({ cron: "45 8 * * *" }, env)); assert.deepEqual(seen.sort(), ["member:friend/list", "member:me/list"]);
 });

@@ -56,6 +56,22 @@ test.describe("買い目と収支", () => {
   });
 });
 
+test.describe("毎回1万円", () => {
+  const enter = async (page, word) => { expect((await page.request.post("/login", { form: { word } })).ok()).toBeTruthy(); }, list = async (page) => (await (await page.request.get("/paper/list")).json()).list, total = (k) => k.bets.reduce((a, b) => a + b.stake, 0);
+  test("予想どおりに1万円で残り、買い方を選び直せ、取り消せる。ほかの合言葉からは見えない", async ({ page }, { project: { name } }) => {
+    await enter(page, `test-${name}`); await open(page, RACE); const undo = page.locator("[data-unpaper]"), here = async () => (await list(page)).filter((k) => k.id === RACE.slice(-12));
+    await page.locator('[data-paper="judge"]').click(); await expect(undo).toBeVisible(); const [first] = await here(); expect(first).toMatchObject({ way: "judge", own: false }); expect(total(first)).toBe(10000); expect(first.bets.every((b) => b.t === "win")).toBe(true); expect(await kept(page, "wallet")).toBeNull(); // 実際に買った記録には混ぜない
+    await page.reload(); await ready(page); await expect(undo).toBeVisible(); await open(page, "paper"); await healthy(page, "#paper"); await expect(page.locator(`.papers a[href$="${RACE.slice(-12)}"]`)).toBeVisible();
+    await enter(page, `test-${name}-friend`); expect(await here()).toHaveLength(0); await page.reload(); await ready(page); await open(page, RACE); await expect(page.locator("[data-paper]").first()).toBeVisible();
+    await enter(page, `test-${name}`); await page.reload(); await ready(page); await undo.click(); await page.locator('[data-paper="aim"]').click(); await expect(undo).toBeVisible(); const [second] = await here(); expect(second).toMatchObject({ way: "aim", aim: 3 }); expect(total(second)).toBe(10000); await undo.click(); await expect(undo).toHaveCount(0); expect(await here()).toHaveLength(0);
+  });
+  test("昨日のレースは、確定した払戻で採点される", async ({ page }) => {
+    const day = await (await page.request.get(`/data/day-${YESTERDAY}.json`)).json(), race = day.find((r) => r.id === "202612280611"), win = Object.values(race.pay.win)[0]; await open(page, "paper"); const [k] = (await list(page)).filter((v) => v.id === race.id);
+    expect(k.res).toMatchObject({ stake: 10000, back: win * 60 }); await expect(page.locator(".key3 dd").first()).toHaveText("1"); await expect(page.locator("h1 .big")).toContainText(Math.abs(win * 60 - 10000).toLocaleString("ja-JP"));
+  });
+  test("発走したレースには、残すボタンを出さない", async ({ page }) => { await page.clock.setFixedTime(new Date(`${TODAY}T11:08:30+09:00`)); await open(page, RACE); await expect(page.locator(".paper")).toHaveCount(0); });
+});
+
 test.describe("遊ぶ・マイページ", () => {
   test("腕だめしの5問を解くと、結果が出て、成績に残る", async ({ page }) => {
     await open(page, "quiz"); for (let i = 0; i < 5; i++) { await expect(page.locator("#quiz")).toHaveAttribute("data-at", `${i}`); await expect(page.locator("#quiz button")).toBeDisabled(); await page.locator("[name=pick]").first().check(); await page.locator("#quiz button").click(); await expect(page.locator(".podium > div")).toHaveCount(3); await page.locator("[data-quiznext]").click(); }

@@ -15,6 +15,8 @@ import { send } from "./share.js";
 import { fanfareView, playTune } from "./fanfare.js";
 import { playView, startView, hideStart } from "./play.js";
 import { jot, close, keepUp } from "./ledger.js";
+import { loadPaper, keepPaper, dropPaper, paperView } from "./paper.js";
+import { callOf } from "./advice.js";
 import { choose as adjust, forget, dropOld, saveTunes } from "./tune.js";
 import { loadVoices, voiceOf } from "./voices.js";
 import { inside, esc, yen, cap, load, today, nm, namesReady, slash, times, roomOf, saveFile } from "./util.js";
@@ -74,6 +76,7 @@ const PAGE = {
   quiz: async () => plain(await quizView(quizDay())),
   duel: async () => plain(await duelView(context, pull)),
   money: async () => plain(moneyView(wallet.read())),
+  async paper() { const [list, F] = await Promise.all([loadPaper(true), load("forward").catch(() => null)]); return plain(paperView(list, F)); },
   guide: async () => plain(guideView()),
   how: async () => plain(howView(await fetch("influence.json").then((r) => { if (!r.ok) throw new Error(`influence（${r.status}）`); return r.json(); }))),
   fanfare: async () => plain(fanfareView(inside)),
@@ -94,14 +97,14 @@ const PAGE = {
 async function races(hash) {
   const [, date, id, view] = hash.match(/^(?:race|nar)(?:-(\d{4}-\d\d-\d\d)(?:-(\d+)(?:-(build|card|voice|tune\d*|run|worlds|booth|[hd]\d+))?)?)?$/) || [], here = area;
   const [ix, cal, F] = await Promise.all([loadDays(here), loadCal(here), load("forward").catch(() => null)]), rule = { ...RULE, ...(here === "nar" ? F?.nar : F)?.rule };
-  const day = ix.days.find((d) => d.date === date) || ix.days[0], [cards, info] = await Promise.all([loadCards(here, day.date), loadHorses(here, day.date)]), [voices] = await Promise.all([here === "race" ? loadVoices() : [], pull(day.date, id, here)]);
+  const day = ix.days.find((d) => d.date === date) || ix.days[0], [cards, info] = await Promise.all([loadCards(here, day.date), loadHorses(here, day.date)]), [voices] = await Promise.all([here === "race" ? loadVoices() : [], pull(day.date, id, here), loadPaper().catch(() => null)]); // 記録を読めないときは、その欄だけを出さない
   return (top) => {
     jot(cards, day, cal); const now = cards.find((r) => r.id === id) || (wide() ? cards.find((r) => r.course === place) || cards[0] : null), courses = coursesOf(cards);
     X = now && Object.assign(context(now, day, cal, info), { rule, mates: cards.filter((r) => r.course === now.course), here: courses, voice: voiceOf(now, voices) }); if (id && now) place = now.course; else if (!courses.includes(place)) place = now?.course ?? courses[0];
     swap(`<div class="shell ${id && now ? "open" : ""}"><div class="list">${listView({ area, place, days: ix.days, day, cards, now })}</div><div class="race">${X ? raceView(X, view, message) : ""}</div></div>`, top);
   };
 }
-const GROUP = { nar: "race", quiz: "play", duel: "play", classic: "play", fanfare: "play", oracle: "play", start: "home", how: "race", record: "my", guide: "my", money: "my" }; // 下の並びで、どの見出しを選んだ形にするか
+const GROUP = { nar: "race", quiz: "play", duel: "play", classic: "play", fanfare: "play", oracle: "play", start: "home", how: "race", record: "my", guide: "my", money: "my", paper: "my" }; // 下の並びで、どの見出しを選んだ形にするか
 let turn = 0;
 const toHorse = () => X?.tuning && main.querySelector(`[data-tuning="${X.tuning}"]`)?.scrollIntoView({ block: "center" }); // 馬番つきのリンクで開いた補正は、その馬まで送る
 async function render(top) {
@@ -161,7 +164,11 @@ const STAY = { // 出ている案内（message）を残すもの
 };
 const FIRST = ".adjust summary"; // 押したボタンが消えるときに、次に選ぶ場所
 function retune(all, sel) { picked.type = null; if (!saveTunes(all)) message = "この端末では補正を保存できません。"; return again(sel); }
+// 毎回1万円の記録。送っている間の二度押しを防ぎ、終わったら欄の見出しが見える所で結果を出す
+async function paper(b, work, sel) { b.disabled = true; try { await work(); } catch (e) { message = `記録を変えられませんでした。${esc(e.message)}`; } return again(sel); }
 const PRESS = { // 案内を消してから動くもの
+  paper: (d, b) => { const x = X; return paper(b, () => keepPaper(x, callOf(x), d.paper), "[data-unpaper]"); },
+  unpaper: (d, b) => { const x = X; return paper(b, () => dropPaper(x), "[data-paper]"); },
   type(d) { picked.type = d.type || null; return showAt(".lead"); },
   budget(d) { message = setBudget(+d.budget); picked.type = null; return again(`[data-budget="${d.budget}"]`); },
   reset(d, b, m) { b.form.reset(); m.odds = null; return again(); },

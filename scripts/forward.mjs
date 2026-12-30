@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { RULE, calm, decide, flowOf } from "../web/stake.js";
+import { FLAT, RULE, calm, decide, flat, flowOf } from "../web/stake.js";
 import { chance } from "../web/pools.js";
 import { spread } from "./score.mjs";
 
@@ -49,7 +49,7 @@ export function fitFlow(races, s) {
 
 // races は日付順。prior は、開発期間での s ごとの当てはまり（experiments/shrink_dev.json）
 export function score(races, prior) {
-  const like = [...prior.like], rule = { ...RULE }, days = {}, picks = [], past = [], turns = []; let xx = 0, xy = 0, seen = 0, gain = 0, sure = 1, flow = false, g = 0, lead = 0, best = 1;
+  const like = [...prior.like], rule = { ...RULE }, days = {}, picks = [], past = [], turns = [], even = { races: 0, hits: 0, stake: 0, back: 0 }; let xx = 0, xy = 0, seen = 0, gain = 0, sure = 1, flow = false, g = 0, lead = 0, best = 1;
   const choose = () => { // 前の日までの記録だけで、次の日に使う値を決める
     rule.s = prior.grid[like.indexOf(Math.max(...like))]; if (seen >= ENOUGH) rule.a = +Math.min(1, Math.max(0, -xy / xx)).toFixed(3); g = +fitFlow(past, rule.s).toFixed(3); rule.g = flow ? g : 0;
   };
@@ -60,6 +60,7 @@ export function score(races, prior) {
       if (r.flow) lead += (flow ? -1 : 1) * Math.log(calm(r.market, r.edge, rule.s, r.flow, g)[r.w] / calm(r.market, r.edge, rule.s)[r.w]); // いま使っていない方が、どれだけ上か
       const bets = decide(r, 1e5, rule).picks; let grown = 1;
       for (const p of bets) { const x = Math.min(.1 / bets.length, p.full); days[day][0] += 100; days[day][1] += Math.round(100 * r.won[p.i]); grown += x * (r.won[p.i] - 1); picks.push({ id: r.id, no: r.no[p.i], odds: r.odds[p.i], final: r.final?.[p.i] ?? null, back: Math.round(100 * r.won[p.i]) }); }
+      if (bets.length) { const back = flat(r, rule).reduce((a, q) => a + Math.round(q.stake * r.won[q.i]), 0); even.races++; even.hits += back > 0; even.stake += FLAT; even.back += back; } // 毎回1万円なら（画面の「毎回1万円」で、自分の記録と並べる）
       sure *= grown; best = Math.max(best, sure); // 回収率が100%以下なら、この積が20に届くことはほとんどない
     }
     for (const r of today) { // ここから先は、次の日のための記録
@@ -70,7 +71,7 @@ export function score(races, prior) {
   }
   choose();
   const D = Object.values(days), stake = D.reduce((s, d) => s + d[0], 0), back = D.reduce((s, d) => s + d[1], 0);
-  return { rule: { s: rule.s, a: rule.a, g: rule.g }, races: races.length, days: D.length, since: races[0]?.d ?? null, until: races.at(-1)?.d ?? null, bets: picks.length, hits: picks.filter((p) => p.back).length, stake, back, ci: picks.length >= 30 ? spread(D) : null, ready: best >= SURE,
+  return { rule: { s: rule.s, a: rule.a, g: rule.g }, races: races.length, days: D.length, since: races[0]?.d ?? null, until: races.at(-1)?.d ?? null, bets: picks.length, hits: picks.filter((p) => p.back).length, stake, back, even, ci: picks.length >= 30 ? spread(D) : null, ready: best >= SURE,
     gain: races.length ? +(gain / races.length).toFixed(4) : null, trial: { name: "flow", g, using: flow, ratio: +Math.exp(lead).toFixed(3) }, turns, picks: picks.slice(-30).reverse() };
 }
 

@@ -89,12 +89,13 @@ def cards(day: str, races: pd.DataFrame, runners: pd.DataFrame, payouts: pd.Data
         pays.setdefault(rid, {}).setdefault(bet, {})[combo] = int(paid)
     for rid in sorted(ids):
         race, entries = races.loc[rid], runners[(runners["race_id"] == rid) & ~runners["scratched"]]
+        out = sorted(int(n) for n in runners.loc[(runners["race_id"] == rid) & runners["scratched"], "horse_no"].dropna())  # 取消・除外の馬
         if len(entries) < 2:
             continue
         horses = [{"no": int(r.horse_no), "frame": int(r.frame_no), "name": r.horse_name, "sexAge": f"{export.SEX.get(r.sex, '')}{int(r.age)}", "carried": float(r.carried), "jockey": r.jockey,
                    **({"finish": int(r.finish_pos)} if pd.notna(r.finish_pos) else {})} for r in entries.itertuples()]
         found.append({"id": rid, "date": day, "course": race["course"], "no": int(race["race_no"]), "time": race["post_time"], "distance": int(race["distance"]), "surface": export.surface(race["surface"]),
-                      "going": export.GOING[race["going"]], "title": race["title"] if isinstance(race["title"], str) else "", "horses": horses, "pay": pays.get(rid, {}), "nar": True,
+                      "going": export.GOING[race["going"]], "title": race["title"] if isinstance(race["title"], str) else "", "horses": horses, "pay": pays.get(rid, {}), "nar": True, **({"out": out} if out else {}),
                       **({"last": {"asOf": f"{datetime.fromtimestamp(seen[rid]['at'] / 1000):%H:%M}", "odds": seen[rid]["win"], "share": seen[rid].get("share")}} if rid in seen else {})})
         for r in entries.itertuples():
             past = history.get(r.horse_id)

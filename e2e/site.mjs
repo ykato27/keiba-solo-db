@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import worker, { sign } from "../server/worker.js";
+import worker, { Paper, sign } from "../server/worker.js";
 import { HOME } from "../web/move.js";
 import { check } from "../scripts/check-data.mjs";
 
@@ -17,10 +17,16 @@ const seen = check(DATA), bad = [...seen.bad, ...seen.nar, ...seen.note]; if (ba
 
 const inside = (root, name) => { const f = path.join(root, path.normalize(name)); return f.startsWith(root + path.sep) && fs.existsSync(f) && fs.statSync(f).isFile() ? f : null; };
 const live = (kind) => ({ idFromName: (n) => n, get: () => ({ fetch: async (u) => { const f = inside(DATA, `${kind}${new URL(u).pathname.slice(1).replace("/", "-")}.json`); return new Response(f ? fs.readFileSync(f) : '{"races":{},"shots":[]}'); } }) });
+// 毎回1万円の記録。本物の部品（server/paper.js）を、保存場所だけ Map に替えて動かす。昨日の1レースを、採点前の記録として入れておく（1着の馬に6,000円、2着の馬に4,000円）
+const PEOPLE = { me: "test", ...Object.fromEntries(["iphone", "android", "pc"].flatMap((p) => [[p, `test-${p}`], [`${p}b`, `test-${p}-friend`]])) }, papers = new Map(), DAY = "2026-12-29", NOW = Date.parse(`${DAY}T11:03:00+09:00`);
+const old = JSON.parse(fs.readFileSync(path.join(DATA, "day-2026-12-28.json"), "utf8"))[1], at = (k) => old.horses.find((h) => h.finish === k), slim = ({ no, frame, name }) => ({ no, frame, name });
+const past = { id: old.id, area: "race", day: old.date, time: old.time, place: `${old.course}${old.no}R`, post: NOW - 7e7, at: NOW - 8e7, way: "judge", own: false, asOf: "15:35", bets: [1, 2].map((k) => ({ t: "win", nos: [at(k).no], stake: k === 1 ? 6000 : 4000 })), p: Object.fromEntries(old.horses.map((h) => [h.no, [1 / old.horses.length, h.odds]])), top: slim(at(2)) };
+const store = () => { const kept = new Map([[`bet:${past.id}`, past]]); return { get: async (k) => kept.get(k), put: async (k, v) => void kept.set(k, structuredClone(v)), delete: async (k) => kept.delete(k), list: async () => new Map([...kept].map(([k, v]) => [k, structuredClone(v)])) }; };
 const SECRET = "s".repeat(64), env = {
-  SECRET, WORDS: JSON.stringify({ me: await sign(SECRET, "word:test") }), LOGIN_LIMIT: { limit: async () => ({ success: true }) },
+  SECRET, WORDS: JSON.stringify(Object.fromEntries(await Promise.all(Object.entries(PEOPLE).map(async ([name, word]) => [name, await sign(SECRET, `word:${word}`)])))), LOGIN_LIMIT: { limit: async () => ({ success: true }) },
   ASSETS: { fetch: async (q) => { const p = decodeURIComponent(new URL(q.url).pathname), f = p.startsWith("/data/") ? inside(DATA, p.slice(6)) : inside(WEB, p === "/" ? "index.html" : p); return f ? new Response(fs.readFileSync(f), { headers: { "Content-Type": TYPE[path.extname(f)] || "application/octet-stream" } }) : new Response("", { status: 404 }); } },
   STATE: { get: async () => null }, RACEDAY: live("live-"), NARDAY: live("nar-live-"),
+  PAPER: { idFromName: (n) => n, get: (n) => { if (!papers.has(n)) papers.set(n, new Paper({ storage: store() }, env, { now: () => NOW })); return papers.get(n); } },
 };
 // ログインの印（__Host-）は https でしか残らないので、その場で作った証明書を使う
 execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=localhost", "-keyout", path.join(tmp, "key.pem"), "-out", path.join(tmp, "cert.pem")], { stdio: "ignore" });

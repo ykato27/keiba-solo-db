@@ -96,3 +96,6 @@ test("時刻の合図のたびに、全員の1万円の記録を採点する。�
   const seen = [], env = await make({ PAPER: { idFromName: (n) => n, get: (n) => ({ fetch: async (q) => { seen.push(n + new URL(q.url).pathname); return Response.json({ list: [] }); } }) } });
   await assert.rejects(worker.scheduled({ cron: "45 8 * * *" }, env)); assert.deepEqual(seen.sort(), ["member:friend/list", "member:me/list"]);
 });
+test("入口から出すのは、関数とクラスだけ。値を出すと Cloudflare で起動せず、公開できない", async () => {
+  for (const [name, v] of Object.entries(await import("./worker.js"))) if (name !== "default") assert.equal(typeof v, "function", name);
+});

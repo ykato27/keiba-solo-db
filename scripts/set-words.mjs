@@ -1,17 +1,20 @@
-// 合言葉を決めて Cloudflare に登録する。合言葉そのものは、画面にもファイルにも残さない。
+// 自分の合言葉を決めて Cloudflare に登録する。合言葉そのものは、画面にもファイルにも残さない。友人を足すときは invite.mjs を使う。
 import { randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { sign } from "../server/worker.js";
+import { known } from "./invite.mjs";
 
 const PEOPLE = process.argv.slice(2).map((v) => v.split("=")); // 見せる人の名前はファイルに書かず、実行するときに渡す
-if (!PEOPLE.length || PEOPLE.some(([id, name]) => !/^[a-z]+$/.test(id) || !name)) { console.log("使い方: node scripts/set-words.mjs me=自分 friend=友人（英小文字の記号=表示名。ここに書かなかった人は見られなくなります）"); process.exit(1); }
+if (!PEOPLE.length || PEOPLE.some(([id, name]) => !/^[a-z]+$/.test(id) || !name)) { console.log("使い方: node scripts/set-words.mjs me=自分 friend=友人（英小文字の記号=表示名。ここに書かなかった人は、招待した人を除いて見られなくなります）"); process.exit(1); }
 const ask = (label) => new Promise((done) => {
   process.stdout.write(label); let text = ""; const input = process.stdin; input.setRawMode(true); input.resume(); input.setEncoding("utf8");
   const on = (chunk) => { for (const ch of chunk) { if (ch === "\u0003") { console.log("\n中止しました。何も変えていません。"); process.exit(1); } if (ch === "\r" || ch === "\n") { input.setRawMode(false); input.pause(); input.off("data", on); process.stdout.write("\n"); return done(text.normalize("NFKC").trim()); } if (ch === "\u007f") text = [...text].slice(0, -1).join(""); else text += ch; } };
   input.on("data", on);
 });
 if (!process.stdin.isTTY) { console.log("ターミナルで直接実行してください。"); process.exit(1); }
+const had = known(); if (!had) { console.log("登録の状態を確かめられないので、何も変えていません。上の内容を Claude に伝えてください。"); process.exit(1); }
+const both = PEOPLE.filter(([id]) => [...had.on, ...had.off].includes(id)); if (both.length) { console.log(`${both.map(([id]) => id).join("、")} は、招待したか止めた記号です。npm run invite を使ってください。何も変えていません。`); process.exit(1); } // 前の合言葉でも入れる状態を作らない
 console.log(`${PEOPLE.length}人分の合言葉を決めます。12文字以上で、人ごとに違うものにしてください。入力中の文字は表示されません。\n使わない人は、何も入れずに Enter を押してください。\n`);
 const secret = randomBytes(32).toString("hex"), words = {};
 for (const [id, name] of PEOPLE) for (;;) {

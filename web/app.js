@@ -13,12 +13,15 @@ import { oracleView, oracleClick, mountOracle } from "./oracle.js";
 import { cheer, leave, back, press, portrait, search, face, horseLink, calendar } from "./fans.js";
 import { send } from "./share.js";
 import { fanfareView, playTune } from "./fanfare.js";
-import { playView, startView, hideStart } from "./play.js";
+import { playView, startLoad, hideStart } from "./play.js";
 import { jot, close, keepUp } from "./ledger.js";
 import { loadPaper, keepPaper, dropPaper, paperView } from "./paper.js";
+import { tellOpen, loadVisits, visitsView } from "./visits.js";
 import { callOf } from "./advice.js";
 import { choose as adjust, forget, dropOld, saveTunes } from "./tune.js";
 import { loadVoices, voiceOf } from "./voices.js";
+import { mountTerms, closeTerm } from "./term.js";
+import { keepPhrases } from "./lines.js";
 import { inside, esc, yen, cap, load, today, nm, namesReady, slash, times, roomOf, saveFile } from "./util.js";
 import { AREA, areaOf, loadDays, loadCards, loadHorses, loadCal } from "./areas.js";
 import { wallet, want, canCover, keepWant, setBudget, keep, picked } from "./desk.js";
@@ -71,12 +74,13 @@ function swap(html, top) { // 表を横へ動かした位置も、描き直し�
 const PAGE = {
   home: async () => plain(await homeView(context, pull)),
   play: async () => plain(await playView()),
-  start: async () => plain(startView()),
+  start: async () => plain(await startLoad()),
   my: async () => { await close(); return plain(await myView(wallet.read())); },
   quiz: async () => plain(await quizView(quizDay())),
   duel: async () => plain(await duelView(context, pull)),
   money: async () => plain(moneyView(wallet.read())),
   async paper() { const [list, F] = await Promise.all([loadPaper(true), load("forward").catch(() => null)]); return plain(paperView(list, F)); },
+  visits: async () => plain(visitsView(await loadVisits())),
   guide: async () => plain(guideView()),
   how: async () => plain(howView(await fetch("influence.json").then((r) => { if (!r.ok) throw new Error(`influence（${r.status}）`); return r.json(); }))),
   fanfare: async () => plain(fanfareView(inside)),
@@ -104,14 +108,14 @@ async function races(hash) {
     swap(`<div class="shell ${id && now ? "open" : ""}"><div class="list">${listView({ area, place, days: ix.days, day, cards, now, cal })}</div><div class="race">${X ? raceView(X, view, message) : ""}</div></div>`, top);
   };
 }
-const GROUP = { nar: "race", quiz: "play", duel: "play", classic: "play", fanfare: "play", oracle: "play", start: "home", how: "race", record: "my", guide: "my", money: "my", paper: "my" }; // 下の並びで、どの見出しを選んだ形にするか
+const GROUP = { nar: "race", quiz: "play", duel: "play", classic: "play", fanfare: "play", oracle: "play", how: "start", record: "start", guide: "start", money: "my", paper: "my", visits: "my" }; // 下の並びで、どの見出しを選んだ形にするか
 let turn = 0;
 const toHorse = () => X?.tuning && main.querySelector(`[data-tuning="${X.tuning}"]`)?.scrollIntoView({ block: "center" }); // 馬番つきのリンクで開いた補正は、その馬まで送る
 async function render(top) {
   const my = ++turn, late = () => my !== turn; await Promise.all([seenReady, namesReady]); if (late()) return;
   const hash = location.hash.slice(1) || "home", tab = hash.split("-")[0]; if (AREA[tab]) area = tab;
   document.querySelectorAll("[data-tab]").forEach((a) => (a.dataset.tab === (GROUP[tab] ?? tab) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
-  try { const draw = await (PAGE[tab] ?? races)(hash); if (late()) return; draw(top); message = ""; } // 案内は1回だけ出す。オッズの更新で描き直したときに、もう一度出さない
+  try { const draw = await (PAGE[tab] ?? races)(hash); if (late()) return; closeTerm(); draw(top); message = ""; } // 案内は1回だけ出す。オッズの更新で描き直したときに、もう一度出さない
   catch (e) { if (late()) return; main.innerHTML = `<p class="empty">データを読み込めませんでした。${esc(e.message)}<br><button class="btn" data-retry style="margin-top:12px">もう一度読み込む</button></p>`; }
   const title = (main.querySelector(".race h1") ?? main.querySelector(":scope > .page h1, :scope > h1"))?.textContent.replace(/\s+/g, " ").trim(); document.title = title && tab !== "home" ? `${title}｜もしも競馬` : "もしも競馬";
   if (top) { scrollTo(0, top === true ? 0 : top.y); main.focus({ preventScroll: true }); }
@@ -252,11 +256,13 @@ main.addEventListener("submit", (e) => { e.preventDefault(); message = ""; SUBMI
 
 // ---- そのほか ---------------------------------------------------------------
 let left = [today(), Date.now()];
-document.addEventListener("visibilitychange", () => { if (document.hidden) { left = [today(), Date.now()]; return; } if ((left[0] !== today() || Date.now() - left[1] > 18e5) && !main.querySelector("form :focus, [data-run], [data-worlds], [data-booth], [data-dress], iframe[data-player]")) render(); });
+document.addEventListener("visibilitychange", () => { tellOpen(); if (document.hidden) { left = [today(), Date.now()]; return; } if ((left[0] !== today() || Date.now() - left[1] > 18e5) && !main.querySelector("form :focus, [data-run], [data-worlds], [data-booth], [data-dress], iframe[data-player]")) render(); });
 main.addEventListener("redraw", () => render());
 main.addEventListener("toggle", (e) => { if (e.target.matches("[data-sell]")) picked.sell = e.target.open; const no = +e.target.dataset?.tuning; if (no) { if (e.target.open) picked.horse = no; else if (picked.horse === no) picked.horse = null; } }, true);
 // 補正で別の馬を開くと、上で開いていた馬が閉じて行がずれる。押した行を、押したときの高さに保つ
 main.addEventListener("click", (e) => { const s = e.target.closest("[data-tuning] summary"), y = s?.getBoundingClientRect().top; if (s) requestAnimationFrame(() => scrollBy(0, s.getBoundingClientRect().top - y)); });
 main.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && e.target.matches("input[type=number]") && !e.target.form) e.target.blur(); });
 main.addEventListener("focusin", (e) => { if (e.target.matches("input[type=number]")) e.target.select(); }); // 押したら、そのまま新しい数字を打てるように
+mountTerms(); keepPhrases([main, document.querySelector("footer"), document.getElementById("hint")]);
+tellOpen(); // 開いた日を数える。見たページは送らない
 render(first ? { y: first } : undefined).then(() => first || toHorse());

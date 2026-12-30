@@ -19,7 +19,7 @@ export function buildView(x) {
   const tickets = (x.tickets = cart.flatMap((l) => l.tickets).filter((t) => t.stake > 0)), sum = tickets.length ? analyse(b, tickets) : null;
   const low = sum ? cart.flatMap((l) => l.tickets).filter((t) => t.stake > 0 && t.stake * b.pay(t.t, t.key) < sum.total).length : 0;
   return `<div class="cols"><div><h2>買い目を作る</h2>
-    <p class="lab">券種</p><div class="wrap" role="group" aria-label="券種">${Object.keys(NAME).map((t) => `<button data-bt="${t}" aria-pressed="${t === f.t}">${NAME[t]}</button>`).join("")}</div>
+    <p class="lab">券種</p><div class="wrap types" role="group" aria-label="券種">${Object.keys(NAME).map((t) => `<button data-bt="${t}" aria-pressed="${t === f.t}">${NAME[t]}</button>`).join("")}</div>
     ${single ? "" : `<p class="lab">買い方</p><div class="wrap" role="group" aria-label="買い方">${Object.entries(WAYS).map(([k, v]) => `<button data-way="${k}" aria-pressed="${k === f.way}">${v}</button>`).join("")}</div><p class="sub" style="margin-top:8px">${about[f.way]}${f.way === "nagashi" && f.t === "trio" ? "軸は2頭まで選べます。" : ""}</p>`}
     ${f.way === "nagashi" && ORDERED[f.t] ? `<label class="switch"><input type="checkbox" id="multi" ${f.multi ? "checked" : ""}>マルチ（軸が1着でなくても当たる）</label>` : ""}
     <p class="row" style="margin-top:12px"><button class="btn line small" data-fill>印から選ぶ</button><button class="btn line small" data-clear>選択を消す</button></p>

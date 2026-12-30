@@ -2,11 +2,13 @@
 //
 // - 決められるのも、取り消せるのも、発走の前だけ。時刻はサーバーが見るので、結果を見てから足したり消したりはできない。
 // - 1レースに残るのは1件。発走の前に決め直したら、新しい方だけを残す。
+// - サイトを開いた日も、同じ所に1人1行で残す（/seen）。日付だけで、時刻・見たページ・操作は残さない。
 // - 結果は画面用のデータ（day-・nar-）から読んで採点し、採点の結果も残す。地方のデータは30日で消えるため。
 import { AIMS, ORDERED, SIZE } from "../web/plan.js";
 import { FLAT } from "../web/stake.js";
 import { postAt } from "./raceday.js";
 
+export const OWNER = "me"; // サイトを作った人の記号。みんなの開いた日を見られるのは、この人だけ。worker.js から値を export すると Cloudflare で起動しないので、ここに置く
 const FILE = { race: "day-", nar: "nar-" }, LOST = 14 * 864e5; // 14日たっても結果が出ないレースは、中止とみなして返還にする
 const sum = (a) => a.reduce((x, y) => x + y, 0), money = (v) => Number.isInteger(v) && v >= 100 && v % 100 === 0;
 class Refused extends Error {}
@@ -51,9 +53,15 @@ export class Paper {
     return [...all.values()].sort((a, b) => b.post - a.post || b.id.localeCompare(a.id));
   }
 
-  // GET /list、PUT・DELETE /<race か nar>/<日付>/<レースの番号>
+  // サイトを開いた日（日本の日付）。今日の分は、何度開いても1つ
+  async seen(add) {
+    const days = (await this.box.get("seen")) ?? [], day = new Date(this.now() + 324e5).toISOString().slice(0, 10); if (add && !days.includes(day)) await this.box.put("seen", [...days, day].sort());
+    return add ? null : days;
+  }
+
+  // GET・POST /seen、GET /list、PUT・DELETE /<race か nar>/<日付>/<レースの番号>
   async fetch(request) {
-    const [, area, day, id] = new URL(request.url).pathname.split("/"); if (area === "list") return Response.json({ list: await this.close() });
+    const [, area, day, id] = new URL(request.url).pathname.split("/"); if (area === "seen") return Response.json({ days: await this.seen(request.method === "POST") }); if (area === "list") return Response.json({ list: await this.close() });
     try {
       const r = (await this.cards(area, day))?.find((q) => q.id === id); must(r, "レースが見つかりません。"); const post = postAt(day, r.time); must(this.now() < post && !r.horses.some((h) => h.finish), "発走時刻を過ぎたので、変えられません。");
       if (request.method === "DELETE") { await this.box.delete(`bet:${id}`); return Response.json({ kept: null }); }

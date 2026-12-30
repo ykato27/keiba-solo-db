@@ -37,9 +37,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: iPhoneのSafariと同じ部品, project: iphone, browser: webkit }
+          - { name: iPhoneのSafariと同じ部品, project: iphone, browser: webkit, three: true }
           - { name: Androidの大きさ, project: android, browser: chromium }
-          - { name: パソコンの大きさ, project: pc, browser: chromium }
+          - { name: パソコンの大きさ, project: pc, browser: chromium, three: true }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -48,7 +48,10 @@ jobs:
         working-directory: e2e
       - run: npx playwright install --with-deps ${{ matrix.browser }}
         working-directory: e2e
-      - run: npx playwright test --project=${{ matrix.project }}
+      - run: npx playwright test --project=${{ matrix.project }} pages flows login
+        working-directory: e2e
+      - run: npx playwright test --project=${{ matrix.project }} --workers=1 three
+        if: matrix.three
         working-directory: e2e
       - uses: actions/upload-artifact@v5
         if: failure()
@@ -61,4 +64,4 @@ jobs:
     permissions: { contents: write }
     steps:
       - uses: actions/checkout@v5
-      - run: git push --force origin "HEAD:refs/${{ contains(needs.*.result, 'failure') && 'failed' || 'checked' }}/main"
+      - run: git push --force origin "HEAD:refs/${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')) && 'failed' || 'checked' }}/main"

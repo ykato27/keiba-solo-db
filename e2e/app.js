@@ -5,6 +5,7 @@ export const TODAY = "2026-12-29", YESTERDAY = "2026-12-28", NOW = `${TODAY}T11:
 export const RACE = `race-${TODAY}-202612290605`; // まもなく発走する、予想のある中山5R
 
 export const test = base.extend({
+  three: [false, { option: true }], // 3Dを描くか。絵を描く部品のない環境では1コマに何秒もかかるので、3Dのテストだけ true にし、ほかは「3Dを出せない端末」として動かす
   errors: [async ({ page, baseURL }, use) => {
     const found = [], ours = (url) => !url || url.startsWith(baseURL);
     page.on("pageerror", (e) => found.push(`エラー: ${e.message}`));
@@ -12,7 +13,8 @@ export const test = base.extend({
     page.on("response", (r) => { if (r.status() >= 400 && ours(r.url())) found.push(`${r.status()}: ${r.url()}`); });
     await use(found); expect(found, "画面を動かす間に起きたエラー").toEqual([]);
   }, { auto: true }],
-  page: async ({ page, baseURL }, use) => {
+  page: async ({ page, baseURL, three }, use) => {
+    if (!three) await page.addInitScript(() => { const had = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return /webgl/.test(kind) ? null : had.call(this, kind, ...a); }; });
     await page.route((u) => !u.href.startsWith(baseURL) && /^https?:$/.test(u.protocol), (r) => r.abort()); // 本物のサイトや映像には、つながない
     await page.clock.setFixedTime(new Date(NOW));
     expect((await page.request.post("/login", { form: { word: "test" } })).ok()).toBeTruthy(); await use(page);

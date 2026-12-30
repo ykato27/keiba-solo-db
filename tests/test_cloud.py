@@ -193,12 +193,83 @@ def test_時刻の合図でも_版の番号はGitから渡す(tmp_path):
         (tools / name).write_text(f"#!/bin/bash\n{body}\n")
         (tools / name).chmod(0o755)
     (bare / "scripts/cloud.sh").write_text((root / "scripts/cloud.sh").read_text())
-    env = {**os.environ, "PATH": f"{tools}:{os.environ['PATH']}", "KEIBA_DATA_DIR": str(tmp_path / "data"), "WORKERS_CI_COMMIT_SHA": "main"}  # 合図の回にCloudflareが渡す値
+    env = {**os.environ, "PATH": f"{tools}:{os.environ['PATH']}", "KEIBA_DATA_DIR": str(tmp_path / "data"), "WORKERS_CI_COMMIT_SHA": "main", "KEIBA_GATE": "off"}  # 合図の回にCloudflareが渡す値
     env.pop("WORKERS_CI_BRANCH", None)
     sent = lambda where: subprocess.run(["bash", str(where / "scripts/cloud.sh")], env=env, capture_output=True, text=True, check=True).stdout.strip()
     head = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
     assert sent(root) == head
     assert sent(bare) == "main", "Gitから読めないときは、渡された値のまま動く"
+
+
+@pytest.fixture
+def repo(tmp_path):
+    """版 a と b がある、作りものの置き場所と、その写し。b が main の最新。印は mark で付ける。"""
+    root, origin, clone, tools = Path(cloud.__file__).resolve().parents[1], tmp_path / "origin", tmp_path / "clone", tmp_path / "bin"
+    git = lambda *a, at=origin: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-C", str(at), *a], capture_output=True, text=True, check=True).stdout.strip()
+    (origin / "scripts").mkdir(parents=True), tools.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main", str(origin)], check=True)
+    (origin / "scripts/cloud.sh").write_text((root / "scripts/cloud.sh").read_text())
+    ids = {}
+    for name in "ab":
+        (origin / "version").write_text(name)
+        if name == "b":  # 新しい版では、動いている最中のファイル自身も変わる
+            with (origin / "scripts/cloud.sh").open("a") as f:
+                f.write("echo 'ここは動かない'\n" * 50)
+        git("add", "-A"), git("commit", "-qm", name)
+        ids[name] = git("rev-parse", "HEAD")
+    for name, body in {"uv": 'echo "動いた版 $(cat version) $WORKERS_CI_COMMIT_SHA"; exit ${UV_STATUS:-0}', "npm": "true"}.items():
+        (tools / name).write_text(f"#!/bin/bash\n{body}\n")
+        (tools / name).chmod(0o755)
+    subprocess.run(["git", "clone", "-q", "--depth", "1", f"file://{origin}", str(clone)], check=True)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("WORKERS_", "KEIBA_"))} | {"PATH": f"{tools}:{os.environ['PATH']}", "KEIBA_DATA_DIR": str(tmp_path / "data"), "KEIBA_ORIGIN": f"file://{origin}", "KEIBA_WAIT": "1", "KEIBA_PAUSE": "0.2"}
+    go = lambda **more: subprocess.run(["bash", str(clone / "scripts/cloud.sh")], env=env | more, capture_output=True, text=True)
+    return ids, (lambda kind, name: git("update-ref", f"refs/{kind}/main", ids[name])), go
+
+
+def test_品質チェックに通った版は_そのまま公開する(repo):
+    ids, mark, go = repo
+    mark("checked", "b")
+    out = go()
+    assert out.returncode == 0 and f"動いた版 b {ids['b']}" in out.stdout
+    assert go(UV_STATUS="2").returncode == 2, "更新の失敗は、失敗として伝える"
+
+
+@pytest.mark.parametrize("failed", [True, False], ids=["通らなかった", "結果が届かない"])
+def test_品質チェックに通っていない版は公開せず_最後に通った版で更新を続ける(repo, failed):
+    ids, mark, go = repo
+    mark("checked", "a")
+    if failed:
+        mark("failed", "b")
+    out = go()
+    assert out.returncode == 1 and f"動いた版 a {ids['a']}" in out.stdout and "動いた版 b" not in out.stdout and "ここは動かない" not in out.stdout
+
+
+def test_通った版が1つもなければ_何も動かさない(repo):
+    out = repo[2]()
+    assert out.returncode == 1 and "動いた版" not in out.stdout
+
+
+def test_急ぐときは_品質チェックを待たずに公開できる(repo):
+    ids, _, go = repo
+    assert f"動いた版 b {ids['b']}" in go(KEIBA_GATE="off").stdout
+
+
+def test_終わり方を残し_見張りが読めるようにする(world):
+    store, _, at, patch = world
+    seen = lambda: json.loads(store.kept["health"])
+    at(2026, 12, 26, 17, 45)
+    assert cloud.watched(store) == 0 and seen() == {"at": "2026-12-26T17:45:00+09:00", "ok": True, "trouble": []}
+    patch.setattr(cloud, "take_cards", lambda c, day: False)
+    at(2026, 12, 26, 20, 15)
+    assert cloud.watched(store) == 0 and not seen()["ok"] and len(seen()["trouble"]) == 1, "出馬表が取れなかった夜"
+
+    def broken(*a):
+        raise RuntimeError("公開できない")
+
+    patch.setattr(cloud, "run", broken)
+    with pytest.raises(RuntimeError):
+        cloud.watched(store)
+    assert not seen()["ok"] and "公開できない" not in store.kept["health"].decode(), "誰でも読めるので、細かい理由は出さない"
 
 
 def test_取得を拒否されたら_保存した結果を進めず_失敗として終わる(world):

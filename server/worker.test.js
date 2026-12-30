@@ -74,3 +74,9 @@ test("陣営のコメントの要点は、合言葉のある人にだけ返す",
   const env = await make({ STATE: { get: async () => '[{"url":"u"}]' } }), [, c] = await enter(env); assert.equal((await worker.fetch(get("/voices"), env)).status, 401);
   const r = await worker.fetch(get("/voices", c), env); assert.equal(r.status, 200); assert.equal(await r.text(), '[{"url":"u"}]');
 });
+test("更新の見張りには、合言葉なしで、時刻と日付だけを返す", async () => {
+  const files = { "/data/index.json": { quiz: 3, days: [{ date: "2027-01-04", ahead: true }], next: ["2027-01-05"] }, "/data/nar-index.json": { days: [{ date: "2027-01-03" }] } };
+  const env = await make({ ASSETS: { fetch: async (q) => Response.json(files[new URL(q.url).pathname]) }, STATE: { get: async () => ({ at: "2027-01-03T20:30:00+09:00", ok: true, trouble: [], secret: "x" }) } });
+  const r = await worker.fetch(get("/health"), env); assert.equal(r.status, 200); assert.deepEqual(await r.json(), { at: "2027-01-03T20:30:00+09:00", ok: true, trouble: [], race: "2027-01-04", next: "2027-01-05", nar: "2027-01-03" });
+  const none = await worker.fetch(get("/health"), await make({ STATE: { get: async () => { throw new Error("読めない"); } } })); assert.equal(none.status, 200); assert.equal((await none.json()).at, null);
+});

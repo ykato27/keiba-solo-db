@@ -1,0 +1,35 @@
+# 毎日の更新の見張り。日本時間の 10:07、19:07、21:47 ごろに公開中のサイトを見て、問題があれば Issue で知らせ、直れば閉じる。
+name: 毎日の見張り
+on:
+  schedule:
+    - cron: "7 1,10 * * *"
+    - cron: "47 12 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency: watch
+jobs:
+  look:
+    name: 更新と予想を確かめる
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: サイトの毎日の更新に問題があります
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version-file: .nvmrc }
+      - run: |
+          status=0; node scripts/watch.mjs > found.txt || status=$?
+          cat found.txt
+          open=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
+          if [ "$status" = 0 ]; then
+            if [ -n "$open" ]; then gh issue close "$open" --comment "直りました。"; fi
+          elif [ -s found.txt ]; then
+            { cat found.txt; echo; echo "確かめ方は [docs/TESTING.md](https://github.com/$GH_REPO/blob/main/docs/TESTING.md#見張りが知らせてきたら) にあります。"; } > body.md
+            if [ -n "$open" ]; then gh issue comment "$open" --body-file body.md; else gh issue create --title "$TITLE" --body-file body.md --assignee "$GITHUB_REPOSITORY_OWNER"; fi
+          else exit 1
+          fi

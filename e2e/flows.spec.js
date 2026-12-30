@@ -29,8 +29,9 @@ test.describe("予想", () => {
 });
 
 test.describe("一覧", () => {
-  test("選んだ競馬場は、レースを見て戻っても変わらない（PR 45）", async ({ page, isMobile }) => {
-    test.skip(!isMobile, "広い画面では、一覧とレースを並べて出す"); await open(page, "race"); const second = page.locator("[data-place]").nth(1); await second.click(); await expect(second).toHaveAttribute("aria-pressed", "true"); await page.locator(".races a").last().click(); await expect(page.locator(".race h1")).toBeVisible(); await page.goBack(); await expect(second).toBeVisible(); await expect(second).toHaveAttribute("aria-pressed", "true");
+  test("レースから一覧へ戻ると、そのレースの競馬場のまま（PR 45）", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "広い画面では、一覧とレースを並べて出す"); await open(page, "race"); const second = page.locator("[data-place]").nth(1), name = await second.innerText(); await expect(second).toHaveAttribute("aria-pressed", "false"); await open(page, `race-${TODAY}-202612290911`); await expect(page.locator(".race h1")).toContainText(name); // ほかの画面からのリンクで、2つ目の競馬場のレースを直接開く
+    await page.locator("a.back").click(); await expect(second).toBeVisible(); await expect(second).toHaveAttribute("aria-pressed", "true");
   });
   test("載せる期間を過ぎたレースのリンクでも、空の画面にしない", async ({ page }) => { await open(page, "race-2020-01-01-202001010101"); await expect(page.locator(".races a").first()).toBeVisible(); });
   test("開催日を選ぶと、その日のレースに変わる", async ({ page }) => { await open(page, "race"); await page.locator("[data-day]").selectOption(YESTERDAY); await expect(page).toHaveURL(new RegExp(`race-${YESTERDAY}`)); await expect(page.locator(".races a").first()).toHaveAttribute("href", new RegExp(YESTERDAY)); });
@@ -74,13 +75,4 @@ test.describe("遊ぶ・マイページ", () => {
     const text = await (await import("node:fs/promises")).readFile(at); await page.locator("[data-restore]").setInputFiles({ name: "y.json", mimeType: "application/json", buffer: text }); await expect.poll(() => kept(page, "wallet")).toEqual(wallet); await page.waitForEvent("load"); await ready(page);
   });
   test("記録を残せない端末でも、画面は動く", async ({ page }) => { await page.addInitScript(() => { Storage.prototype.setItem = () => { throw new Error("full"); }; }); await open(page, `${RACE}-h4`); await page.locator("[data-fan]").click(); await expect(page.locator("#main [role=status]").filter({ hasText: /\S/ }).first()).toBeVisible(); for (const h of [RACE, "my", "money", "quiz"]) { await open(page, h); await healthy(page, `#${h}`); } });
-});
-
-test.describe("3D", () => {
-  test.use({ viewport: { width: 320, height: 480 }, deviceScaleFactor: 1 }); // 絵を描く部品のない環境では1コマに時間がかかるので、小さく描く
-  test("3Dのレースが走り出し、時計と順位が進む", async ({ page }) => {
-    test.setTimeout(150e3); await open(page, `${RACE}-run`); test.skip(!(await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2"))), "このブラウザでは3Dを描けない");
-    await page.locator('[data-rate="4"]').click(); await page.locator("[data-go]").last().click({ timeout: 60e3 }); await expect(page.locator(".live li")).toHaveCount(9, { timeout: 30e3 });
-    const clock = page.locator("[data-clock]"), seen = await clock.innerText(); await expect.poll(() => clock.innerText(), { timeout: 45e3 }).not.toBe(seen); await healthy(page, "3Dのレース");
-  });
 });

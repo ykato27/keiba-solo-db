@@ -2,12 +2,12 @@
 import { STEP, margin, paceWord } from "./sim.js";
 import { kanaOf } from "./util.js";
 import { Caller, rankWord, placeWord, leftWord, awayWord, gapWord, secondWord, timeWords, pauseAfter } from "./caller.js";
-const slow = (p) => (typeof p === "string" ? [...p].length / 8 + .25 + pauseAfter(p) : [...p.kana].length / 9 + .35 + pauseAfter(p.hot ? "！" : "。")); // 言葉1つを話すのにかかる、およその秒数
+const slow = (p) => { const word = typeof p === "string" ? p : `${p.kana}${p.hot ? "！" : "。"}`, hot = word.endsWith("！"); return [...word].length / (hot ? 6 : 8) + (hot ? .5 : .25) + pauseAfter(word); }; // 言葉1つを話すのにかかる、およその秒数
 export const textOf = (parts) => parts.map((p, i) => (typeof p === "string" ? p : `${p.kana}${p.hot ? "！" : typeof parts[i + 1] === "object" ? "、" : "。"}`)).join("").replace(/！(?=[^ ])/g, "！ ").replace(/(は|並んで|後ろから)！ /g, "$1、"); // 画面に出す文
 export function script(game, race, { straight = 310, mine = null, from: skip = 0 } = {}) {
   const { D, n, finish, order } = game, at = (t) => { const k = Math.min(game.steps - 1, Math.round(t / STEP)), x = game.x.map((v) => v[k]), o = x.map((_, i) => i).sort((a, b) => x[b] - x[a]); return { x, o, left: D - x[o[0]] }; };
   const nm = (i) => ({ kana: kanaOf(race.horses[i]), no: race.horses[i].no }), up = (i) => ({ ...nm(i), hot: 1 }), when = (left) => { let t = 0; while (t < game.total && at(t).left > left) t += .5; return t; }, away = (s, i, j) => (s.x[i] - s.x[j]) / 2.4, out = [];
-  const line = (t, parts, hot = 0, own = false) => ({ t, text: textOf(parts), parts, hot, own }), say = (t, parts, hot, own) => { const last = out.at(-1), from = last ? last.t + last.parts.reduce((a, p) => a + slow(p), 0) : 0; if (from > t + 4 || from > finish[order[0]] && t < finish[order[0]]) return false; out.push(line(Math.max(t, from), parts, hot, own)); return true; };
+  const line = (t, parts, hot = 0, own = false) => ({ t, text: textOf(parts), parts, hot, own }), say = (t, parts, hot, own, wait = 4) => { const last = out.at(-1), from = last ? last.t + last.parts.reduce((a, p) => a + slow(p), 0) : 0; if (from > t + wait || from > finish[order[0]] && t < finish[order[0]]) return false; out.push(line(Math.max(t, from), parts, hot, own)); return true; };
   const rank = (s, i) => s.o.indexOf(i) + 1, me = (t) => { if (mine == null) return; const s = at(t), k = rank(s, mine); say(t, ["応援している、", nm(mine), ...(k === 1 ? ["先頭です。"] : [rankWord(k), awayWord(Math.round(away(s, s.o[0], mine)))])], 0, true); };
   let s = at(.6); say(.4, ["スタートしました！"], 1); const late = race.horses.map((_, i) => i).filter((i) => at(3).x[i] < at(3).x[at(3).o[0]] - 5); if (late.length === 1) say(3, [nm(late[0]), "少し後ろからになりました。"]);
   s = at(9); say(9, ["前へ行くのは、", nm(s.o[0]), gapWord(away(s, s.o[0], s.o[1])), nm(s.o[1])]); me(15);
@@ -16,8 +16,8 @@ export function script(game, race, { straight = 310, mine = null, from: skip = 0
   if (D > straight + 500) { t = when(straight + 330); s = at(t); const was = at(Math.max(0, t - 5)), near = s.o.slice(1, 5).filter((i) => was.x[was.o[0]] - was.x[i] - (s.x[s.o[0]] - s.x[i]) > .8); say(t, ["3コーナーを回って、先頭は、", nm(s.o[0]), ...(near.length ? ["差を詰めてきたのは、", ...near.slice(0, 2).map(nm)] : ["続いて、", nm(s.o[1]), nm(s.o[2])])]); }
   const w = order[0]; if (D > straight + 200) { t = when(straight + 60); s = at(t); say(t, rank(s, w) > 5 ? ["後ろから！", up(w), "上がってきた！"] : ["さあ、直線へ！ 先頭は！", up(s.o[0]), "並んで！", up(s.o[1])], 1); }
   t = when(200); s = at(t); say(t, ["残り200！ 先頭は！", up(s.o[0]), ...(s.o[0] !== w ? ["迫ってくるのは！", up(w)] : ["追うのは！", up(s.o[1])])], 1);
-  if (mine != null && mine !== w) { t = when(110); if (rank(at(t), mine) < 6) say(t, [up(mine), "伸びてきた！"], 1, true); }
-  say(when(45), [up(w), up(order[1])], 1);
+  if (mine != null && mine !== w) { t = when(110); if (rank(at(t), mine) < 6) say(t, [up(mine), "伸びてきた！"], 1, true, .5); }
+  say(when(65), [up(w), up(order[1])], 1, false, 1); // ゴールの声に切られないよう、間に合うときだけ話す
   out.push(line(Math.max(finish[w] + .15, 0), [up(w), "1着でゴール！", secondWord(margin(finish[order[1]] - finish[w])), nm(order[1])], 1));
   out.push(line(finish[w] + 7, mine === w ? ["応援している、", nm(w), "勝ちました！ おめでとうございます！"] : [...(mine != null ? ["応援している、", nm(mine), placeWord(order.indexOf(mine) + 1)] : []), "勝ちタイムは、", ...timeWords(finish[w])], 0, mine != null));
   if (!skip) return out; // 途中から見るときは、いまの並びを先に言う

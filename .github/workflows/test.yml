@@ -49,7 +49,7 @@ jobs:
         working-directory: e2e
       - run: npx playwright test --project=${{ matrix.project }} pages flows login
         working-directory: e2e
-      - run: npx playwright test --project=${{ matrix.project }} --workers=1 three
+      - run: npx playwright test --project=${{ matrix.project }} --workers=1 three ${{ matrix.project == 'pc' && '--repeat-each=5' || '' }}
         if: matrix.three
         working-directory: e2e
       - uses: actions/upload-artifact@v5

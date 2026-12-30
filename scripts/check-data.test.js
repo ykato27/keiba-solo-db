@@ -11,6 +11,10 @@ const made = fs.mkdtempSync(path.join(os.tmpdir(), "keiba-")); execFileSync(proc
 // 1つのファイルだけを壊して点検し、元に戻す
 const broken = (name, change) => { const f = path.join(made, `${name}.json`), was = fs.readFileSync(f, "utf8"), v = JSON.parse(was), text = change(v); try { if (text === null) fs.rmSync(f); else fs.writeFileSync(f, typeof text === "string" ? text : JSON.stringify(v)); return check(made); } finally { fs.writeFileSync(f, was); } };
 
+test("前の日で同じ問題が多くても、止め続けない", () => {
+  const older = JSON.parse(fs.readFileSync(path.join(made, "index.json"), "utf8")).days.filter((d) => !d.ahead)[1]?.date; assert.ok(older, "終わった日が2日以上あること");
+  const { bad, note } = broken(`day-${older}`, (v) => { v.forEach((r) => r.horses.forEach((h) => { h.finish = null; })); }); assert.deepEqual(bad, []); assert.notDeepEqual(note, []);
+});
 test("正しいデータは通す", () => { const { bad, nar, note, races } = check(made); assert.deepEqual([bad, nar, note], [[], [], []]); assert.ok(races > 10); });
 for (const [name, file, change] of [
   ["ファイルが欠けている", TODAY, () => null],

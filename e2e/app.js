@@ -23,8 +23,8 @@ export const test = base.extend({
 
 const main = (page) => page.locator("#main");
 // 画面を開き、読み終わるまで待つ
-export async function open(page, hash) { if (new URL(page.url(), "http://x").hash === `#${hash}`) await page.reload(); else await page.goto(`/#${hash}`); await ready(page); }
-export async function ready(page, where = page.url()) { await expect(main(page).locator(":is(h1, h2):visible").first(), `${where} が開かない`).toBeVisible(); }
+export async function open(page, hash, limit) { if (new URL(page.url(), "http://x").hash === `#${hash}`) await page.reload(); else await page.goto(`/#${hash}`); await ready(page, page.url(), limit); }
+export async function ready(page, where = page.url(), limit) { await expect(main(page).locator(":is(h1, h2):visible").first(), `${where} が開かない`).toBeVisible(limit); }
 // 書き間違いや、値の入れ忘れがそのまま出ていないこと。文言そのものは確かめない
 export async function healthy(page, where) {
   const text = await main(page).innerText(), html = await main(page).innerHTML();

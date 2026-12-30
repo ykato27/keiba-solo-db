@@ -312,13 +312,16 @@ main :is(p,.lead,.links) a:not(.btn){padding-block:11px}.card .name a{min-height
 
 /* 文の折り返し。言葉の途中で切らず、最後の行に1〜2文字だけを残さない。Safari の分は lines.js が切れ目を入れる。
    文の幅は --text で決める。狭い欄では欄の幅いっぱい、広い欄でも、欄の途中で折り返さない */
-:is(h1,h2,h3,p,li,dt,dd,small,.sub,.hint,.way,.show,.startline a){word-break:auto-phrase;overflow-wrap:break-word}:is(p,li,dd,small,.sub,.hint,.way span,.show span){text-wrap:pretty}:is(h2,h3){text-wrap:balance}
+:is(h1,h2,h3,p,li,dt,dd,small,.sub,.hint,.way,.show,.startline a){word-break:auto-phrase;overflow-wrap:break-word}:is(p,li,dd,small,.sub,.way span,.show span){text-wrap:pretty}:is(h2,h3){text-wrap:balance}
 .phrased :is(h1,h2,h3,p,li,dt,dd,small,.sub,.hint,.way,.show,.startline a){word-break:keep-all}
-.data thead th{white-space:nowrap}@media(max-width:480px){.roomy{display:none}}
+.data:not(.field) thead th{white-space:nowrap}@media(max-width:480px){.roomy{display:none}}
 footer>p:first-child{padding-top:20px;border-top:1px solid var(--line);max-width:none}
 section>h2+p:not(.sub,.move,.uhead){margin-top:4px}section>p+.row{margin-top:12px}.leg .mean{margin:2px 0 0}
 .types{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.types button{padding:0;font-size:.875rem}@media(max-width:359px){.types{grid-template-columns:repeat(4,1fr)}}
 .quiz{margin-inline:auto}.lead2 .games{margin-top:12px}.lead2 .games li:last-child a{border-bottom:0}.lead2 .games a{padding-inline:0}.lead2:has(.games){padding-bottom:4px}
+/* 横に送れる表は、続きのある側の端に影を出す */
+.scroll{background:linear-gradient(to right,var(--bg) 40%,transparent) left/40px 100% local,linear-gradient(to left,var(--bg) 40%,transparent) right/40px 100% local,linear-gradient(to right,#0003,#0000) left/12px 100% scroll,linear-gradient(to left,#0003,#0000) right/12px 100% scroll;background-repeat:no-repeat}
+.gaps li:last-child a{border-bottom:0}.leg .mean{padding-bottom:4px}.tuneone .sub a{white-space:nowrap}
 /* 言葉の補足（term.js）。押せる範囲は、行の高さを変えずに上下へ広げる */
 .term{display:inline-flex;align-items:center;gap:4px;margin:-11px 0;padding:11px 0;border:0;background:none;color:inherit;white-space:nowrap;cursor:pointer}.term span{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--main);color:var(--main);font-size:.75rem;font-weight:700;line-height:1}.term:hover span,.term[aria-expanded=true] span{background:var(--main);color:var(--on)}
 .hint{position:absolute;z-index:20;width:max-content;max-width:min(20rem,calc(100vw - 32px));padding:12px 16px;border-radius:12px;background:var(--ink);color:var(--bg);font-size:.9375rem;line-height:1.6}.hint[hidden]{display:none}
@@ -326,4 +329,4 @@ section>h2+p:not(.sub,.move,.uhead){margin-top:4px}section>p+.row{margin-top:12p
 .when .data{max-width:var(--text);table-layout:fixed}.when :is(tbody th){color:var(--sub);font-weight:400;font-size:.875rem}.when th:first-child{width:5.5rem}.when td{line-height:1.5}@media(min-width:900px){.when th:first-child{width:9rem}}
 @media(max-width:480px){.tabs{letter-spacing:-.02em}}@media(max-width:359px){.tabs{font-size:.625rem}}
 .nb,.startline button{white-space:nowrap}section>h2+.games{margin-top:12px}.when p{max-width:var(--text)}.when thead th{font-weight:600;font-size:.9375rem;color:var(--ink)}.when th small{display:block;font-weight:400;color:var(--sub);font-size:.8125rem}
-@media(min-width:900px){.list .step>*{width:36px}.list .races a{column-gap:4px;padding-right:4px}}
+@media(min-width:900px){.list .step>*{width:36px}.list .races a{grid-template-columns:28px 50px 1fr auto;column-gap:6px;padding-right:4px}}

@@ -13,7 +13,7 @@ import { oracleView, oracleClick, mountOracle } from "./oracle.js";
 import { cheer, leave, back, press, portrait, search, face, horseLink, calendar } from "./fans.js";
 import { send } from "./share.js";
 import { fanfareView, playTune } from "./fanfare.js";
-import { playView, startView, hideStart } from "./play.js";
+import { playView, startLoad, hideStart } from "./play.js";
 import { jot, close, keepUp } from "./ledger.js";
 import { loadPaper, keepPaper, dropPaper, paperView } from "./paper.js";
 import { callOf } from "./advice.js";
@@ -73,7 +73,7 @@ function swap(html, top) { // 表を横へ動かした位置も、描き直し�
 const PAGE = {
   home: async () => plain(await homeView(context, pull)),
   play: async () => plain(await playView()),
-  start: async () => plain(startView(await load("index").catch(() => null))),
+  start: async () => plain(await startLoad()),
   my: async () => { await close(); return plain(await myView(wallet.read())); },
   quiz: async () => plain(await quizView(quizDay())),
   duel: async () => plain(await duelView(context, pull)),

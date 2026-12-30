@@ -18,4 +18,5 @@ export function mountTerms() {
   box = Object.assign(document.createElement("div"), { className: "hint", id: "hint", hidden: true }); box.setAttribute("role", "status"); document.body.append(box);
   document.addEventListener("click", (e) => { const b = e.target.closest("[data-term]"); if (b && b !== from) show(b); else if (b || !e.target.closest(".hint")) closeTerm(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeTerm(); }); addEventListener("resize", closeTerm);
+  document.addEventListener("focusout", (e) => { if (e.target === from && e.relatedTarget) closeTerm(); });
 }

@@ -54,7 +54,7 @@ export async function quizView(day) {
 // 答えを記録する。開いたまま日付が変わっても、出した日の、出した問題の答えにする
 export async function quizPick(day, at, no) {
   const qs = await sets(day), ids = qs.map((q) => q.r.id), was = all()[day], d = was && was.ids.join() === ids.join() ? was : { ids, picks: [] }; if (d.picks.length !== at || at > 4) return true;
-  d.picks.push(no); shown = at; if (d.picks.length === 5) { const t = tally(qs, d.picks); d.score = { hits: t.me.hits, near: t.me.near, back: t.me.back, ours: t.ours.back }; } kept[day] = d; return book.write({ ...book.read(), [day]: d });
+  d.picks.push(no); shown = at; if (d.picks.length === 5) { const t = tally(qs, d.picks); d.score = { hits: t.me.hits, near: t.me.near, back: t.me.back, ours: t.ours.back }; } if (book.write({ ...book.read(), [day]: d })) { delete kept[day]; return true; } kept[day] = d; return false;
 }
 export const quizNext = () => { shown = null; };
 export const words = (day, t) => `競馬の腕だめし ${slash(day)}　${marks(t.me.m)}　${t.me.hits}/5的中（サイトの予想は${t.ours.hits}/5）\n同じ5問に挑戦: ${HOME}/#quiz-${day}`;

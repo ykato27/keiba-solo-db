@@ -151,3 +151,17 @@ test.describe("データと馬のメモ", () => {
   });
   test("馬場の傾向は、狭い画面でも、隣の日の文字に重ならない", async ({ page }) => { for (const width of [320, 375]) { await page.setViewportSize({ width, height: 800 }); await open(page, "data"); expect(await page.locator(".ground :is(td, th), .numbers .seg button").evaluateAll((l) => l.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent)), `幅${width}`).toEqual([]); } });
 });
+
+test.describe("続けて使う", () => {
+  test("端末の記録が消えても、同じ合言葉で推し馬が戻る。収支は送らない", async ({ page }, { project: { name } }) => {
+    await page.unroute("**/kept"); expect((await page.request.post("/login", { form: { word: `test-${name}-kept` } })).ok()).toBeTruthy(); const data = async () => (await (await page.request.get("/kept")).json()).data;
+    await open(page, `${RACE}-h4`); await seed(page, "wallet", { limit: 7000, unit: 100, bets: [] }); await page.locator("[data-fan]").first().click(); await expect(page.locator("[data-fan]").first()).toHaveAttribute("aria-pressed", "true"); const had = await kept(page, "fans");
+    await open(page, "my"); await expect.poll(async () => JSON.parse((await data()).fans ?? "null")).toEqual(had); expect(Object.keys(await data())).not.toContain("wallet");
+    await page.evaluate(() => localStorage.clear()); await page.reload(); await ready(page); await expect.poll(() => kept(page, "fans")).toEqual(had); await open(page, "my"); await expect(page.locator("[data-unfan]").first()).toBeVisible();    // 同じ端末で別の合言葉に入ると、控えずに知らせる。押すと、その合言葉の記録になる
+    await page.request.post("/login", { form: { word: `test-${name}` } }); expect((await data()).fans).toBeUndefined(); await page.reload(); await page.locator("[data-claim]").click(); await expect(page.locator("[data-claim]")).toHaveCount(0); await expect.poll(async () => JSON.parse((await data()).fans ?? "null")).toEqual(had);
+  });
+  test("実績には、オッズだけの予想との差と、予想が載らなかった日が、毎日の表で出る", async ({ page }) => {
+    const F = await (await page.request.get("/data/forward.json")).json(); await open(page, "record"); const first = page.locator("#daily table").first().locator("tbody tr"), d = F.daily[0]; await expect(first.first().locator("td")).toHaveText([/12\/28/, String(d.n), String(d.ours), String(d.crowd)]); await expect(first.nth(F.daily.findIndex((v) => !v.told)).locator("td")).toHaveCount(3);
+  });
+  test("サイトの判定と、自分で倍率をねらう買い目は、同時に開いて出さない", async ({ page }) => { await open(page, RACE); await expect(page.locator(".verdict")).toBeVisible(); await expect(page.locator("[data-save]")).toBeHidden(); await tap(page.locator("[data-save]")); await expect.poll(async () => (await kept(page, "wallet"))?.bets.length).toBe(1); });
+});

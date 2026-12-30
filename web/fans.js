@@ -1,4 +1,4 @@
-// 推し馬。端末の中だけに残す
+// 推し馬。端末に残し、サーバーにも控える（keep.js）
 import { esc, store, nm, names, icon, today, slash, startOf } from "./util.js";
 import { loadDays, loadCards } from "./areas.js";
 const book = store("fans", {}), faces = store("faces", {}), HEART = icon("M12 20s-7-4.500-7-10a4 4 0 0 1 7-2.600A4 4 0 0 1 19 10c0 5.500-7 10-7 10z");

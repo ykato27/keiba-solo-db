@@ -8,7 +8,9 @@ export const test = base.extend({
   three: [false, { option: true }], // 3Dを描くか。絵を描く部品のない環境では1コマに何秒もかかるので、3Dのテストだけ true にし、ほかは「3Dを出せない端末」として動かす
   errors: [async ({ page, baseURL }, use) => {
     const found = [], ours = (url) => !url || url.startsWith(baseURL);
-    page.on("pageerror", (e) => found.push(`エラー: ${e.message}`));
+    // Safariの部品は、読み込みの途中で次の画面へ移ると、取りやめた自分のサイトへの通信を「access control」のエラーと呼ぶ。同じサイトの中では起こり得ない理由なので、これだけは数えない。本当に読めないときは、下の response と healthy が見つける
+    const left = (t) => t.includes(`/${new URL(baseURL).host}/`) && t.endsWith("due to access control checks.");
+    page.on("pageerror", (e) => { if (!left(e.message)) found.push(`エラー: ${e.message}`); });
     page.on("console", (m) => { if (m.type() === "error" && ours(m.location().url)) found.push(`記録: ${m.text()}（${m.location().url}）`); }); // CSPの違反もここに出る
     page.on("response", (r) => { if (r.status() >= 400 && ours(r.url())) found.push(`${r.status()}: ${r.url()}`); });
     await use(found); expect(found, "画面を動かす間に起きたエラー").toEqual([]);
@@ -16,6 +18,7 @@ export const test = base.extend({
   page: async ({ page, baseURL, three }, use) => {
     if (!three) await page.addInitScript(() => { const had = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return /webgl/.test(kind) ? null : had.call(this, kind, ...a); }; });
     await page.route((u) => !u.href.startsWith(baseURL) && /^https?:$/.test(u.protocol), (r) => r.abort()); // 本物のサイトや映像には、つながない
+    await page.route("**/kept", (r) => r.fulfill({ json: r.request().method() === "GET" ? { who: "test", data: {} } : { ok: true } })); // 同じ合言葉のテストどうしで、記録の控えが混ざらないようにする。控えのテストだけが、これを外す
     await page.clock.setFixedTime(new Date(NOW));
     expect((await page.request.post("/login", { form: { word: "test" } })).ok()).toBeTruthy(); await use(page);
   },

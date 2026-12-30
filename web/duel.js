@@ -19,7 +19,7 @@ export async function review(count = 10) {
 export const counted = (rows) => rows.filter((v) => v.res.me != null); // 出走を取り消した馬は、当たりにも外れにも数えない
 export const waiting = async () => (await review(2)).some((d) => d.day === today() && d.open.length < d.rows.length);
 // 選んだ馬を残す。発走時刻を過ぎていたら残さず、"late" を返す
-export function pick(day, area, id, time, no, ours, crowd, now = new Date()) { if (startOf({ date: day, time }) <= now) return "late"; const b = all(), d = (b[day] ??= { picks: {} }); d.picks[id] = { area, no, ours, crowd }; kept[day] = d; return book.write({ ...book.read(), [day]: d }) ? "saved" : "lost"; }
+export function pick(day, area, id, time, no, ours, crowd, now = new Date()) { if (startOf({ date: day, time }) <= now) return "late"; const b = all(), d = (b[day] ??= { picks: {} }); d.picks[id] = { area, no, ours, crowd }; if (book.write({ ...book.read(), [day]: d })) { delete kept[day]; return "saved"; } kept[day] = d; return "lost"; } // kept は、端末に保存できないときだけ使う。残すと、ほかの端末から届いた分を古い記録で消す
 
 export async function duelView(context, pull, now = new Date()) {
   const s = await stage(now); if (s) await pull(s.day.date, null, s.area); const head = `<header class="quizhead">${toPlay}<h1>腕だめし</h1>${rooms("duel")}</header>`; let body = `<section><h2>いま選べるレースはありません</h2><p class="sub">出走馬は、中央は前日の夜、地方は当日の朝に入ります。</p></section>`;

@@ -74,7 +74,7 @@ test("朝の合図だけが記録を始める。更新の合図が失敗して�
 test("夜の合図は、学習が残っているときだけ更新の処理を起こし、ほかの仕事はしない", async () => {
   const real = globalThis.fetch, hits = []; globalThis.fetch = async (u) => { hits.push(u); return new Response("ok"); };
   try {
-    const box = inbox(), night = { cron: "*/30 16-19 * * *" }; let study = { todo: false }; const env = await make({ ...box, HOOK: "https://hook.local/x", STATE: { get: async (k) => (k === "study" ? study : null) } });
+    const box = inbox(), night = { cron: "*/30 0,9,12,16-19 * * *", scheduledTime: Date.parse("2027-01-05T01:30:00+09:00") }; let study = { todo: false }; const env = await make({ ...box, HOOK: "https://hook.local/x", STATE: { get: async (k) => (k === "study" ? study : null) } });
     await worker.scheduled(night, env); study = null; await worker.scheduled(night, env); assert.deepEqual(hits, []);
     study = { todo: true }; await worker.scheduled(night, env); assert.deepEqual(hits, ["https://hook.local/x"]); assert.deepEqual(box.seen, []);
   } finally { globalThis.fetch = real; }
@@ -88,8 +88,8 @@ test("陣営のコメントの要点は、合言葉のある人にだけ返す",
 });
 test("更新の見張りには、合言葉なしで、時刻と日付だけを返す", async () => {
   const files = { "/data/index.json": { quiz: 3, days: [{ date: "2027-01-04", ahead: true }], next: ["2027-01-05"] }, "/data/nar-index.json": { days: [{ date: "2027-01-03" }] } };
-  const env = await make({ ASSETS: { fetch: async (q) => Response.json(files[new URL(q.url).pathname]) }, STATE: { get: async () => ({ at: "2027-01-03T20:30:00+09:00", ok: true, trouble: [], secret: "x" }) } });
-  const r = await worker.fetch(get("/health"), env); assert.equal(r.status, 200); assert.deepEqual(await r.json(), { at: "2027-01-03T20:30:00+09:00", ok: true, trouble: [], race: "2027-01-04", next: "2027-01-05", nar: "2027-01-03" });
+  const env = await make({ RACEDAY: { idFromName: (n) => n, get: () => ({ fetch: async () => Response.json({ day: "2027-01-03", due: 5, have: 4, ref: "x" }) }) }, ASSETS: { fetch: async (q) => Response.json(files[new URL(q.url).pathname]) }, STATE: { get: async () => ({ at: "2027-01-03T20:30:00+09:00", ok: true, trouble: [], secret: "x" }) } });
+  const r = await worker.fetch(get("/health"), env); assert.equal(r.status, 200); assert.deepEqual(await r.json(), { at: "2027-01-03T20:30:00+09:00", ok: true, trouble: [], race: "2027-01-04", next: "2027-01-05", nar: "2027-01-03", live: { race: { day: "2027-01-03", due: 5, have: 4 }, nar: null } });
   const none = await worker.fetch(get("/health"), await make({ STATE: { get: async () => { throw new Error("読めない"); } } })); assert.equal(none.status, 200); assert.equal((await none.json()).at, null);
 });
 test("時刻の合図のたびに、全員の1万円の記録を採点する。更新の合図が失敗しても採点する", async () => {
@@ -104,4 +104,29 @@ test("馬のメモは、合言葉で入った人の分だけを読み書きし�
   assert.equal((await send("GET")).status, 401); assert.equal((await send("PUT", "{}")).status, 401); assert.deepEqual(seen, []);
   const [, c] = await enter(env); assert.equal((await send("GET", undefined, c)).status, 200); assert.equal((await send("PUT", "{}", c)).status, 200); assert.equal((await send("PUT", "x".repeat(3001), c)).status, 413); assert.equal((await send("DELETE", undefined, c)).status, 405);
   assert.equal(seen.length, 2); assert.equal(new Set(seen.map(([n]) => n)).size, 1); assert.match(seen[0][0], /^member:/);
+});
+test("開くたびにログインの期限を延ばす。延ばしても、止めた人はすぐ入れなくなる", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-01-05T12:00:00+09:00") }); const env = await make(), day = 864e5; let [, c] = await enter(env, "another-long-word"); assert.equal((await worker.fetch(get("/", c), env)).headers.get("Set-Cookie"), null, "入った日は延ばさない");
+  for (let i = 0; i < 6; i++) { t.mock.timers.tick(20 * day); const r = await worker.fetch(get("/", c), env); assert.equal(r.status, 200, `${i + 1}回目`); assert.match(r.headers.get("Set-Cookie"), /HttpOnly; Secure; SameSite=Lax/); assert.equal((await worker.fetch(get("/app.js", c), env)).headers.get("Set-Cookie"), null); c = r.headers.get("Set-Cookie").split(";")[0]; }
+  assert.equal((await worker.fetch(get("/", c), { ...env, OFF_friend: "1" })).status, 401); t.mock.timers.tick(31 * day); assert.equal((await worker.fetch(get("/", c), env)).status, 401);
+});
+test("見回りは、止まった更新だけをやり直し、予想が載った夜に、全員へ1回だけ知らせを頼む", async () => {
+  const real = globalThis.fetch, hits = []; globalThis.fetch = async (u) => { hits.push(u); return new Response("ok"); };
+  try {
+    let ran = { at: "2027-01-08T17:55:00+09:00", ok: true, trouble: [] }, days = [{ date: "2027-01-05" }]; const asked = [], env = await make({ HOOK: "https://hook.local/x", STATE: { get: async (k) => (k === "health" ? ran : { todo: true }) }, ASSETS: { fetch: async (q) => Response.json(q.url.includes("nar-") ? { days: [{ date: "2027-01-08" }] } : { days, next: ["2027-01-09"] }) },
+      PAPER: { idFromName: (n) => n, get: (n) => ({ fetch: async (q) => { asked.push(n); return Response.json(n === "keys:push" ? { open: "o" } : { sent: 1, day: q.method }); } }) } });
+    const at = (time) => worker.scheduled({ cron: "*/30 0,9,12,16-19 * * *", scheduledTime: Date.parse(`2027-01-08T${time}:00+09:00`) }, env);
+    await at("18:00"); await at("18:30"); assert.deepEqual([hits, asked], [[], []]); await at("21:00"); assert.equal(hits.length, 1); assert.deepEqual(asked, []);
+    ran = { at: "2027-01-08T21:12:00+09:00", ok: true, trouble: [] }; days = [{ date: "2027-01-09", ahead: true }, ...days]; await at("21:30"); assert.equal(hits.length, 1); assert.deepEqual(asked, ["keys:push", "member:me", "member:friend"]);
+  } finally { globalThis.fetch = real; }
+});
+test("知らせの送り先は、合言葉で入った本人だけが変えられる", async () => {
+  const seen = [], env = await make({ PAPER: { idFromName: (n) => n, get: (n) => ({ fetch: async (u, o) => { seen.push([n, u.method ?? o?.method]); return Response.json(n === "keys:push" ? { open: "公開", secret: "秘密" } : { list: [] }); } }) } }), ask = (method, body, c) => worker.fetch(new Request(`${NEW}/push`, { method, body, headers: c ? { Cookie: c } : {} }), env);
+  for (const m of ["GET", "PUT", "DELETE", "POST"]) assert.equal((await ask(m, m === "GET" ? undefined : "{}")).status, 401); assert.deepEqual(seen, []);
+  const [, c] = await enter(env), r = await ask("GET", undefined, c); assert.doesNotMatch(await r.text(), /秘密/); assert.equal((await ask("PUT", "{}", c)).status, 200); assert.equal((await ask("POST", "{}", c)).status, 405); assert.equal((await ask("PUT", "x".repeat(3001), c)).status, 413);
+});
+test("記録の控えは、本人の分だけを読み書きできる。合言葉なし、別の人の記録、大き過ぎるものは断る", async () => {
+  const seen = [], env = await make({ PAPER: { idFromName: (n) => n, get: (n) => ({ fetch: async (r) => { seen.push([n, r.method]); return Response.json({ data: {} }); } }) } }), ask = (method, who, c, body) => worker.fetch(new Request("https://kaidoki-keiba.pages.dev/kept", { method, body, headers: { ...(c ? { Cookie: c } : {}), ...(who ? { "X-Who": who } : {}) } }), env), [, c] = await enter(env);
+  assert.equal((await ask("GET")).status, 401); assert.equal((await ask("PUT", "me", null, "{}")).status, 401); assert.equal((await ask("PUT", "friend", c, "{}")).status, 409); assert.equal((await ask("PUT", null, c, "{}")).status, 409); assert.equal((await ask("PUT", "me", c, "x".repeat(5e5 + 1))).status, 413); assert.equal((await ask("DELETE", "me", c)).status, 405); assert.deepEqual(seen, []);
+  assert.equal((await (await ask("GET", null, c)).json()).who, "me"); assert.equal((await ask("PUT", "me", c, "{}")).status, 200); assert.deepEqual(seen, [["member:me", "GET"], ["member:me", "PUT"]]);
 });

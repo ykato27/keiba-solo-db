@@ -109,6 +109,7 @@ export class RaceDay {
   async fetch(request) {
     const path = new URL(request.url).pathname;
     if (path === "/start") { if (!(await this.box.getAlarm())) await this.box.setAlarm(Math.max(this.now() + 1000, postAt(jst(this.now()).slice(0, 10), "9:00"))); return new Response(null, { status: 204 }); }
+    if (path === "/state") { const plan = await this.box.get("plan"), today = jst(this.now()).slice(0, 10); if (plan?.day !== today) return Response.json({}); const log = (await this.box.get(`log:${today}`)) || {}, ran = plan.races.filter((r) => r.post <= this.now()); return Response.json({ day: today, due: ran.length, have: ran.filter((r) => log[r.id]?.length).length }); } // 見張り用。数だけを返す
     const day = path.slice(1), log = /^\d{4}-\d\d-\d\d$/.test(day) ? await this.box.get(`log:${day}`) : null;
     return Response.json({ day, races: Object.fromEntries(Object.entries(log || {}).map(([id, shots]) => [id, shots.map(({ slot, asOf, odds }) => ({ slot, asOf, odds }))])) });
   }

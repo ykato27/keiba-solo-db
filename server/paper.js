@@ -4,10 +4,14 @@
 // - 1レースに残るのは1件。発走の前に決め直したら、新しい方だけを残す。
 // - サイトを開いた日も、同じ所に1人1行で残す（/seen）。日付だけで、時刻・見たページ・操作は残さない。
 // - 馬のメモ（memos）も、同じ人ごとの場所に置く。
+// - 知らせの送り先（push）も、受け取ると決めた人の分だけ、同じ所に置く。鍵は、人の記録とは別の1つに置く。
+// - 推し馬などの端末の記録の控え（kept）も、同じ人ごとの場所に置く。収支は置かない。
 // - 結果は画面用のデータ（day-・nar-）から読んで採点し、採点の結果も残す。地方のデータは30日で消えるため。
 import { AIMS, ORDERED, SIZE } from "../web/plan.js";
 import { FLAT } from "../web/stake.js";
+import { KEPT, MOST, markOf } from "../web/mark.js";
 import { postAt } from "./raceday.js";
+import { DEVICES, endpointOf, makeKeys, ring } from "./push.js";
 
 export const OWNER = "me"; // サイトを作った人の記号。みんなの開いた日を見られるのは、この人だけ。worker.js から値を export すると Cloudflare で起動しないので、ここに置く
 const FILE = { race: "day-", nar: "nar-" }, LOST = 14 * 864e5; // 14日たっても結果が出ないレースは、中止とみなして返還にする
@@ -44,7 +48,7 @@ export function readMemo(v) {
 }
 
 export class Paper {
-  constructor(state, env, tools = {}) { this.box = state.storage; this.env = env; this.now = tools.now || Date.now; }
+  constructor(state, env, tools = {}) { this.box = state.storage; this.env = env; this.now = tools.now || Date.now; this.net = tools.fetch || ((...a) => fetch(...a)); }
 
   // その日のレース。データがない日は空、読めないときは null
   async cards(area, day) {
@@ -68,6 +72,31 @@ export class Paper {
     return add ? null : days;
   }
 
+  // GET・PUT /kept。端末の記録の控え。was は、送る端末が見ていた版の印。ほかの端末が先に書いていたら、上書きせずに、いまの中身を返す
+  async kept(request) {
+    if (request.method === "GET") return Response.json({ data: Object.fromEntries((await Promise.all(KEPT.map(async (k) => [k, await this.box.get(`kept:${k}`)]))).filter(([, t]) => t)) });
+    const v = await request.json().catch(() => null), good = () => { try { const o = JSON.parse(v.text); return o && typeof o === "object" && !Array.isArray(o); } catch { return false; } };
+    if (!KEPT.includes(v?.k) || typeof v.text !== "string" || v.text.length > MOST || !good()) return Response.json({ error: "記録の形が違います。" }, { status: 400 });
+    const now = await this.box.get(`kept:${v.k}`); if (markOf(now) !== v.was) return Response.json({ text: now ?? "" }, { status: 409 });
+    await this.box.put(`kept:${v.k}`, v.text); return Response.json({ ok: true });
+  }
+
+  // 送り主の証明の鍵。同時に頼まれても、先に置いた方だけを使う
+  async keys() { const had = await this.box.get("keys"); if (had) return had; const made = await makeKeys(), now = await this.box.get("keys"); if (now) return now; await this.box.put("keys", made); return made; }
+
+  // GET・PUT・DELETE /push は、知らせを受け取る端末。POST /push は、day の知らせを、まだ送っていない端末に送る
+  async push(request) {
+    const all = (await this.box.get("push")) ?? [];
+    if (request.method === "GET") return Response.json({ list: all.map((d) => d.to) });
+    const v = await request.json().catch(() => null);
+    if (request.method === "POST") {
+      const done = await Promise.all(all.map(async (d) => { if (d.last >= v.day) return [d.to, "had"]; try { return [d.to, await ring(this.net, v.keys, d.to, this.now())]; } catch { return [d.to, "failed"]; } })), of = Object.fromEntries(done);
+      const now = (await this.box.get("push")) ?? []; await this.box.put("push", now.filter((d) => of[d.to] !== "gone").map((d) => (of[d.to] === "sent" ? { ...d, last: v.day } : d))); return Response.json({ sent: done.filter(([, r]) => r === "sent").length, failed: done.filter(([, r]) => r === "failed").length });
+    }
+    const to = endpointOf(v); if (!to) return Response.json({ error: "この端末では、お知らせを受け取れません。" }, { status: 409 }); const rest = all.filter((d) => d.to !== to);
+    await this.box.put("push", request.method === "PUT" ? [...rest, all.find((d) => d.to === to) ?? { to, last: "" }].slice(-DEVICES) : rest); return Response.json({ on: request.method === "PUT" });
+  }
+
   // GET・PUT /memos。中身が空なら、そのメモを消す
   async memos(request) {
     try {
@@ -80,9 +109,9 @@ export class Paper {
     } catch (e) { if (e instanceof Refused) return Response.json({ error: e.message }, { status: 409 }); throw e; }
   }
 
-  // GET・POST /seen、GET・PUT /memos、GET /list、PUT・DELETE /<race か nar>/<日付>/<レースの番号>
+  // GET・POST /seen、GET・PUT /memos、/push、GET /keys、GET /list、PUT・DELETE /<race か nar>/<日付>/<レースの番号>
   async fetch(request) {
-    const [, area, day, id] = new URL(request.url).pathname.split("/"); if (area === "seen") return Response.json({ days: await this.seen(request.method === "POST") }); if (area === "memos") return this.memos(request); if (area === "list") return Response.json({ list: await this.close() });
+    const [, area, day, id] = new URL(request.url).pathname.split("/"); if (area === "seen") return Response.json({ days: await this.seen(request.method === "POST") }); if (area === "memos") return this.memos(request); if (area === "push") return this.push(request); if (area === "kept") return this.kept(request); if (area === "keys") return Response.json(await this.keys()); if (area === "list") return Response.json({ list: await this.close() });
     try {
       const r = (await this.cards(area, day))?.find((q) => q.id === id); must(r, "レースが見つかりません。"); const post = postAt(day, r.time); must(this.now() < post && !r.horses.some((h) => h.finish), "発走時刻を過ぎたので、変えられません。");
       if (request.method === "DELETE") { await this.box.delete(`bet:${id}`); return Response.json({ kept: null }); }

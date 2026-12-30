@@ -1,5 +1,5 @@
 // 補正した予想の記録と採点。発走前に、サイトの予想と補正した予想を1組にして残し、結果が出たら、勝ち馬に高い確率を付けていたのはどちらかを比べる。
-// 決まりは experiments/tune.yaml。記録はこの端末の中だけにあり、サイトの予想と、その採点には使わない。
+// 決まりは experiments/tune.yaml。記録は端末と、その控え（keep.js）にあり、サイトの予想と、その採点には使わない。
 import { AREA, areaOf, loadCal, loadCards, loadDays } from "./areas.js";
 import { context } from "./context.js";
 import { pull, tunable } from "./odds.js";

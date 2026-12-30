@@ -40,7 +40,7 @@ def test_2026年の予想は画面に載せても_成績の集計に混ぜない
     (tmp_path / "keiba").mkdir()
     (tmp_path / "keiba" / "classics.json").write_text("{}")
     ids, dates = ["202512280601", "202606070501"], ["2025-12-28", "2026-06-07"]
-    pd.DataFrame({"race_id": ids, "date": dates, "jump": False, "title": ["", "THE YASUDA KINEN (G1)"], "course": "東京", "race_no": 1, "post_time": "15:40", "distance": 1600, "surface": "turf", "going": "Firm"}).to_parquet(tmp_path / "races.parquet")
+    pd.DataFrame({"race_id": ids, "date": dates, "jump": False, "title": ["RITTO STAKES(L)", "THE YASUDA KINEN (G1)"], "course": "東京", "race_no": 1, "post_time": "15:40", "distance": 1600, "surface": "turf", "going": "Firm"}).to_parquet(tmp_path / "races.parquet")
     pd.DataFrame({"race_id": ids, "horse_id": ["a", "b"], "horse_no": 1, "frame_no": 1, "horse_name": "X", "sex": "C", "age": 4, "carried": 58.0, "jockey": "J", "trainer": "T", "owner": "O", "sire": "S", "dam": "D", "damsire": "E", "popularity": 1, "corner3": 1.0, "corner4": 1.0, "finish_pos": 1.0, "odds": 2.0, "time_s": 95.0}).to_parquet(tmp_path / "runners.parquet")
     pd.DataFrame({"race_id": ids, "bet": "win", "combo": "1", "payout": 200}).to_parquet(tmp_path / "payouts.parquet")
     pd.DataFrame({"race_id": ids[:1], "horse_no": [1], "p_market": [.5], "more": [.5]}).to_parquet(tmp_path / "pred.parquet")
@@ -48,7 +48,8 @@ def test_2026年の予想は画面に載せても_成績の集計に混ぜない
     export.main()
     assert [d["date"] for d in json.loads((tmp_path / "web" / "index.json").read_text())["days"]] == ["2026-06-07", "2025-12-28"]
     shown = json.loads((tmp_path / "web" / "day-2026-06-07.json").read_text())[0]
-    assert shown["horses"][0]["edge"] == .1 and shown["cloth"] == "G1" and "early" not in shown
+    assert shown["horses"][0]["edge"] == .1 and shown["cloth"] == "G1" and "early" not in shown and "song" not in shown
+    assert json.loads((tmp_path / "web" / "day-2025-12-28.json").read_text())[0]["song"] == "栗東ステークス"
     assert [r["d"] for r in json.loads((tmp_path / "record_input.json").read_text())] == ["2025-12-28"]
 
 

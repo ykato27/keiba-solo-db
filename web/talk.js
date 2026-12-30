@@ -23,7 +23,16 @@ export function script(game, race, { straight = 310, mine = null, from: skip = 0
 }
 // 読み上げ。端末に入っている日本語の声を先に選ぶ。なければ、ブラウザの既定の声にまかせる
 export const canSpeak = () => !!(globalThis.speechSynthesis && globalThis.SpeechSynthesisUtterance);
-export const hush = () => { if (canSpeak()) globalThis.speechSynthesis.cancel(); };
+export const hush = () => { if (canSpeak()) globalThis.speechSynthesis.cancel(); quiet(); };
+// 話している間を知らせる。歓声と蹄の音は、その間だけ下げる。終わりの知らせは、iPhoneでは届かないことがあるので、文の長さからも見積もる
+let listener = () => {}, busy = 0, round = 0, until = 0, timer = 0; const quiet = () => { busy++; round++; until = 0; clearTimeout(timer); listener(false); };
+export const onVoice = (f) => { listener = f; };
+export const lasts = (text, hot) => (text.length / (hot ? 8 : 6.5) + 1.2) * 1000; // 話し終わるまでの、長めの見積もり（ミリ秒）
+// 声の大きさ。端末の声は、もともと蹄や歓声より小さいので、つまみが半分より上なら最大で話す
+export const loudVoice = (v) => Math.min(1, v / 50);
 export function speak({ text, hot }, volume = 100) {
-  if (!canSpeak()) return; if (hot) hush(); const u = new globalThis.SpeechSynthesisUtterance(text), own = globalThis.speechSynthesis.getVoices().filter((v) => v.lang.startsWith("ja")); u.lang = "ja-JP"; u.voice = own.find((v) => v.localService) ?? null; u.rate = hot ? 1.45 : 1.2; u.pitch = hot ? 1.2 : 1; u.volume = volume / 100; globalThis.speechSynthesis.speak(u);
+  if (!canSpeak() || !volume) return; if (hot) hush(); const u = new globalThis.SpeechSynthesisUtterance(text), own = globalThis.speechSynthesis.getVoices().filter((v) => v.lang.startsWith("ja")), id = ++busy, turn = round, end = () => { if (id === busy) quiet(); }, arm = () => { clearTimeout(timer); timer = setTimeout(quiet, until - Date.now()); }; u.lang = "ja-JP"; u.voice = own.find((v) => v.localService) ?? null; u.rate = hot ? 1.45 : 1.2; u.pitch = hot ? 1.2 : 1; u.volume = loudVoice(volume); u.onend = u.onerror = end; u.onstart = () => { if (turn !== round) return; until = Math.max(until, Date.now() + lasts(text, hot)); arm(); listener(true); }; // 声が出なかったときに、ほかの音だけを下げない
+  until = Math.max(until, Date.now()) + lasts(text, hot); arm(); globalThis.speechSynthesis.speak(u);
 }
+// 押した操作の中で、聞こえない1文を話しておく。すでに話しているときは要らない
+export function prime() { if (!canSpeak() || globalThis.speechSynthesis.speaking || globalThis.speechSynthesis.pending) return; const u = new globalThis.SpeechSynthesisUtterance(" "); u.lang = "ja-JP"; u.volume = 0; globalThis.speechSynthesis.speak(u); }

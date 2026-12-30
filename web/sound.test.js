@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hoofWave, crowdWave, gateWave, crossed, cheer, groundOf, loudness, LANDING } from "./sound.js";
+import { hoofWave, crowdWave, gateWave, crossed, cheer, groundOf, loudness, LANDING, Sound, UNDER } from "./sound.js";
 import { seeded } from "./sim.js";
 
 const peak = (x) => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0), rms = (x) => Math.sqrt(x.reduce((s, v) => s + v * v, 0) / x.length);
@@ -16,3 +16,4 @@ test("ゲートの音は割れずに消える", () => { const x = gateWave(44100
 test("音量は0で無音、100で元の大きさになり、上げるほど大きくなる", () => { assert.equal(loudness(0), 0); assert.equal(loudness(100), 1); assert.equal(loudness(140), 1); for (let v = 5; v <= 100; v += 5) assert.ok(loudness(v) > loudness(v - 5)); });
 test("着地は、こまの刻みを変えても1完歩に4回だけ鳴る", () => { for (const d of [.01, .037, .12, .4]) { let n = 0; for (let p = 0; p < 40 - d / 2; p += d) for (const at of LANDING) { const c = crossed(p, p + d, at); if (c !== null) { n++; assert.ok(c >= 0 && c <= 1); } } assert.ok(Math.abs(n - 160) <= 4, `${d} ${n}`); } assert.equal(crossed(.2, .2, 0), null); });
 test("歓声は直線で高まり、ゴールで最大になり、そのあと静まる", () => { const at = (t, left) => cheer({ t, left, total: 150 }); assert.ok(at(60, 1500) < .15 && at(130, 400) > at(120, 600) && at(149.9, 1) > .95 && at(155, 0) < at(150.5, 0)); assert.equal(groundOf("ダート", "不良"), "dirtwet"); assert.equal(groundOf("芝", "稍重"), "turf"); });
+test("実況の間だけほかの音を下げ、終わると元へ戻す", () => { const log = [], at = { duck: { gain: { cancelScheduledValues() {}, setTargetAtTime: (...v) => log.push(v) } }, now: () => 2 }; Sound.prototype.under.call(at, true); Sound.prototype.under.call(at, false); assert.equal(log[0][0], UNDER); assert.ok(UNDER > .1 && UNDER < .3 && log[0][1] === 2); assert.equal(log[1][0], 1); assert.ok(log[1][1] > 2); });

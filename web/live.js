@@ -3,7 +3,7 @@ import { tuneFor, prelude, roomy, seen } from "./fanfare.js";
 import { inside, esc, small, cap, load, store, nm, kanaOf } from "./util.js";
 import { webgl, saved, lookOf, touched, splitCap, infoOf } from "./dress.js";
 import { Sound, groundOf } from "./sound.js";
-import { script, speak, hush, canSpeak, onVoice, prime } from "./talk.js";
+import { script, speak, hush, canSpeak, onVoice, prime, ready as gather, revive, rest, greet as greeting } from "./talk.js";
 import { STEP, lean, styleOf, prepare, run, paceWord, clock, margin, setting } from "./sim.js";
 
 const GOINGS = ["良", "稍重", "重", "不良"], VIEWS = { tv: "中継", side: "並走", rider: "騎手の目線", front: "正面", sky: "空から" }, pathD = { play: "M8 5l11 7-11 7z", pause: "M8 5v14M16 5v14", full: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", on: "M4 10v4h3l5 4V6L7 10zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11", off: "M4 10v4h3l5 4V6L7 10zM16 10l5 5M21 10l-5 5" };
@@ -17,17 +17,17 @@ const soundFace = () => `${ico(loud ? "on" : "off")}<span>${loud ? "音を消す
 function wake() { // ブラウザの決まりで、押した操作の中でしか音を始められない
   if (!loud) return; try { sound ??= new Sound(new AudioContext()); if (show?.ground) sound.kind = show.ground; sound.volume(volume); sound.ctx.resume(); } catch { loud = false; }
 }
-document.addEventListener("visibilitychange", () => { if (sound) document.hidden || !loud ? sound.ctx.suspend() : show && sound.ctx.resume(); });
+document.addEventListener("visibilitychange", () => { if (sound) document.hidden || !loud ? sound.ctx.suspend() : show && sound.ctx.resume(); if (!document.hidden && aloud && show) revive(); });
 onVoice((on) => sound?.under(on));
 
 // ---- 実況。文は映像に重ね、声は選んだ人にだけ出す ----
 const mouth = store("talk", { on: false }); let aloud = mouth.read().on;
 const talkFace = () => (aloud ? "実況の声を消す" : "実況の声を出す");
-export const aloudButton = () => (canSpeak() ? `<button class="btn line small" data-aloud aria-pressed="${aloud}">${talkFace()}</button>` : ""), greet = (text) => { if (aloud) speak({ text, hot: 1 }); }; // 押した操作の中で1度話すと、iPhoneでも続きが話せる
+export const aloudButton = () => (canSpeak() ? `<button class="btn line small" data-aloud aria-pressed="${aloud}">${talkFace()}</button>` : ""), greet = (text) => { if (aloud) { prime(); greeting(text); } }; // 押した操作の中で1度話すと、iPhoneでも続きが話せる
 
 // ---- ほかの画面で選んだ1回。残り640mから見せる。whole を付けると、発走から見せる ----
 const LATE = 640; let one = null;
-export function replay(o) { one = o; going = o.going; if (o.at) rate = 1; wake(); if (aloud) prime(); } // { id, ready, seed, going, mine, title, back: [戻る先, 文], whole, at: 全員が見始める時刻, race: 出走馬が画面と違うとき, done(着順の出た展開) }
+export function replay(o) { one = o; going = o.going; if (o.at) rate = 1; wake(); if (aloud) prime(o.race); } // { id, ready, seed, going, mine, title, back: [戻る先, 文], whole, at: 全員が見始める時刻, race: 出走馬が画面と違うとき, done(着順の出た展開) }
 export const foretold = (id) => one?.id === id && !!one.race; // 予言のレースを見せているか
 const oneLine = (x) => { const [to, text] = one?.back ?? ["-worlds", "1,000回の結果に戻る"]; return one?.id === x.r.id ? `<p class="sub one" data-one>${one.title}<a href="${to[0] === "#" ? to : x.base + to}">${text}</a></p>` : ""; };
 
@@ -57,7 +57,7 @@ export async function mountRun(x, root) {
   if (!one?.whole) hush(); try {
     const [pace, { stage }] = await Promise.all([load("pace"), import("./race3d.js")]), race = raceOf(x), all = saved(), looks = race.horses.map((h) => lookOf(h, all)), ready = prepare(race, pace), mine = race.horses.map((h, i) => (touched(h, all) ? i : -1)).filter((i) => i >= 0);
     race.star = mine[0] ?? race.horses.reduce((a, h, i) => (h.p > race.horses[a].p ? i : a), 0); // 騎手の目線で乗る馬
-    if (show !== my) return; $("[data-how]").innerHTML = how(race, pace);
+    if (show !== my) return; my.race = race; if (aloud) gather(race); $("[data-how]").innerHTML = how(race, pace);
     const tags = box.querySelector(".tags"), live = box.querySelector(".live"), hud = box.querySelector(".hud"), left = $("[data-left]"), time = $("[data-clock]"), toggle = $("[data-toggle]"); const talk = box.querySelector(".talk"); let lines = [], said = 0, game, follow = null, order = "", ended = false, seed = (Math.random() * 1e9) | 0, was = null;
     const names = new Map(), tagFor = (i) => { if (!names.has(i)) { const e = document.createElement("span"); e.textContent = kanaOf(race.horses[i]); tags.append(e); names.set(i, e); } return names.get(i); };
     const board = (o) => { live.innerHTML = o.slice(0, 18).map((i) => `<li>${cap(race.horses[i])}</li>`).join(""); };
@@ -92,11 +92,11 @@ export async function pictures(list) { // [{ canvas, h, race, phase }]
 
 const hear = (on, b = document.querySelector("[data-sound]")) => { loud = on; wake(); ears.write({ on: loud, volume }); if (!loud && sound) { sound.hush(); sound.ctx.suspend(); } show?.song?.volume(loud ? volume : 0); if (b) { b.innerHTML = soundFace(); b.parentElement.querySelector("[data-volume]").hidden = !loud; } };
 // 画面の外側（app.js）から呼ぶ操作。処理したら true を返す
-export function runClick(b, redraw) { const did = press(b, redraw), d = b.dataset; if (did && aloud && ("go" in d || "again" in d || "toggle" in d)) prime(); return did; } // iPhoneは、押した操作の中で1度話しておかないと、あとの実況が出ない
+export function runClick(b, redraw) { const did = press(b, redraw), d = b.dataset; if (did && aloud && ("go" in d || "again" in d || "toggle" in d)) prime(show?.race); return did; } // iPhoneは、押した操作の中で1度話しておかないと、あとの実況が出ない
 function press(b, redraw) {
   const d = b.dataset, mark = (name) => document.querySelectorAll(`[data-${name}]`).forEach((e) => e.setAttribute("aria-pressed", e === b));
   if ("sound" in d) { hear(!loud, b); return true; }
-  if ("aloud" in d) { aloud = !aloud; mouth.write({ on: aloud }); b.textContent = talkFace(); b.setAttribute("aria-pressed", aloud); if (aloud) { const now = document.querySelector("[data-run] .talk:not([hidden])"); speak({ text: now?.textContent || "実況の声を出します。", hot: 1 }); } else hush(); return true; }
+  if ("aloud" in d) { aloud = !aloud; mouth.write({ on: aloud }); b.textContent = talkFace(); b.setAttribute("aria-pressed", aloud); if (aloud) { prime(show?.race); greeting("実況の声を出します。", loud ? volume : 100); } else rest(); return true; }
   if (d.go === "skip") { wake(); show?.song?.skip(); return true; }
   if (d.go === "fanfare") { hear(true); show?.fanfare?.(); return true; } // 曲を選んだ人には、続く蹄と歓声も聞こえるようにする
   if ("go" in d || "again" in d || "toggle" in d) wake();

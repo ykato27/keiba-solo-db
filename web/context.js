@@ -22,6 +22,13 @@ export function context(r, day, cal, info, m = note(r.id)) { // m は、この�
   Object.assign(x, { axis: by("◎")[0] ?? null, prefer: by("○", "▲", "△", "☆"), drop: by("消") });
   return x;
 }
+// 終わったレースの、サイトの予想の1番手と勝つ確率。一覧で全レース分を出すので、組み合わせの表は作らない。印・自分の勝率・入れ直したオッズは使わない
+export function firstOf(r, cal) {
+  const last = r.nar ? latest(r) : null, hs = r.horses.map((h) => ({ h, odds: r.nar ? last?.odds[h.no] || 0 : h.odds || 0 })).filter((v) => v.odds >= 1).sort((a, b) => a.h.no - b.h.no); if (hs.length < 5) return null;
+  const bent = hs.every(({ h }) => h.edge != null), raw = hs.map(({ h, odds }) => odds ** -cal.b * (bent ? Math.exp(h.edge) : 1)), all = raw.reduce((a, b) => a + b, 0);
+  const p = r.nar && last.share && hs.every(({ h }) => last.share.exacta[h.no] != null) ? chance(hs.map(({ h }) => h.no), Object.fromEntries(hs.map(({ h, odds }) => [h.no, odds])), last.share, cal.w) : raw.map((v) => v / all);
+  const i = p.reduce((a, v, k) => (v > p[a] || (v === p[a] && hs[k].odds < hs[a].odds) ? k : a), 0); return { h: hs[i].h, p: p[i] };
+}
 export const horsesOf = (x, key) => key.split("-").map((i) => x.hs[i]);
 export const inOne = (b, i, t) => [...b.prob[t]].reduce((s, [k, v]) => (k.split("-").includes(`${i}`) ? s + v : s), 0);
 export const combo = (x, t) => { const h = horsesOf(x, t.key); return `<span class="caps">${h.map(cap).join(`<i>${ORDERED[t.t] ? "→" : "-"}</i>`)}${h.length === 1 ? `<span class="who">${nm(h[0])}</span>` : ""}</span>`; };

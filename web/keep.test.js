@@ -40,3 +40,9 @@ test("腕だめしは、ほかの端末から届いた分を、前に選んだ�
   shelf.clear(); const D = await import("./duel.js"), early = new Date("2027-01-04T08:00"), day = "2027-01-04"; D.pick(day, "race", "r1", "15:00", 1, 1, 1, early); const v = JSON.parse(shelf.get("duel")); v[day].picks.r2 = { area: "race", no: 2, ours: 1, crowd: 1 }; shelf.set("duel", J(v));
   D.pick(day, "race", "r3", "15:00", 3, 1, 1, early); assert.deepEqual(Object.keys(JSON.parse(shelf.get("duel"))[day].picks).sort(), ["r1", "r2", "r3"]);
 });
+test("切り替えの途中で通信できなければ、だれの記録かの印を残す", async () => {
+  const s = server(), a = await device(s, { fans: fan("甲") }); await a.meet(); await a.sendKept(); const t = server(); t.who = "b"; const b = await device(t, save()); await b.meet(); globalThis.fetch = async () => new Response("", { status: 502 }); assert.equal(await b.claim(), false); assert.equal(b.heldBack(), true); assert.equal(JSON.parse(shelf.get("kept")).who, "a");
+});
+test("送る途中でほかの端末の分が届き、端末がいっぱいで受け取れなくても、サーバーの分を消さない", async () => {
+  const s = server(), a = await device(s, { fans: fan("甲") }); await a.meet(); await a.sendKept(); s.m.set("kept:fans", fan("甲", "乙")); shelf.set("fans", fan("甲", "丙")); const set = localStorage.setItem; localStorage.setItem = (k, v) => { if (k === "fans") throw new Error("いっぱい"); set(k, v); }; await a.sendKept(); await a.sendKept(); localStorage.setItem = set; assert.equal(s.m.get("kept:fans"), fan("甲", "乙"));
+});

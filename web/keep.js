@@ -30,7 +30,7 @@ export async function meet() {
 }
 export const heldBack = () => !!book.read().held;
 // 本人が押したときだけ、この端末の記録を、いまの合言葉の記録に合わせる
-export async function claim() { book.write({}); await meet(); if (ready) await sendKept(); return ready; }
+export async function claim() { const old = book.read(); book.write({}); await meet(); if (ready) await sendKept(); else book.write(old); return ready; }
 // 変わった分だけを送る。last は、画面を閉じる直前
 export async function sendKept(last = false) {
   if (!ready || busy) return; busy = true;

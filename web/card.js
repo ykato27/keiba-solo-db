@@ -4,7 +4,7 @@ import { picked } from "./desk.js";
 import { star } from "./fans.js";
 import { soon, tunable } from "./odds.js";
 import { sheet } from "./share.js";
-import { picker } from "./tune.js";
+import { pickers } from "./tune.js";
 import { esc, cap, nm, jn, kanaOf, pct, small, slash } from "./util.js";
 
 const markBox = (h) => `<select class="mark" data-mark="${h.no}" id="m${h.no}" aria-label="${h.no}番の印">${["", ...MARKS].map((k) => `<option value="${k}" ${k === h.mark ? "selected" : ""}>${k || "−"}</option>`).join("")}</select>`;
@@ -31,7 +31,7 @@ export function horseView(x, no) {
   return `<div class="who2">${cap(h)}<div><h2 style="font-size:1.5rem">${nm(h)}</h2><p class="sub">${esc(h.sexAge)}　${h.carried}kg　${jn(h.jockey)}　単勝${h.odds.toFixed(1)}倍（${[...x.hs].filter((k) => k.odds < h.odds).length + 1}番人気）</p></div>${r.nar ? "" : `<a class="pose" href="${x.base}-d${h.no}"><canvas data-horse="${h.no}" aria-hidden="true"></canvas>着せ替える</a>`}</div>
   <p class="row">${star(h)}</p>
   <div class="mine"><label>印${markBox(h)}</label><label>自分の勝率（%）<input id="mine" data-mine="${h.no}" type="number" inputmode="decimal" min="0.1" max="95" step="0.1" value="${m.mine[h.no] ?? ""}" placeholder="${(b.start[i] * 100).toFixed(1)}"></label><p class="sub" style="flex:1 1 260px">${m.mine[h.no] ? `オッズから見た勝率は${pct(b.market[i], 1)}です。あなたの勝率なら、単勝は${fair.toFixed(1)}倍以上で得になります。` : `空欄なら、${b.model ? `予想${b.start === b.site ? "" : "に補正を入れた値"}の${pct(b.start[i], 1)}（オッズから見ると${pct(b.market[i], 1)}）` : `オッズから見た${pct(b.market[i], 1)}`}を使います。入れると、すべての券種の確率と期待値が変わります。`}</p></div>
-  ${tunable(r) ? `<div class="tuneone"><p>${esc(r.course)}は得意か、苦手か</p>${picker(h, r.course)}<p class="sub">自分の補正です。勝つ見込みを約2割動かします。<a href="${x.base}-tune">全頭をまとめて選ぶ</a></p></div>` : ""}
+  ${tunable(r) ? `<div class="tuneone"><h2>自分の補正</h2>${pickers(h, r.course)}<p class="sub">1つ選ぶごとに勝つ見込みを約2割動かし、次のレースにも残ります。騎手は、その騎手が乗るすべての馬に効きます。<a href="${x.base}-tune${h.no}">ほかの馬も見ながら選ぶ</a></p></div>` : ""}
   <dl class="key3"><div><dt>勝つ確率</dt><dd class="n">${small(b.p[i])}</dd></div><div><dt>2着以内</dt><dd class="n">${pct(inOne(b, i, "quinella"))}</dd></div><div><dt>3着以内</dt><dd class="n">${pct(inOne(b, i, "trio"))}</dd></div></dl>
   ${form(h)}<div class="two"><section><h2>条件ごとの成績</h2><table class="data"><thead><tr><th>条件</th><th class="right">1-2-3-着外</th><th class="right">勝率</th><th class="right">3着内率</th></tr></thead><tbody>${row("通算", h.rec.all)}${row(r.surface, h.rec.surf)}${row(`${r.surface}${r.distance}m前後`, h.rec.dist)}${row(esc(r.course), h.rec.course)}${row(r.going === "良" ? "良馬場" : "稍重より悪い馬場", h.rec.going)}${row("今回の騎手", h.rec.jockey)}</tbody></table></section>
   <section><h2>血統と関係者</h2><dl class="facts">${[["父", h.sire], ["母", h.dam], ["母の父", h.damsire], ["脚質（近5走）", style(h)], ["調教師", h.trainer], ["馬主", h.owner], ["生産者", h.breeder], ["前走からの間隔", h.runs[0] ? `${Math.round((new Date(x.day.date) - new Date(h.runs[0][0])) / 864e5)}日` : "初出走"]].filter(([, c]) => c).map(([a, c]) => `<div><dt>${a}</dt><dd>${esc(c)}</dd></div>`).join("")}</dl></section></div>

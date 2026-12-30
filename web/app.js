@@ -103,7 +103,7 @@ async function render(top) {
   document.querySelectorAll("[data-tab]").forEach((a) => (a.dataset.tab === (GROUP[tab] ?? tab) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   try { const draw = await (PAGE[tab] ?? races)(hash); if (late()) return; draw(top); message = ""; } // 案内は1回だけ出す。オッズの更新で描き直したときに、もう一度出さない
   catch (e) { if (late()) return; main.innerHTML = `<p class="empty">データを読み込めませんでした。${esc(e.message)}<br><button class="btn" data-retry style="margin-top:12px">もう一度読み込む</button></p>`; }
-  const title = (main.querySelector(".race h1") ?? main.querySelector(":scope > .page h1, :scope > h1"))?.textContent.replace(/\s+/g, " ").trim(); document.title = title && tab !== "home" ? `${title}｜買いどき競馬` : "買いどき競馬";
+  const title = (main.querySelector(".race h1") ?? main.querySelector(":scope > .page h1, :scope > h1"))?.textContent.replace(/\s+/g, " ").trim(); document.title = title && tab !== "home" ? `${title}｜もしも競馬` : "もしも競馬";
   if (top) { scrollTo(0, top === true ? 0 : top.y); main.focus({ preventScroll: true }); }
   if (top === true) toHorse();
   keepUp(); // 補正した予想を、発走前に残す
@@ -135,9 +135,9 @@ const STAY = { // 出ている案内（message）を残すもの
     e.querySelector("button").onclick = (v) => { v.stopPropagation(); back(d.unfan, was); e.replaceWith(li); }; li.replaceWith(e);
   },
   ics(d) { const v = JSON.parse(d.ics); saveFile(`${v[0]}-${v[1]}.ics`, new Blob([calendar(v)], { type: "text/calendar" })); },
-  backup() { saveFile(`買いどき競馬の控え-${today()}.json`, new Blob([backup()], { type: "application/json" })); say("[data-kept]", "控えを保存しました。"); },
+  backup() { saveFile(`もしも競馬の控え-${today()}.json`, new Blob([backup()], { type: "application/json" })); say("[data-kept]", "控えを保存しました。"); },
   allin(d, b) { b.previousElementSibling.classList.remove("long"); b.remove(); },
-  async racecard(d, b) { b.disabled = true; say("[data-carded]", await send(await raceCard(X), `予想-${X.r.date}-${X.r.course}${X.r.no}R`, "買いどき競馬の予想")); b.disabled = false; },
+  async racecard(d, b) { b.disabled = true; say("[data-carded]", await send(await raceCard(X), `予想-${X.r.date}-${X.r.course}${X.r.no}R`, "もしも競馬の予想")); b.disabled = false; },
   quiznext() { quizNext(); return render(true); },
   async quizshare(d, b) { b.disabled = true; say("[data-said]", await quizShare(quizDay())); b.disabled = false; },
   async quizcopy() { const day = quizDay(), t = tally(await sets(day), answers(day)); say("[data-said]", await navigator.clipboard.writeText(words(day, t)).then(() => "コピーしました。", () => "この端末ではコピーできません。")); },

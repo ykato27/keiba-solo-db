@@ -18,5 +18,5 @@
 - コースの形、スタンド、池、木立、建物は [OpenStreetMap](https://www.openstreetmap.org/copyright)（© OpenStreetMap contributors、ODbL）、坂と山並みは[国土地理院の標高タイル](https://maps.gsi.go.jp/development/ichiran.html)を加工しています。`web/course/` のデータを使うときは、同じ表示が必要です。
 - 動きの測定には、著作権の切れたマイブリッジの連続写真（1887年）だけを使います。体格の測定に使った写真（ダノンプラチナ、CC BY-SA 3.0）は、寸法を読み取っただけで、画像も輪郭もリポジトリに入れません。
 - 3Dの馬と騎手は自作です。描画には three.js（MITライセンス、`web/vendor/three-LICENSE.txt`）を使います。
-- 書体は Noto Serif JP と JetBrains Mono（どちらも SIL Open Font License 1.1）です。
+- 数字の書体は JetBrains Mono（SIL Open Font License 1.1）です。
 - 陣営のコメントの検証（`experiments/comments.py`）には、日本の競馬を紹介する英語サイト [Horse Racing in Japan](https://japanracing.jp/)（© Japan Association for International Racing and Stud Book）がG1などの前に無料で載せる記事を使いました。無断の複製と転載は認められていないので、文章も馬ごとの点もリポジトリと画面には入れず、分析した結果の数字だけを `reports/comments_dev.json` に残します。取得は1件ずつ3秒以上空け、403か429が返ったら止めます。新聞社などの厩舎コメントは使いません。

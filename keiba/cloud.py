@@ -61,7 +61,10 @@ class Store:
             try:
                 return self._run("get", key, stderr=subprocess.PIPE).stdout
             except subprocess.CalledProcessError as e:
-                if wait is None or b"404" in (e.stderr or b""):  # ないときは、待たない
+                if b" - 404" in (e.stderr or b""):  # ないときは、待たない
+                    raise
+                print(f"{key} を読めない: {(e.stderr or b'').decode(errors='replace')[-300:]}", flush=True)
+                if wait is None:
                     raise
                 time.sleep(wait)
 

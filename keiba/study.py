@@ -335,7 +335,7 @@ def renew(state: dict, quarter: str) -> None:
             state["gone"].append(one["change"])
             shutil.rmtree(rivals.HOME / one["id"], ignore_errors=True)
     print("改良案", [(o["id"], o["change"]) for o in new], flush=True)
-    state |= {"roster": new, "renewed": quarter}
+    state |= {"roster": new, "renewed": quarter, "bad": [job for job in state["bad"] if not job.startswith("rival")]}
 
 
 def settle(state: dict, left: list[str], now: datetime) -> bool:
@@ -425,7 +425,7 @@ def step(store, state: dict, manifest: dict, job: str, now: datetime, start: flo
                 if group != "rivals":
                     raise
                 print("改良案の一式が壊れているので、学習し直す", flush=True)  # もとの予想の学習まで止めない
-                del manifest["groups"]["rivals"]
+                state["trash"] += manifest["groups"].pop("rivals")
                 for one in state["roster"]:
                     one |= {"quarters": [], "on": False}
     if kind == "features":

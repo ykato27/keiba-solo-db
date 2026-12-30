@@ -24,7 +24,7 @@ export const ROOM = [
     { k: "socks", t: "脚の白", legs: true, spot: "legs" },
     { k: "eye", t: "目", pick: ["黒", "青"], spot: "face", note: "青い目は「魚目」と呼ばれ、白毛や顔の白い馬にまれにいます。" },
     { k: "mane", t: "たてがみ", pick: MANES, also: [["maneColor", "結ぶひもの色"]], when: ["編み込み"], spot: "face", note: "パドックでは、担当の厩務員が編み込んでおしゃれをさせることがあります。" },
-    { k: "sash", t: "優勝レイ", dye: none, note: "大きなレースを勝った馬が、表彰式で掛けます。3Dレースの間は外れます。" }]],
+    { k: "sash", t: "優勝レイ", dye: none, note: "大きなレースを勝った馬が、表彰式で掛けます。シミュレーションの間は外れます。" }]],
   ["head", "顔まわり", "face", [
     { k: "mask", t: "メンコ", pick: MASKS, also: [["maskColor", "メンコの色"], ["earColor", "耳とふち・柄の色"]], when: Object.keys(MASKS).filter((v) => v !== "なし"), hint: "種類を選ぶと、色も選べます。", note: "耳や顔を覆う頭巾です。大きな音を聞こえにくくし、砂をかぶるのも防ぎます。" },
     { k: "cheek", t: "チークピーシーズ", dye: none, note: "頬に付ける羊毛です。横と後ろを見えにくくして、前に集中させます。" },

@@ -41,9 +41,9 @@ export function runView(x) {
   <div class="runbar"><button class="btn line small" data-toggle disabled>${ico("pause")}<span>一時停止</span></button><button class="btn line small" data-again disabled>別の展開で走らせる</button>${aloudButton()}${document.documentElement.requestFullscreen ? `<button class="btn line small" data-full>${ico("full")}全画面</button>` : ""}</div>
   <div class="runset"><div><p class="lab">カメラ</p>${seg("cam", Object.entries(VIEWS), camera, "カメラ")}</div><div><p class="lab">馬場</p>${seg("going", GOINGS.map((g) => [g, g]), race.going, "馬場の状態")}</div><div><p class="lab">速さ</p>${seg("rate", [[1, "1倍"], [2, "2倍"], [4, "4倍"]], rate, "再生の速さ")}</div>
     <label class="lab">追いかける馬<select data-follow><option value="">先頭の集団</option>${race.horses.map((h, i) => `<option value="${i}">${h.no}番 ${nm(h)}</option>`).join("")}</select></label></div>
-  <section><h2 data-head>出走馬</h2><p class="sub" data-say role="status">勝つ確率は予想と同じです。走らせるたびに、位置取りと結果が変わります。写真のない馬の白斑と馬具、騎手の姿は仮のものです。</p>
+  <section><h2 data-head>出走馬</h2><p class="sub" data-say role="status">走らせるたびに、結果が変わります。</p>
   <table class="data field"><thead><tr><th class="right" data-rank>枠番</th><th>馬</th><th>脚質</th><th class="right" data-gap>勝つ<wbr>確率</th><th><span class="sr">見た目</span></th></tr></thead><tbody>${race.horses.map((h, i) => `<tr data-row="${i}"><td class="right n" data-rank>${h.frame}</td><td><span class="who">${cap(h)}<span>${nm(h)}</span></span></td><td>${styleOf(h.lean)}</td><td class="right n" data-gap>${small(h.p)}</td><td class="right"><a href="${x.base}-d${h.no}">${touched(h, all) ? "着せ替え済み" : "着せ替える"}</a></td></tr>`).join("")}</tbody></table>
-  <details class="fold"><summary>展開の決め方</summary><div data-how></div></details></section></div>`;
+  <details class="fold"><summary>展開の決め方</summary><p class="sub">勝つ確率は予想と同じです。写真のない馬の白斑と馬具、騎手の姿は仮のものです。</p><div data-how></div></details></section></div>`;
 }
 function how(race, pace) {
   const s = setting(race, pace), times = Math.exp(-s.edge / 2), par = pace.par[`${race.course}/${race.surface}/${race.distance}`]?.[race.going];

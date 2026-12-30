@@ -22,7 +22,7 @@ test("発走前は最後の値に入れ替わり、補正を外すと消える",
 test("発走時刻を過ぎたら、残さず、書き換えず、消さない", () => {
   tune({ course: { "H2/中山": 1 } }); L.jot([race()], day, cal, new Date(`${DAY}T10:00`)); assert.deepEqual(read(), {});
   L.jot([race()], day, cal, before); const was = kept.get("ledger"); tune({ course: { "H2/中山": -1 } }); L.jot([race()], day, cal, after); tune({}); L.jot([race()], day, cal, after); assert.equal(kept.get("ledger"), was);
-  tune({ course: { "H1/中山": 1 } }); L.jot([ended([1, 2, 3, 4, 5, 6])], day, cal, before); assert.equal(kept.get("ledger"), was); assert.match(L.keptLine(race(), after), /変わりません/);
+  tune({ course: { "H1/中山": 1 } }); L.jot([ended([1, 2, 3, 4, 5, 6])], day, cal, before); assert.equal(kept.get("ledger"), was); assert.match(L.keptLine(race(), after), /発走前に残した予想（.*）で採点します/);
 });
 test("勝ち馬に付けた確率の比で採点する。取り消した馬の分は、両方から除く", () => {
   const k = { p: { 1: [.5, .4], 2: [.25, .35], 3: [.25, .25] } }, r = (...f) => ({ horses: f.map((finish, i) => ({ no: i + 1, frame: 1, name: `H${i + 1}`, ...(finish ? { finish } : {}) })) });

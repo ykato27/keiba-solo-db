@@ -1,6 +1,6 @@
 // 陣営のコメントの要点（server/voices.js が、G1などの前に作る）を読み、レースの馬と結び付ける
 import { tunable } from "./odds.js";
-import { cap, esc, jn, nm, pct } from "./util.js";
+import { cap, esc, more, jn, nm, pct } from "./util.js";
 
 let had = null;
 const flat = (name) => name.toLowerCase().replace(/[^a-z]/g, "");
@@ -20,10 +20,10 @@ export function voiceOf(r, list) {
 export const gist = (v) => !v ? "" : `<dl class="gist">${v.good ? `<div><dt class="plus">前向き</dt><dd>${esc(v.good)}</dd></div>` : ""}${v.worry ? `<div><dt class="minus">心配</dt><dd>${esc(v.worry)}</dd></div>` : ""}</dl>`;
 // 馬ごとの要点。読んで感じたことは、その馬の「自分の補正」で予想に反映する
 export function voiceView(x) {
-  const { hs, b, voice, r } = x, open = tunable(r); if (!voice) return `<p class="empty">このレースのコメントはありません。G1など大きなレースだけ、2日ほど前から載ります。</p>`;
+  const { hs, b, voice, r } = x, open = tunable(r); if (!voice) return `<p class="empty">コメントはありません。G1などの大きなレースだけ、2日ほど前から載ります。</p>`;
   const said = b.site.map((_, i) => i).filter((i) => voice.said.has(hs[i].no)).sort((i, j) => b.site[j] - b.site[i]);
   return `<h2>調教師と騎手のコメント</h2>
-  <p class="sub">英語の記事の要点を、AIが日本語で短く言いかえました。まちがいが混ざることがあります。${/^https:\/\/japanracing\.jp\//.test(voice.url) ? `<a href="${esc(voice.url)}" target="_blank" rel="noopener noreferrer">元の記事（英語）</a>` : ""}</p>
-  <p class="sub">コメントは、サイトの予想には入っていません。過去の大レース213回で試しましたが、予想が良くなるとは確かめられませんでした。${open ? "気になる馬は「予想に反映」から、自分で上げ下げできます。" : ""}</p>
+  <p class="sub">英語の記事を、AIが短く言いかえました。まちがいが混ざることがあり、サイトの予想には入れていません。${/^https:\/\/japanracing\.jp\//.test(voice.url) ? `<a href="${esc(voice.url)}" target="_blank" rel="noopener noreferrer">元の記事</a>` : ""}</p>
+  ${more("予想に入れない理由", `<p class="sub">過去の大レース213回で試しましたが、予想が良くなるとは確かめられませんでした。${open ? "気になる馬は「予想に反映」から、自分で上げ下げできます。" : ""}</p>`)}
   <ol class="voices">${said.map((i) => { const h = hs[i]; return `<li><div class="horse2 plain">${cap(h)}<span class="name">${nm(h)}<small>${jn(h.jockey)}　勝つ確率${pct(b.p[i], 1)}</small></span>${open ? `<a class="btn line small" href="${x.base}-tune${h.no}" aria-label="${nm(h)}を予想に反映">予想に反映</a>` : ""}</div>${gist(voice.said.get(h.no))}</li>`; }).join("")}</ol>`;
 }

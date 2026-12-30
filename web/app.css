@@ -237,12 +237,10 @@ button.filmlink{width:100%;border:0;font:inherit;text-align:left;cursor:pointer}
 .prelude{position:absolute;left:16px;bottom:16px;width:min(420px,calc(100% - 32px));z-index:2;display:grid;gap:8px}.prelude .film{display:block;min-height:200px;border-radius:8px}.prelude div{display:flex;align-items:center;justify-content:end;gap:12px}.prelude .sub{flex:1;color:#fff;text-shadow:0 0 3px #000}.prelude .btn{background:#000a;color:#fff}
 
 /* 自分の補正 */
-.steps{display:flex;flex-wrap:wrap;gap:8px 20px}.steps>div{display:grid;grid-template-columns:2.5em 44px 2.25em 44px;align-items:center;text-align:center;font-size:.875rem}.steps span{color:var(--sub);text-align:left}
-.steps button{min-height:44px;border:1px solid var(--line);border-radius:8px;background:none;cursor:pointer;font-size:1.125rem;line-height:1}.steps button:hover{background:var(--soft)}.steps button:disabled{opacity:.35;cursor:not-allowed}
-.steps .n{font-size:1.0625rem}.plus{color:var(--good)}.minus{color:var(--bad)}
-.adjust{list-style:none;padding:0;margin-top:12px}.adjust li{padding:4px 0 14px;border-bottom:1px solid var(--line)}.adjust .horse2{border:0;min-height:52px}.was{white-space:nowrap}
-.tuneone{margin:16px 0 4px}.tuneone .sub{margin-top:8px}
-@media(max-width:480px){.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.steps>div{grid-template-columns:40px 1fr 40px;row-gap:2px}.steps span{grid-column:1/-1;text-align:center}.steps .n{font-size:.9375rem}}
+.plus{color:var(--good)}.minus{color:var(--bad)}
+.adjust{list-style:none;padding:0;margin-top:12px}.adjust li{display:grid;grid-template-columns:1fr 260px;gap:0 24px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.adjust .horse2{border:0;min-height:52px}.was{white-space:nowrap}.feel3{max-width:320px}.feel3 [data-feel="1"][aria-pressed=true]{color:var(--good)}.feel3 [data-feel="-1"][aria-pressed=true]{color:var(--bad)}.tunehead .btn{flex:none}.clue span{display:inline-block}
+.tuneone{margin:16px 0 4px}.tuneone p:first-child{margin-bottom:6px}.tuneone .sub{margin-top:8px}
+@media(max-width:700px){.adjust li{grid-template-columns:1fr;padding:4px 0 14px}.adjust .feel3{max-width:none}}
 
 /* ホームの2つの入口と「遊ぶ」 */
 .tabs{grid-template-columns:repeat(4,1fr)}@media(min-width:900px){.tabs{grid-template-columns:repeat(4,auto)}}

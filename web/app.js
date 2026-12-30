@@ -9,6 +9,7 @@ import { quizView, quizPick, quizNext, quizShare, sets, answers, tally, words, n
 import { duelView, pick as duelPick } from "./duel.js";
 import { worldsClick, mountWorlds } from "./worlds.js";
 import { boothClick, mountBooth } from "./booth.js";
+import { oracleView, oracleClick, mountOracle } from "./oracle.js";
 import { cheer, leave, back, press, portrait, search, face, horseLink, calendar } from "./fans.js";
 import { send } from "./share.js";
 import { fanfareView, playTune } from "./fanfare.js";
@@ -76,6 +77,7 @@ const PAGE = {
   guide: async () => plain(guideView()),
   how: async () => plain(howView(await fetch("influence.json").then((r) => { if (!r.ok) throw new Error(`influence（${r.status}）`); return r.json(); }))),
   fanfare: async () => plain(fanfareView(inside)),
+  oracle: async () => plain(await oracleView(), () => mountOracle(main)),
   async record() {
     const [R, F] = await Promise.all([load("record"), load("forward").catch(() => null)]);
     return plain(recordView(R, F), () => {
@@ -99,7 +101,7 @@ async function races(hash) {
     swap(`<div class="shell ${id ? "open" : ""}"><div class="list">${listView({ area, place, days: ix.days, day, cards, now })}</div><div class="race">${X ? raceView(X, view, message) : ""}</div></div>`, top);
   };
 }
-const GROUP = { nar: "race", quiz: "play", duel: "play", classic: "play", fanfare: "play", start: "home", how: "race", record: "my", guide: "my", money: "my" }; // 下の並びで、どの見出しを選んだ形にするか
+const GROUP = { nar: "race", quiz: "play", duel: "play", classic: "play", fanfare: "play", oracle: "play", start: "home", how: "race", record: "my", guide: "my", money: "my" }; // 下の並びで、どの見出しを選んだ形にするか
 let turn = 0;
 const toHorse = () => X?.tuning && main.querySelector(`[data-tuning="${X.tuning}"]`)?.scrollIntoView({ block: "center" }); // 馬番つきのリンクで開いた補正は、その馬まで送る
 async function render(top) {
@@ -188,7 +190,7 @@ const PRESS = { // 案内を消してから動くもの
 };
 const pickBy = (table, d) => table[Object.keys(table).find((k) => k in d)];
 main.addEventListener("click", (e) => {
-  const b = e.target.closest("button"); if (!b || worldsClick(b) || boothClick(b) || runClick(b, (sel) => render().then(() => focus(sel)))) return;
+  const b = e.target.closest("button"); if (!b || worldsClick(b) || boothClick(b) || oracleClick(b) || runClick(b, (sel) => render().then(() => focus(sel)))) return;
   const d = b.dataset, m = X?.m, stay = pickBy(STAY, d); if (stay) return stay(d, b, m); message = ""; pickBy(PRESS, d)?.(d, b, m);
 });
 

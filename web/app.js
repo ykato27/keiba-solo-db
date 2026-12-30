@@ -32,6 +32,8 @@ import { raceCard } from "./card.js";
 import { pack, choose, clear, setWay, setKind, fill, add } from "./build.js";
 import { listView, coursesOf } from "./list.js";
 import { raceView } from "./race.js";
+import { dataView, courseView, choose as pickData, loadSheet } from "./data.js";
+import { loadMemos, keepMemo, memoOf } from "./memo.js";
 import { howView } from "./why.js";
 
 const main = document.getElementById("main"), wide = () => matchMedia("(min-width:900px)").matches;
@@ -39,7 +41,7 @@ let area = "race", place = null, message = "", X = null; // 見ている主催�
 
 // 開いているレースの直前オッズを、1分ごとに見に行く
 async function refresh() {
-  const r = X?.r, was = r && latest(r)?.asOf; if (!r || !soon(r) || document.hidden || document.activeElement?.matches("input, select") || main.querySelector("[data-run], [data-worlds], [data-booth]")) return; // シミュレーションの途中では、描き直さない
+  const r = X?.r, was = r && latest(r)?.asOf; if (!r || !soon(r) || document.hidden || document.activeElement?.matches("input, select, textarea") || main.querySelector("[data-run], [data-worlds], [data-booth]")) return; // シミュレーションの途中では、描き直さない
   await pull(r.date, r.id, areaOf(r)); if (X?.r === r && latest(r)?.asOf !== was) await render();
 }
 setInterval(async () => { await refresh(); if (!document.hidden) keepUp(); }, 60e3);
@@ -60,10 +62,11 @@ const quizDay = () => { const d = location.hash.match(/^#quiz-(\d{4}-\d\d-\d\d)$
 const plain = (html, then) => () => { X = null; leaveRun(); main.innerHTML = html; then?.(); };
 // 同じ画面を描き直すとき、開いた欄・全頭の表示・入れかけのオッズを残す。戻り値は、描いたあとに呼ぶ
 function hold() {
-  const name = (e) => e.querySelector("summary")?.textContent, open = new Map([...main.querySelectorAll("details")].map((e) => [name(e), e.open])), every = main.querySelector(".field2") && !main.querySelector("[data-allin]"), typed = [...main.querySelectorAll("#odds input")].filter((e) => e.value !== e.defaultValue).map((e) => [e.name, e.value]);
+  const name = (e) => e.querySelector("summary")?.textContent, open = new Map([...main.querySelectorAll("details")].map((e) => [name(e), e.open])), every = main.querySelector(".field2") && !main.querySelector("[data-allin]"), typed = [...main.querySelectorAll("#odds input")].filter((e) => e.value !== e.defaultValue).map((e) => [e.name, e.value]), box = main.querySelector("#memotext"), memo = box && box.value !== box.defaultValue ? [box.form.dataset.memo, box.value] : null;
   return () => {
     main.querySelectorAll("details").forEach((e) => { const was = open.get(name(e)); if (was !== undefined) e.open = was; });
     if (every) { main.querySelector(".field2")?.classList.remove("long"); main.querySelector("[data-allin]")?.remove(); }
+    const now = memo && main.querySelector(`#memo[data-memo="${memo[0]}"] textarea`); if (now) now.value = memo[1];
     for (const [k, v] of typed) { const e = main.querySelector(`#odds input[name="${k}"]`); if (e) e.value = v; }
   };
 }
@@ -83,6 +86,8 @@ const PAGE = {
   visits: async () => plain(visitsView(await loadVisits())),
   guide: async () => plain(guideView()),
   how: async () => plain(howView(await fetch("influence.json").then((r) => { if (!r.ok) throw new Error(`influence（${r.status}）`); return r.json(); }))),
+  data: async () => plain(await dataView()),
+  course: async (hash) => plain(await courseView(hash.slice(7))),
   fanfare: async () => plain(fanfareView(inside)),
   oracle: async () => plain(await oracleView(), () => mountOracle(main)),
   async record() {
@@ -99,16 +104,16 @@ const PAGE = {
   race: races, nar: races,
 };
 async function races(hash) {
-  const [, date, id, view] = hash.match(/^(?:race|nar)(?:-(\d{4}-\d\d-\d\d)(?:-(\d+)(?:-(build|card|voice|tune\d*|run|worlds|booth|[hd]\d+))?)?)?$/) || [], here = area;
+  const [, date, id, view] = hash.match(/^(?:race|nar)(?:-(\d{4}-\d\d-\d\d)(?:-(\d+)(?:-(build|card|data|voice|tune\d*|run|worlds|booth|[hd]\d+))?)?)?$/) || [], here = area;
   const [ix, cal, F] = await Promise.all([loadDays(here), loadCal(here), load("forward").catch(() => null)]), rule = { ...RULE, ...(here === "nar" ? F?.nar : F)?.rule };
-  const day = ix.days.find((d) => d.date === date) || ix.days[0], [cards, info] = await Promise.all([loadCards(here, day.date), loadHorses(here, day.date)]), [voices] = await Promise.all([here === "race" ? loadVoices() : [], pull(day.date, id, here), loadPaper().catch(() => null)]); // 記録を読めないときは、その欄だけを出さない
+  const day = ix.days.find((d) => d.date === date) || ix.days[0], [cards, info] = await Promise.all([loadCards(here, day.date), loadHorses(here, day.date)]), [voices] = await Promise.all([here === "race" ? loadVoices() : [], pull(day.date, id, here), loadPaper().catch(() => null), loadMemos().catch(() => null)]), sheet = here === "race" && (view === "data" || view?.[0] === "h") ? await loadSheet(day.date) : null; // 記録を読めないときは、その欄だけを出さない
   return (top) => {
     jot(cards, day, cal); const now = cards.find((r) => r.id === id) || (wide() ? cards.find((r) => r.course === place) || cards[0] : null), courses = coursesOf(cards);
-    X = now && Object.assign(context(now, day, cal, info), { rule, mates: cards.filter((r) => r.course === now.course), here: courses, voice: voiceOf(now, voices) }); if (id && now) place = now.course; else if (!courses.includes(place)) place = now?.course ?? courses[0];
+    X = now && Object.assign(context(now, day, cal, info), { rule, mates: cards.filter((r) => r.course === now.course), here: courses, sheet: sheet?.[now.id], voice: voiceOf(now, voices) }); if (id && now) place = now.course; else if (!courses.includes(place)) place = now?.course ?? courses[0];
     swap(`<div class="shell ${id && now ? "open" : ""}"><div class="list">${listView({ area, place, days: ix.days, day, cards, now, cal })}</div><div class="race">${X ? raceView(X, view, message) : ""}</div></div>`, top);
   };
 }
-const GROUP = { nar: "race", quiz: "play", duel: "play", classic: "play", fanfare: "play", oracle: "play", how: "start", record: "start", guide: "start", money: "my", paper: "my", visits: "my" }; // 下の並びで、どの見出しを選んだ形にするか
+const GROUP = { nar: "race", data: "race", course: "race", quiz: "play", duel: "play", classic: "play", fanfare: "play", oracle: "play", how: "start", record: "start", guide: "start", money: "my", paper: "my", visits: "my" }; // 下の並びで、どの見出しを選んだ形にするか
 let turn = 0;
 const toHorse = () => X?.tuning && main.querySelector(`[data-tuning="${X.tuning}"]`)?.scrollIntoView({ block: "center" }); // 馬番つきのリンクで開いた補正は、その馬まで送る
 async function render(top) {
@@ -137,6 +142,8 @@ addEventListener("hashchange", () => { spots[spot] = scrollY; spot = history.sta
 // ---- 押したとき。名前は、ボタンの data-○○。d はその値、b はボタン、m はレースのメモ -----------------
 const STAY = { // 出ている案内（message）を残すもの
   retry: () => render(),
+  pick: (d) => { const sel = pickData(d.pick); return render().then(() => focus(sel)); }, // 「データ」の切り替え
+  async unmemo(d) { try { await keepMemo({ name: d.unmemo }, ""); } catch { return; } return render(); },
   hideStart(d, b) { hideStart(); b.closest(".startline").remove(); main.focus({ preventScroll: true }); },
   fan(d, b) {
     const h = X.hs[X.at.get(+d.fan)], on = b.getAttribute("aria-pressed") !== "true", shot = main.querySelector("canvas[data-horse]");
@@ -242,6 +249,7 @@ main.addEventListener("change", (e) => {
 
 // ---- 送ったとき。名前は、form の id。f は入れた値 ------------------------------------------
 const SUBMIT = {
+  async memo(v, form) { const h = X.hs[X.at.get(+form.dataset.memo)], b = form.querySelector("button"), say = form.querySelector("[role=status]"); b.disabled = true; try { await keepMemo(h, v.text); const e = form.querySelector("textarea"); e.value = e.defaultValue = memoOf(h); say.textContent = v.text.trim() ? "残しました。次に走るときにホームへ出ます。" : "メモを消しました。"; } catch (e) { say.textContent = `残せませんでした。${e.message}`; } b.disabled = false; },
   quiz(f, form) {
     const { day, at } = form.dataset; quizPick(day, +at, +f.pick).then((ok) => { if (day !== quizDay()) history.replaceState(history.state, "", `#quiz-${day}`); return render(true).then(() => { if (!ok) main.querySelector(".quizhead")?.insertAdjacentHTML("beforeend", '<p class="sub" role="status">この端末では記録を保存できません。閉じると消えます。</p>'); }); });
   },

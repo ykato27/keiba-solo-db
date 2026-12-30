@@ -7,6 +7,7 @@ import { recordView, moneyView, guideView } from "./pages.js";
 import { homeView, myView, backup, restore } from "./home.js";
 import { quizView, quizPick, quizNext, quizShare, sets, answers, tally, words, number } from "./quiz.js";
 import { duelView, pick as duelPick } from "./duel.js";
+import { worldsClick, mountWorlds } from "./worlds.js";
 import { cheer, leave, back, press, portrait, search, face, horseLink, calendar } from "./fans.js";
 import { send } from "./share.js";
 import { fanfareView, playTune } from "./fanfare.js";
@@ -30,7 +31,7 @@ let area = "race", place = null, message = "", X = null; // 見ている主催�
 
 // 開いているレースの直前オッズを、1分ごとに見に行く
 async function refresh() {
-  const r = X?.r, was = r && latest(r)?.asOf; if (!r || !soon(r) || document.hidden || document.activeElement?.matches("input, select")) return;
+  const r = X?.r, was = r && latest(r)?.asOf; if (!r || !soon(r) || document.hidden || document.activeElement?.matches("input, select") || main.querySelector("[data-run], [data-worlds]")) return; // シミュレーションの途中では、描き直さない
   await pull(r.date, r.id, areaOf(r)); if (X?.r === r && latest(r)?.asOf !== was) await render();
 }
 setInterval(async () => { await refresh(); if (!document.hidden) keepUp(); }, 60e3);
@@ -42,7 +43,7 @@ function mount() {
   main.querySelectorAll("canvas[data-horse]").forEach((c) => list.push({ canvas: c, race: X.r, h: X.hs[X.at.get(+c.dataset.horse)], hs: X.hs, phase: .32 }));
   // 3Dの部品は約7MBあるので、絵が画面に入ってから読む
   const late = new IntersectionObserver((seen) => { const now = seen.filter((e) => e.isIntersecting).map((e) => list.find((v) => v.canvas === e.target)); if (!now.length) return; late.disconnect(); pictures([...now, ...list.filter((v) => !now.includes(v))]); }, { rootMargin: "120px" }); list.forEach((v) => late.observe(v.canvas));
-  if (main.querySelector("[data-run]")) mountRun(X, main); else leaveRun(); mountDress(X, main);
+  if (main.querySelector("[data-run]")) mountRun(X, main); else leaveRun(); mountWorlds(X, main); mountDress(X, main);
 }
 
 // ---- 画面の切り替え。どのページも、読み終えてから描く関数を返す ----------------------------
@@ -80,13 +81,13 @@ const PAGE = {
     });
   },
   async classic(hash) {
-    const [cards, info, R] = await Promise.all([load("classic"), load("classic-horses"), load("record")]), [, id, view] = hash.match(/^classic(?:-(\d+)(?:-(build|card|run|[hd]\d+))?)?$/) || [], now = cards.find((r) => r.id === id);
+    const [cards, info, R] = await Promise.all([load("classic"), load("classic-horses"), load("record")]), [, id, view] = hash.match(/^classic(?:-(\d+)(?:-(build|card|run|worlds|[hd]\d+))?)?$/) || [], now = cards.find((r) => r.id === id);
     return (top) => { X = now ? context(now, { date: now.date }, R.cal, info) : null; posters = cards; stable = info; swap(X ? `<div class="race solo">${raceView(X, view, message)}</div>` : classicList(cards), top); };
   },
   race: races, nar: races,
 };
 async function races(hash) {
-  const [, date, id, view] = hash.match(/^(?:race|nar)(?:-(\d{4}-\d\d-\d\d)(?:-(\d+)(?:-(build|card|voice|tune\d*|run|[hd]\d+))?)?)?$/) || [], here = area;
+  const [, date, id, view] = hash.match(/^(?:race|nar)(?:-(\d{4}-\d\d-\d\d)(?:-(\d+)(?:-(build|card|voice|tune\d*|run|worlds|[hd]\d+))?)?)?$/) || [], here = area;
   const [ix, cal, F] = await Promise.all([loadDays(here), loadCal(here), load("forward").catch(() => null)]), rule = { ...RULE, ...(here === "nar" ? F?.nar : F)?.rule };
   const day = ix.days.find((d) => d.date === date) || ix.days[0], [cards, info] = await Promise.all([loadCards(here, day.date), loadHorses(here, day.date)]), [voices] = await Promise.all([here === "race" ? loadVoices() : [], pull(day.date, id, here)]);
   return (top) => {
@@ -184,7 +185,7 @@ const PRESS = { // 案内を消してから動くもの
 };
 const pickBy = (table, d) => table[Object.keys(table).find((k) => k in d)];
 main.addEventListener("click", (e) => {
-  const b = e.target.closest("button"); if (!b || runClick(b, (sel) => render().then(() => focus(sel)))) return;
+  const b = e.target.closest("button"); if (!b || worldsClick(b) || runClick(b, (sel) => render().then(() => focus(sel)))) return;
   const d = b.dataset, m = X?.m, stay = pickBy(STAY, d); if (stay) return stay(d, b, m); message = ""; pickBy(PRESS, d)?.(d, b, m);
 });
 
@@ -239,7 +240,7 @@ main.addEventListener("submit", (e) => { e.preventDefault(); message = ""; SUBMI
 
 // ---- そのほか ---------------------------------------------------------------
 let left = [today(), Date.now()];
-document.addEventListener("visibilitychange", () => { if (document.hidden) { left = [today(), Date.now()]; return; } if ((left[0] !== today() || Date.now() - left[1] > 18e5) && !main.querySelector("form :focus, [data-run], [data-dress], iframe[data-player]")) render(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { left = [today(), Date.now()]; return; } if ((left[0] !== today() || Date.now() - left[1] > 18e5) && !main.querySelector("form :focus, [data-run], [data-worlds], [data-dress], iframe[data-player]")) render(); });
 main.addEventListener("redraw", () => render());
 main.addEventListener("toggle", (e) => { if (e.target.matches("[data-sell]")) picked.sell = e.target.open; const no = +e.target.dataset?.tuning; if (no) { if (e.target.open) picked.horse = no; else if (picked.horse === no) picked.horse = null; } }, true);
 main.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && e.target.matches("input[type=number]") && !e.target.form) e.target.blur(); });

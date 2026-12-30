@@ -36,7 +36,7 @@ function world({ start = "8:40", posts = ["9:50", "10:20"], answer = null, cards
 }
 test("朝の合図から最後のレースまで動き、1日分を保存場所に置く", async () => {
   const w = world(); await w.day.fetch(new Request("https://x/start")); assert.equal(jst(w.alarm).slice(11, 16), "09:00"); await w.run();
-  const kept = w.put[`odds/${DAY}`]; assert.equal(kept.stopped, undefined);
+  const kept = w.put[`odds/${DAY}`]; assert.equal(kept.stopped, undefined); assert.deepEqual(await (await w.day.fetch(new Request("https://x/state"))).json(), { day: DAY, due: 1, have: 1 });
   for (const id of [ID(1), ID(2)]) { assert.deepEqual(kept.log[id].map((s) => s.slot), ["t30", "t10", "t05"]); for (const s of kept.log[id]) { const left = (kept.posts[id] - s.at) / 60e3; assert.ok(left <= +s.slot.slice(1) && left > 2, `${s.slot} ${left}`); } }
   const seen = await (await w.day.fetch(new Request(`https://x/${DAY}`))).json(); assert.deepEqual(seen.races[ID(1)][2].odds, { 1: 2, 2: 3.5, 3: 9.9 });
 });

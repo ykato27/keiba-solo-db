@@ -24,6 +24,7 @@ test("2分に1回を守りながら、どのレースも3回分を決めた時�
   assert.ok(w.calls[0] < postAt(DAY, "7:05"), "朝の1回目"); for (let i = 1; i < w.calls.length; i++) assert.ok(w.calls[i] - w.calls[i - 1] >= GAP && GAP >= 120e3); assert.equal(Object.keys(kept.log).length, 6);
   for (const [id, shots] of Object.entries(kept.log)) { assert.deepEqual(shots.map((s) => s.slot), ["t30", "t10", "t05"]); for (const s of shots) { const left = (kept.posts[id] - s.at) / 60e3; assert.ok(left <= +s.slot.slice(1) && left > 1.9, `${id} ${s.slot} ${left}`); } }
   const all = await (await w.day.fetch(new Request(`https://x/${DAY}`))).json(); assert.equal(all.races[ID(1)].odds[1], 2.4); assert.match(all.races[ID(1)].asOf, /^14:1[5-9]$/); assert.equal(all.races[ID(1)].share, null); // この作りものには、馬単などがない
+  w.now = postAt(DAY, "21:00"); assert.deepEqual(await (await w.day.fetch(new Request("https://x/state"))).json(), { day: DAY, due: 6, have: 6 }); w.now += 864e5; assert.deepEqual(await (await w.day.fetch(new Request("https://x/state"))).json(), {});
   const one = await (await w.day.fetch(new Request(`https://x/${DAY}/${ID(1)}`))).json(); assert.equal(one.shots[0].pool.quinella["3-12"], 15.5);
 });
 test("断られたら、その日はやめて、そこまでを残す", async () => { const w = world(["14:20", "15:20"], (w) => (w.calls.length === 4 ? new Response("", { status: 429 }) : null)); await w.day.fetch(new Request("https://x/start")); await w.run(); assert.equal(w.calls.length, 4); assert.match(w.put[`nar-odds/${DAY}`].stopped, /429/); assert.equal(w.alarm, null); });

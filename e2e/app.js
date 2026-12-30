@@ -16,6 +16,7 @@ export const test = base.extend({
   page: async ({ page, baseURL, three }, use) => {
     if (!three) await page.addInitScript(() => { const had = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return /webgl/.test(kind) ? null : had.call(this, kind, ...a); }; });
     await page.route((u) => !u.href.startsWith(baseURL) && /^https?:$/.test(u.protocol), (r) => r.abort()); // 本物のサイトや映像には、つながない
+    await page.route("**/kept", (r) => r.fulfill({ json: r.request().method() === "GET" ? { who: "test", data: {} } : { ok: true } })); // 同じ合言葉のテストどうしで、記録の控えが混ざらないようにする。控えのテストだけが、これを外す
     await page.clock.setFixedTime(new Date(NOW));
     expect((await page.request.post("/login", { form: { word: "test" } })).ok()).toBeTruthy(); await use(page);
   },

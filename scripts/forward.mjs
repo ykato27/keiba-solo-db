@@ -48,6 +48,21 @@ export function fitFlow(races, s) {
   return g;
 }
 
+// 日ごとの記録。当たり外れは、発走前の予想の◎と、単勝の1番人気で比べる。like は、勝ち馬に付けていた確率の対数の合計（[サイトの予想, オッズだけ]）
+// held は {日付: [行われたレース, 発走前に予想を載せたレース]}。予想の載らなかった日を数えるために、採点できなかった日も残す
+export function daily(races, held) {
+  const days = Object.fromEntries(Object.entries(held).map(([d, [ran, told]]) => [d, { d, ran, told, n: 0, ours: 0, crowd: 0, like: [0, 0] }])), top = (a) => a.indexOf(Math.max(...a));
+  for (const r of races) {
+    const o = (days[r.d] ??= { d: r.d, ran: 0, told: 0, n: 0, ours: 0, crowd: 0, like: [0, 0] }), p = calm(r.market, r.edge, 1);
+    o.n++; o.ours += top(p) === r.w; o.crowd += top(r.market) === r.w; o.like[0] += Math.log(p[r.w]); o.like[1] += Math.log(r.market[r.w]);
+  }
+  return Object.values(days).map((o) => ({ ...o, ran: Math.max(o.ran, o.n), told: Math.max(o.told, o.n), like: o.like.map((v) => +v.toFixed(3)) })).sort((a, b) => (a.d < b.d ? 1 : -1));
+}
+// 1日分の、行われたレースと、予想を載せたレースの数。5頭未満のレースは予想を出さない決まりなので、数えない
+export function heldOn(cards, told) { const ran = cards.filter((r) => r.horses.filter((h) => h.finish).length > 4); return ran.length ? [ran.length, ran.filter(told).length] : null; }
+// 予想を載せ始めた日より前は、数えない
+export function since(held) { const first = Object.keys(held).filter((d) => held[d][1]).sort()[0]; return Object.fromEntries(Object.entries(held).filter(([d]) => first && d >= first)); }
+
 // races は日付順。prior は、開発期間での s ごとの当てはまり（experiments/shrink_dev.json）
 export function score(races, prior) {
   const like = [...prior.like], rule = { ...RULE }, days = {}, picks = [], past = [], turns = [], even = { races: 0, hits: 0, stake: 0, back: 0 }; let xx = 0, xy = 0, seen = 0, gain = 0, sure = 1, flow = false, g = 0, lead = 0, best = 1;
@@ -86,7 +101,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const now = new Map(kept.map((r) => [r.id, r])); for (const r of again) now.set(r.id, { ...r, ...now.get(r.id), share: r.share }); const local = [...now.values()].sort((x, y) => (x.id < y.id ? -1 : 1));
   if (again.length) fs.writeFileSync(stock, JSON.stringify(local));
   const races = gather(path.join(DATA, "live"), "day-", (c, l) => pair(c, l, b)), side = blend(local, cal, prior("auto_nar")), recent = Object.entries(side.days).slice(-40);
+  // 中央の画面用のデータは消えないので、毎回数え直す。地方は30日で消えるので、数えたものを貯めておく
+  const count = (file, told) => Object.fromEntries((fs.existsSync(WEB) ? fs.readdirSync(WEB) : []).filter((f) => f.startsWith(file) && /^\d{4}-\d\d-\d\d\.json$/.test(f.slice(file.length)) && f.slice(file.length) > "2026-12-2").map((f) => [f.slice(file.length, -5), heldOn(read(path.join(WEB, f)), told)]).filter(([, v]) => v));
+  const shelf = path.join(DATA, "nar", "live", "held.json"), held = since({ ...(fs.existsSync(shelf) ? read(shelf) : {}), ...count("nar-", (r) => !!r.last?.share) }); if (Object.keys(held).length) fs.writeFileSync(shelf, JSON.stringify(held));
   const team = path.join(DATA, "rivals", "roster.json"), brief = ({ rule, races, bets, hits, stake, back, ready }) => ({ rule, races, bets, hits, stake, back, ready }); // plain は、もとの予想だけで判定していた場合。混ぜたことの影響を見分けるために残す
-  const out = { ...score(races, prior("shrink_dev")), mix: central(races, fs.existsSync(team) ? read(team).map((o) => o.id) : []), plain: brief(score(races.map((r) => ({ ...r, edge: r.vs?.base ?? r.edge })), prior("shrink_dev"))), nar: { ...score(side.races, prior("shrink_nar")), plain: brief(score(local, prior("shrink_nar"))), mix: { ...side.mix, days: Object.fromEntries(recent) } } }; fs.writeFileSync(path.join(WEB, "forward.json"), JSON.stringify(out));
+  const out = { ...score(races, prior("shrink_dev")), daily: daily(races, since(count("day-", (r) => !!r.early))), mix: central(races, fs.existsSync(team) ? read(team).map((o) => o.id) : []), plain: brief(score(races.map((r) => ({ ...r, edge: r.vs?.base ?? r.edge })), prior("shrink_dev"))), nar: { ...score(side.races, prior("shrink_nar")), daily: daily(side.races, held), plain: brief(score(local, prior("shrink_nar"))), mix: { ...side.mix, days: Object.fromEntries(recent) } } }; fs.writeFileSync(path.join(WEB, "forward.json"), JSON.stringify(out));
   for (const [name, o] of [["中央", out], ["地方", out.nar]]) console.log(`発走前の判定の採点（${name}） ${o.races}レース、買い${o.bets}点、s ${o.rule.s}、a ${o.rule.a}、改良案の比 ${o.trial.ratio}、混ぜる割合 ${JSON.stringify(o.mix.weights)}（${o.mix.races}レースで ${o.mix.gain}）`);
 }

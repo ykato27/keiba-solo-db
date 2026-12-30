@@ -1,4 +1,5 @@
 import { NAME, RATE } from "./plan.js";
+import { dailyView } from "./daily.js";
 import { esc, more, pct, yen, spent, toGuide } from "./util.js";
 
 // 発走前に決めた「買い・見送り」の、紙の上の成績（scripts/forward.mjs）
@@ -15,7 +16,7 @@ export const recordView = (R, F) => `<div class="page">${toGuide}<h1>どの買�
   <section><h2>予想が「割安」と見た馬券だけを買うと</h2><p class="sub">期待値100%以上の馬券だけを100円ずつ買っても、100%には届きませんでした。</p><div data-value></div></section>
   <details class="fold"><summary>確率の見込みは合っていたか</summary><section><p class="sub">ねらった倍率に届いた割合です。</p><div class="scroll"><table class="data"><thead><tr><th>ねらい</th><th class="right">見込み</th><th class="right">実際</th><th class="right">当たった割合</th></tr></thead><tbody>${R.rows.map((o) => `<tr><td>${o.aim === 1 ? "元を取る" : `${o.aim}倍以上`}${o.cover ? "＋押さえ" : ""}</td><td class="right n">${pct(o.est.aimed, 1)}</td><td class="right n">${pct(o.aimed, 1)}</td><td class="right n">${pct(o.hit, 1)}</td></tr>`).join("")}</tbody></table></div></section></details>
   <details class="fold"><summary>オッズだけの予想と比べると</summary><section class="prose"><p>同じ10通りの買い方をオッズだけの予想で試すと、76.0〜83.7%でした。どの買い方でも今の予想の方が上です。それでも、馬券は売上の20〜30%が引かれてから払い戻されるため、その分は取り返せていません。</p></section></details></div></div>
-  <div class="split"><div>${trialView(F, "中央")}${mixView(F?.mix, "中央")}</div><div>${trialView(F?.nar, "地方")}${mixView(F?.nar?.mix, "地方")}</div></div>${F?.races || F?.nar?.races ? `<p class="sub" style="margin-top:16px">発走前の判定で勝てるかは、まだ分かりません。判断には数千点が必要です。</p>` : ""}</div>`;
+  ${dailyView(F)}<div class="split"><div>${trialView(F, "中央")}${mixView(F?.mix, "中央")}</div><div>${trialView(F?.nar, "地方")}${mixView(F?.nar?.mix, "地方")}</div></div>${F?.races || F?.nar?.races ? `<p class="sub" style="margin-top:16px">発走前の判定で勝てるかは、まだ分かりません。判断には数千点が必要です。</p>` : ""}</div>`;
 
 export function moneyView(w) {
   const used = spent(w), rate = w.limit ? used / w.limit : 1, stake = w.bets.reduce((a, b) => a + b.stake, 0), back = w.bets.reduce((a, b) => a + b.back, 0);

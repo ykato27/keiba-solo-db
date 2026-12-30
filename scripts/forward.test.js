@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { base, fitFlow, pair, score } from "./forward.mjs";
+import { base, daily, fitFlow, heldOn, pair, score, since } from "./forward.mjs";
 import { calm, flowOf } from "../web/stake.js";
 import { rng } from "./score.mjs";
 const prior = () => ({ grid: [0, .5, .75, 1], like: [-3, -1, 0, -.5] });
@@ -27,4 +27,14 @@ test("記録・発走前の予想・払戻がそろったレースだけを採�
 test("毎回1万円の成績は、買いと出たレースだけを1万円ずつ数える", () => {
   const odds = [2.4, 4, 6.4, 8, 9.6], market = base(odds, 1), race = (id, edge, w) => ({ id, d: "2027-01-05", no: [1, 2, 3, 4, 5], odds, final: null, edge, market, flow: null, won: odds.map((o, i) => (i === w ? o : 0)), w });
   const up = [-.5, 1.2, -.5, -.5, -.5], r = score([race("a", up, 1), race("b", up, 0), race("c", [0, 0, 0, 0, 0], 0)], prior()); assert.deepEqual(r.even, { races: 2, hits: 1, stake: 20000, back: 40000 });
+});
+test("日ごとの記録は、サイトの予想とオッズだけの予想を同じレースで比べ、載らなかった日も残す", () => {
+  const race = (d, edge, w) => ({ d, market: [.5, .3, .2], edge, w }), up = [-1, 1, 0], days = daily([race("2027-01-05", up, 1), race("2027-01-05", up, 0), race("2027-01-05", [0, 0, 0], 0)], { "2027-01-05": [4, 3], "2027-01-06": [12, 0] });
+  assert.deepEqual(days.map(({ like, ...v }) => v), [{ d: "2027-01-06", ran: 12, told: 0, n: 0, ours: 0, crowd: 0 }, { d: "2027-01-05", ran: 4, told: 3, n: 3, ours: 2, crowd: 2 }]);
+  const p = .3 * Math.E / (.5 / Math.E + .3 * Math.E + .2), q = .5 / Math.E / (.5 / Math.E + .3 * Math.E + .2); assert.ok(Math.abs(days[1].like[0] - Math.log(p * q * .5)) < 1e-3); assert.ok(Math.abs(days[1].like[1] - Math.log(.3 * .5 * .5)) < 1e-3);
+});
+test("行われたレースだけを数え、予想を始める前の日は数えない", () => {
+  const card = (n, early, ran = true) => ({ early, horses: Array.from({ length: n }, (_, i) => ({ no: i + 1, ...(ran ? { finish: i + 1 } : {}) })) }), told = (r) => r.early;
+  assert.deepEqual(heldOn([card(8, true), card(8, false), card(4, false), card(9, false, false)], told), [2, 1]); assert.equal(heldOn([card(9, true, false)], told), null);
+  assert.deepEqual(since({ "2026-12-25": [24, 0], "2026-12-26": [24, 24], "2027-01-04": [24, 0] }), { "2026-12-26": [24, 24], "2027-01-04": [24, 0] }); assert.deepEqual(since({ "2026-12-25": [24, 0] }), {});
 });

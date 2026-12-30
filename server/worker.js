@@ -4,6 +4,7 @@
 import { HOME } from "../web/move.js";
 import { OWNER } from "./paper.js";
 import { collect, shown } from "./voices.js";
+import { again, eve } from "./keeper.js";
 export { RaceDay } from "./raceday.js"; // 開催日の直前オッズを記録する（中央）
 export { NarDay } from "./narday.js"; // 同じく、地方競馬
 export { Paper } from "./paper.js"; // 毎回1万円買ったことにした記録
@@ -17,7 +18,7 @@ const HEADERS = {
   "X-Robots-Tag": "noindex, nofollow",
   "Strict-Transport-Security": "max-age=31536000",
 };
-const COOKIE = "__Host-keiba", DAYS = 30, enc = new TextEncoder();
+const COOKIE = "__Host-keiba", DAYS = 30, RENEW = 29, enc = new TextEncoder();
 const hex = (b) => [...new Uint8Array(b)].map((v) => v.toString(16).padStart(2, "0")).join("");
 
 export async function sign(key, text) {
@@ -57,11 +58,12 @@ function config(env) { // { 記号: 合言葉のハッシュ }。招待した人
     for (const k of Object.keys(env)) if (k.startsWith("OFF_") && k !== `OFF_${OWNER}`) delete words[k.slice(4)];
     return env.SECRET?.length >= 32 && env.LOGIN_LIMIT && Object.keys(words).length ? words : null; } catch { return null; }
 }
-async function member(request, env, words, now) { // 入っている人の名前。入っていなければ null
+const pass = async (env, words, name, now) => { const until = now + DAYS * 864e5; return `${COOKIE}=${name}.${until}.${await sign(env.SECRET, `session:${name}:${until}:${words[name]}`)}; Path=/; Max-Age=${DAYS * 86400}; HttpOnly; Secure; SameSite=Lax`; }; // ログインの印
+async function member(request, env, words, now) { // 入っている人の名前と、印の期限。入っていなければ null
   const raw = (request.headers.get("Cookie") || "").split(/;\s*/).find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1), [name, until, mark] = (raw || "").split(".");
   if (!mark || !Object.hasOwn(words, name) || !(Number(until) > now)) return null;
   // 合言葉のハッシュも署名に含めるので、合言葉を変えるか消すと、その人のログインはすぐ無効になる
-  return same(mark, await sign(env.SECRET, `session:${name}:${until}:${words[name]}`)) ? name : null;
+  return same(mark, await sign(env.SECRET, `session:${name}:${until}:${words[name]}`)) ? { name, until: +until } : null;
 }
 
 // 時刻の合図（wrangler.jsonc の crons）で、更新の処理を始めさせる。処理そのものは Workers Builds の中で動く（keiba/cloud.py）
@@ -71,11 +73,12 @@ async function wake(env) {
   if (!response.ok) throw new Error(`更新を始められない（${response.status}）`);
 }
 
+const data = async (env, name) => { try { return await (await env.ASSETS.fetch(new Request(`https://assets.local/data/${name}.json`))).json(); } catch { return null; } };
 // 毎日の更新が動いたか。見張り（scripts/watch.mjs）が合言葉なしで読むので、時刻と日付だけを出し、レースの中身は出さない
 async function health(env) {
-  const page = async (name) => { try { return await (await env.ASSETS.fetch(new Request(`https://assets.local/data/${name}.json`))).json(); } catch { return null; } };
-  const [ran, race, nar] = await Promise.all([env.STATE.get("health", "json").catch(() => null), page("index"), page("nar-index")]);
-  return reply(200, JSON.stringify({ at: ran?.at ?? null, ok: ran?.ok ?? null, trouble: ran?.trouble ?? [], race: race?.days?.[0]?.date ?? null, next: race?.next?.[0] ?? null, nar: nar?.days?.[0]?.date ?? null }), "application/json");
+  const state = async (box) => { try { const { day, due, have } = await (await ask(box, "/state")).json(); return day ? { day, due, have } : null; } catch { return null; } }; // 今日の直前オッズの記録。発走したレースの数と、そのうちオッズを取れた数
+  const [ran, race, nar, live, local] = await Promise.all([env.STATE.get("health", "json").catch(() => null), data(env, "index"), data(env, "nar-index"), state(env.RACEDAY), state(env.NARDAY)]);
+  return reply(200, JSON.stringify({ at: ran?.at ?? null, ok: ran?.ok ?? null, trouble: ran?.trouble ?? [], race: race?.days?.[0]?.date ?? null, next: race?.next?.[0] ?? null, nar: nar?.days?.[0]?.date ?? null, live: { race: live, nar: local } }), "application/json");
 }
 
 // 毎回1万円買ったことにした記録（paper.js）。だれの記録かは、ログインの印の名前だけで決める
@@ -102,14 +105,36 @@ async function memos(request, env, name) {
   const r = await paper(env, name, "/memos", { method: request.method, body }); return reply(r.status, await r.text(), "application/json");
 }
 
-const MORNING = "40 23 * * *", NIGHT = "*/30 16-19 * * *"; // 8:40の合図と、夜の学習の合図。wrangler.jsonc の crons と同じ文字にする
+// 端末の記録の控え。X-Who は、その記録がだれのものか。同じ端末で別の合言葉に入り直したとき、前の人の記録を混ぜない
+async function kept(request, env, name) {
+  if (request.method === "GET") return reply(200, JSON.stringify({ who: name, ...(await (await paper(env, name, "/kept")).json()) }), "application/json");
+  if (request.method !== "PUT") return reply(405, "この操作はできません。"); if (request.headers.get("X-Who") !== name) return reply(409, JSON.stringify({ who: name }), "application/json");
+  const body = await request.text(); if (body.length > 5e5) return reply(413, "入力が長すぎます。"); const r = await paper(env, name, "/kept", { method: "PUT", body }); return reply(r.status, await r.text(), "application/json");
+}
+
+// 週末の予想の知らせ。送り先は、受け取ると決めた本人の分だけを読み書きできる
+const keys = async (env) => (await env.PAPER.get(env.PAPER.idFromName("keys:push")).fetch(new Request("https://paper.local/keys"))).json();
+async function push(request, env, name) {
+  if (request.method === "GET") { const { list } = await (await paper(env, name, "/push")).json(); return reply(200, JSON.stringify({ key: (await keys(env)).open, list }), "application/json"); }
+  if (!["PUT", "DELETE"].includes(request.method)) return reply(405, "この操作はできません。");
+  const body = await request.text(); if (body.length > 3000) return reply(413, "入力が長すぎます。"); const r = await paper(env, name, "/push", { method: request.method, body }); return reply(r.status, await r.text(), "application/json");
+}
+
+const MORNING = "40 23 * * *", NIGHT = "*/30 0,9,12,16-19 * * *"; // 8:40の合図と、見回り（9時・18時・21時台）と夜の学習（1:00〜4:30）の合図。wrangler.jsonc の crons と同じ文字にする
 // 夜の学習（keiba/study.py）。することが残っているときだけ起こす。何もない夜は、無料枠の時間を使わない
 async function study(env) { if ((await env.STATE.get("study", "json"))?.todo) await wake(env); }
+// 見回り。止まった更新をやり直し、予想が載った夜には知らせを送る
+async function patrol(env, now) {
+  const [ran, race, nar] = await Promise.all([env.STATE.get("health", "json"), data(env, "index"), data(env, "nar-index")]);
+  if (again(ran, { next: race?.next?.[0], nar: nar?.days?.[0]?.date ?? "" }, now)) return wake(env);
+  const day = eve(race?.days ?? [], now); if (!day) return; const body = JSON.stringify({ day, keys: await keys(env) });
+  const bad = (await Promise.allSettled(Object.keys(config(env) ?? {}).map((name) => paper(env, name, "/push", { method: "POST", body })))).find((r) => r.status === "rejected"); if (bad) throw bad.reason;
+}
 const ask = (box, path) => box.get(box.idFromName("odds")).fetch(`https://odds.local${path}`);
 
 export default {
   async scheduled(event, env) {
-    if (event.cron === NIGHT) return study(env);
+    if (event.cron === NIGHT) return new Date(event.scheduledTime).getUTCHours() < 16 ? patrol(env, event.scheduledTime) : study(env);
     const jobs = [wake(env), collect(env), ...Object.keys(config(env) ?? {}).map((name) => paper(env, name, "/list"))]; // 画面を開かない人の記録も、地方の結果が消える前に採点する
     if (event.cron === MORNING) jobs.push(ask(env.RACEDAY, "/start"), ask(env.NARDAY, "/start"));
     const bad = (await Promise.allSettled(jobs)).find((r) => r.status === "rejected"); if (bad) throw bad.reason; // 片方が失敗しても、もう片方は動かす
@@ -131,16 +156,18 @@ export default {
       const sent = /[a-z2-9]{4}(-[a-z2-9]{4}){2}/.exec(word.toLowerCase())?.[0] ?? word; // 招待の文から写したとき、前後の文字や先頭の大文字が混ざっていても通す
       let found = null; for (const [name, saved] of Object.entries(words)) { const [key, own] = saved.split("."); if (same(own ? await sign(key, `word:${sent}`) : mark, own ?? saved)) found = name; }
       if (!found) return reply(403, page("合言葉が違います。"), "text/html");
-      const until = now + DAYS * 864e5;
-      return reply(303, "", "text/plain", { Location: "/", "Set-Cookie": `${COOKIE}=${found}.${until}.${await sign(env.SECRET, `session:${found}:${until}:${words[found]}`)}; Path=/; Max-Age=${DAYS * 86400}; HttpOnly; Secure; SameSite=Lax` });
+      return reply(303, "", "text/plain", { Location: "/", "Set-Cookie": await pass(env, words, found, now) });
     }
-    const name = await member(request, env, words, now); if (!name) return url.pathname === "/" || url.pathname === "/login" ? reply(401, page(), "text/html") : reply(401, "合言葉が必要です。");
+    const who = await member(request, env, words, now), name = who?.name; if (!name) return url.pathname === "/" || url.pathname === "/login" ? reply(401, page(), "text/html") : reply(401, "合言葉が必要です。");
     if (url.pathname === "/seen") return visits(request, env, name, words);
     if (url.pathname.startsWith("/paper/")) return bets(request, env, name, url.pathname.slice(6));
     if (url.pathname === "/memos") return memos(request, env, name);
+    if (url.pathname === "/push") return push(request, env, name);
+    if (url.pathname === "/kept") return kept(request, env, name);
     if (!read) return reply(405, "この操作はできません。");
     const live = url.pathname.match(/^\/(live|nar)(\/\d{4}-\d\d-\d\d(?:\/\d{12})?)$/); if (live) return reply(200, await (await ask(live[1] === "nar" ? env.NARDAY : env.RACEDAY, live[2])).text(), "application/json"); // 直前オッズ。中央は /live、地方は /nar
     if (url.pathname === "/voices") return reply(200, await shown(env), "application/json"); // 陣営のコメントの要点
+    if (url.pathname === "/" && who.until - now < RENEW * 864e5) { const r = await asset(request, env, "private, no-cache"); r.headers.append("Set-Cookie", await pass(env, words, name, now)); return r; } // 開くたびに期限を延ばす。30日より長く開かなかった人だけ、合言葉を入れ直す
     return asset(request, env, url.pathname.startsWith("/fonts/") ? "private, max-age=604800" : "private, no-cache");
   },
 };

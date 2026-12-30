@@ -67,6 +67,7 @@ export class NarDay {
   async fetch(request) {
     const [, day, id] = new URL(request.url).pathname.split("/");
     if (day === "start") { if (!(await this.box.getAlarm())) await this.box.setAlarm(this.now() + 1000); return new Response(null, { status: 204 }); }
+    if (day === "state") { const plan = await this.box.get("plan"), today = jst(this.now()).slice(0, 10); if (plan?.day !== today) return Response.json({}); const now = (await this.box.get(`now:${today}`)) || {}, ran = plan.races.filter((r) => r.post <= this.now()); return Response.json({ day: today, due: ran.length, have: ran.filter((r) => now[r.id]).length }); } // 見張り用。数だけを返す
     if (!/^\d{4}-\d\d-\d\d$/.test(day)) return Response.json({ races: {} });
     if (id) return Response.json({ day, shots: (await this.box.get(`shot:${day}:${id}`)) || [] });
     const now = (await this.box.get(`now:${day}`)) || {}; return Response.json({ day, races: Object.fromEntries(Object.entries(now).map(([k, q]) => [k, { asOf: jst(q.at).slice(11, 16), odds: q.win, share: q.share }])) });

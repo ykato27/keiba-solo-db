@@ -15,9 +15,9 @@ export const often = (days, weeks) => countIn(days, weeks).filter(Boolean).lengt
 let told = null, sent = null;
 export function tellOpen() {
   const d = today(); if (document.hidden || sent === d) return told; sent = d;
-  return (told = fetch("seen", { method: "POST", signal: AbortSignal.timeout(3000) }).then((r) => { if (!r.ok) throw new Error(); }).catch(() => { sent = null; })); // 送れなければ、次に見えたときに送り直す
+  return (told = fetch("seen", { method: "POST", signal: AbortSignal.timeout(2000) }).then((r) => { if (!r.ok) throw new Error(); }).catch(() => { sent = null; })); // 送れなければ、次に見えたときに送り直す
 }
-export async function loadVisits() { await tellOpen(); const r = await fetch("seen", { signal: AbortSignal.timeout(3000) }); if (!r.ok) throw new Error(`開いた日（${r.status}）`); return r.json(); }
+export async function loadVisits() { await tellOpen(); const r = await fetch("seen", { signal: AbortSignal.timeout(2000) }); if (!r.ok) throw new Error(`開いた日（${r.status}）`); return r.json(); }
 
 const RULE = "合言葉ごとに、サイトを開いた日を数えています。どのページを見たかは記録しません。";
 export function visitsLine(v) { // マイページに出す欄。読めないときも、数えていることは出す

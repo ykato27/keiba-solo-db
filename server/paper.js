@@ -8,6 +8,7 @@ import { AIMS, ORDERED, SIZE } from "../web/plan.js";
 import { FLAT } from "../web/stake.js";
 import { postAt } from "./raceday.js";
 
+export const OWNER = "me"; // サイトを作った人の記号。みんなの開いた日を見られるのは、この人だけ。worker.js から値を export すると Cloudflare で起動しないので、ここに置く
 const FILE = { race: "day-", nar: "nar-" }, LOST = 14 * 864e5; // 14日たっても結果が出ないレースは、中止とみなして返還にする
 const sum = (a) => a.reduce((x, y) => x + y, 0), money = (v) => Number.isInteger(v) && v >= 100 && v % 100 === 0;
 class Refused extends Error {}

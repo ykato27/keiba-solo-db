@@ -4,7 +4,8 @@ import { randomBytes, randomInt } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { HOME } from "../web/move.js";
-import { OWNER, sign } from "../server/worker.js";
+import { OWNER } from "../server/paper.js";
+import { sign } from "../server/worker.js";
 
 const LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"; // 見間違えやすい i l o 0 1 は使わない
 export const makeWord = () => Array.from({ length: 3 }, () => Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join("")).join("-");

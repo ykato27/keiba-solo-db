@@ -2,6 +2,7 @@
 // WORDS は最初に決めた人（scripts/set-words.mjs）、WORD_○○ はあとから1人ずつ足した人、OFF_○○ は止めた人（scripts/invite.mjs）。
 // 設定が1つでも抜けていれば、何も見せずに 503 を返す。
 import { HOME } from "../web/move.js";
+import { OWNER } from "./paper.js";
 import { collect, shown } from "./voices.js";
 export { RaceDay } from "./raceday.js"; // 開催日の直前オッズを記録する（中央）
 export { NarDay } from "./narday.js"; // 同じく、地方競馬
@@ -51,7 +52,6 @@ async function asset(request, env, cache) {
   return new Response(response.body, { status: response.status, headers });
 }
 
-export const OWNER = "me"; // サイトを作った人の記号。みんなの開いた日を見られるのは、この人だけ
 function config(env) { // { 記号: 合言葉のハッシュ }。招待した人の分は「その人だけの鍵.ハッシュ」
   try { const words = JSON.parse(env.WORDS); for (const [k, v] of Object.entries(env)) { const id = /^WORD_([a-z]+)$/.exec(k)?.[1]; if (!id || id === OWNER) continue; delete words[id]; if (/^[0-9a-f]{64}\.[0-9a-f]{64}$/.test(v)) words[id] = v; } // WORDS に同じ記号があっても、前の合言葉は使わせない
     for (const k of Object.keys(env)) if (k.startsWith("OFF_") && k !== `OFF_${OWNER}`) delete words[k.slice(4)];

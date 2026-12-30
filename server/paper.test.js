@@ -51,7 +51,7 @@ test("合言葉の違う人の記録は見えず、触れない。入ってい�
   assert.equal((await ask(a, "/paper/list", "DELETE")).status, 405); assert.equal((await ask(a, `/paper/x/${DAY}/${ID}`, "PUT", body)).status, 405); assert.equal((await ask(a, path, "PUT", " ".repeat(20001))).status, 413); assert.equal((await ask(a, "/app.js", "PUT", body)).status, 405);
 });
 test("開いた日は、日本の日付で1日1つ。1万円の記録とは混ざらない", async () => {
-  const w = world(), seen = async (method = "GET") => (await (await w.me.fetch(new Request("https://x/seen", { method }))).json()).days; assert.deepEqual(await seen(), []);
+  const w = world(), seen = async (method = "GET") => (await (await w.me.fetch(new Request("https://x/seen", { method }))).json()).days; assert.deepEqual(await seen(), []); assert.deepEqual(await seen(), []); // 読むだけでは数えない
   for (const t of ["00:00", "08:59", "23:59"]) { w.now = at(t); await seen("POST"); } w.now = at("00:00", "2027-01-06"); await seen("POST"); assert.deepEqual(await seen(), [DAY, "2027-01-06"]); assert.deepEqual(await w.list(), []);
 });
 test("みんなの開いた日を読めるのは本人だけ。友人には自分の分だけを返し、読むだけでは数えない", async () => {

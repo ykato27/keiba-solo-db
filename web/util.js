@@ -1,4 +1,6 @@
 export const inside = typeof location === "undefined" || !/claude/.test(location.hostname); // 見本の置き場所では、ほかのサイトの映像を中で再生できない
+// 詳しい説明は、押した人にだけ見せる
+export const more = (name, html) => `<details class="more"><summary>${name}</summary>${html}</details>`;
 export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const pct = (v, d = 0) => `${(v * 100).toFixed(d)}%`;
 export const small = (v) => pct(v, v > 0 && v < .1 ? 1 : 0); // 10%未満は、小数1桁まで

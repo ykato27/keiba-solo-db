@@ -16,18 +16,18 @@ import { gapView } from "./why.js";
 import { esc, n, icon, monthDay, slash, startOf, toPlay } from "./util.js";
 
 // いま出ている予想が、いつのオッズと馬場で計算した値か
-const NEXT = "発走の30分前・10分前・5分前に、新しい値へ変わります。";
+const NEXT = "発走の30分前から更新します。";
 function basis({ r, m, now }) {
-  if (!soon(r)) return r.nar ? "終わったレースです。発走前の最後に取ったオッズで計算しています。" : `終わったレースです。勝つ確率は、${r.early ? "発走前に計算した能力の補正" : "前日までの成績"}と確定オッズから出した値で、結果は使っていません。`;
-  const odds = m.odds ? "オッズは、あなたが入れた値です。" : `オッズは${now ? "今日" : `${slash(r.asOfDay)} `}${esc(now?.asOf || r.asOf)}の時点の値です。`, started = startOf(r) < new Date();
+  if (!soon(r)) return r.nar ? "終わったレースです。発走前の最後のオッズで計算しています。" : `終わったレースです。${r.early ? "発走前に計算した能力の補正" : "前日までの成績"}と確定オッズで計算し、結果は使っていません。`;
+  const odds = m.odds ? "オッズは、あなたが入れた値です。" : `オッズは${now ? "今日" : `${slash(r.asOfDay)} `}${esc(now?.asOf || r.asOf)}時点です。`, started = startOf(r) < new Date();
   if (r.nar) return started ? `発走時刻を過ぎました。結果は翌日の朝に入ります。${odds}` : `${odds}${NEXT}`;
-  return `${started ? `発走時刻を過ぎました。結果はまだ取り込んでいません。${odds}` : `${odds}${now ? "" : NEXT}`}馬場は${r.goingFrom ? `${slash(r.goingFrom)}と同じ${esc(r.going)}` : "良"}、天気は晴れとして予想しました。`;
+  return `${started ? `発走時刻を過ぎました。結果はまだ取り込んでいません。${odds}` : `${odds}${now ? "" : NEXT}`}馬場は${r.goingFrom ? `${slash(r.goingFrom)}と同じ${esc(r.going)}` : "良"}、天気は晴れとしています。`;
 }
 const PANEL = { auto: forecast, build: buildView, card: cardView, voice: voiceView, tune: (x) => tuneView(x, tunable(x.r), keptLine(x.r)), run: runView, worlds: worldsView, booth: boothView, d: dressView, h: horseView };
 const panel = (x, view) => (PANEL[view] ?? PANEL[view[0]])(x, +view.slice(1));
 function forecast(x) {
   const judge = x.r.video || ended(x.r) ? null : verdict(x), front = outcome(x) || judge?.html || "";
-  const say = x.voice ? `<p class="voiceline">調教師や騎手のコメントを、日本語の要点で読めます。<a href="${x.base}-voice">${x.voice.said.size}頭分のコメントを読む</a></p>` : "";
+  const say = x.voice ? `<p class="voiceline"><a href="${x.base}-voice">調教師と騎手のコメント（${x.voice.said.size}頭）</a></p>` : "";
   return `${say}<div class="cols">${front ? `<div class="c1">${front}</div>` : ""}<div class="c2">${sideHorses(x)}</div><div class="c3">${gapView(x)}${autoView(x, judge)}</div></div>`;
 }
 
@@ -45,7 +45,7 @@ export function raceView(x, view = "auto", message = "") {
   const sim = ["run", "worlds", "booth"].includes(tab) && !r.nar, link = (name, h, on) => `<a href="${x.base}${h}" ${on ? 'aria-current="page"' : ""}>${name}</a>`;
   // いちばん上で「予想」と「シミュレーション」を分ける。地方には3Dがないので、分けずに出す
   const side = r.nar ? "" : `<nav class="seg sides" aria-label="予想とシミュレーションの切り替え">${link(r.video ? "予想して答え合わせ" : "本気で予想", "", !sim)}${link("シミュレーション", "-run", sim)}</nav>`;
-  const note = r.video && !sim ? `<p class="sub">終わったG1を予想して、映像で答え合わせをします。</p>` : "";
+  const note = r.video && !sim ? `<p class="sub">予想してから、映像で答え合わせします。</p>` : "";
   const views = sim ? `<nav class="views" aria-label="シミュレーションの表示">${link("3Dで走らせる", "-run", tab === "run")}${link("1,000回走らせる", "-worlds", tab === "worlds")}${link("AIの実況席", "-booth", tab === "booth")}</nav>` : `<nav class="views" aria-label="予想の表示">${[["auto", "サイトの予想", ""], ["card", "出馬表", "-card"], ...(x.voice ? [["voice", "コメント", "-voice"]] : []), ...(tunable(r) ? [["tune", "補正", "-tune"]] : []), ["build", "買い目を組む", "-build"]].map(([k, name, h]) => link(name, h, k === tab)).join("")}</nav>`;
   return `${head}${side}${note}${views}
   ${quiet ? "" : `<p class="sub ended">${basis(x)}</p>`}<p class="note" role="status">${message}</p>${tab === "run" && foretold(r.id) ? "" : x.over ? `<p class="bad" style="margin-bottom:12px">自分の勝率の合計が100%以上になっているため、入れた勝率を使わずに計算しています。</p>` : mine ? `<p class="sub mineon">自分の勝率を${mine}頭に入れて計算しています。<button class="btn line small" data-unmine>入れた勝率を消す</button></p>` : ""}${b.start !== b.site && tab !== "tune" && !(tab === "run" && foretold(r.id)) ? `<p class="sub mineon">自分の補正を入れて計算しています。<a href="${x.base}-tune">補正を見る</a></p>` : ""}${scene}${body}`;

@@ -1,6 +1,6 @@
 // 「1,000回走らせる」。1つのレースを予想の確率どおりに1,000回走らせ、1回を1つの玉にして、勝った馬の塔に積む。
 // もしもの条件を変えるときも、1回ごとの乱数は同じものを使う。動いた玉は、条件のせいで勝ち馬が変わった回になる。
-import { n, cap, nm, load, small } from "./util.js";
+import { more, n, cap, nm, load, small } from "./util.js";
 import { prepare, styleOf, outcomes, count, suppose, recall } from "./sim.js";
 import { field, replay } from "./live.js";
 import { webgl } from "./dress.js";
@@ -9,7 +9,7 @@ const FRONT = -1, BACK = 1; // 道中の先頭を行ったときと、最後方�
 let now = null, kept = null; // いま開いている画面と、3Dを見て戻ったときのための控え
 export function worldsView(x) {
   const race = field(x, x.r.going); return `<div class="worlds"><div class="stage paper" data-worlds><canvas role="img" aria-label="1,000回の結果を、勝った馬ごとに玉で積み上げた図"></canvas><div class="towers" role="group" aria-label="馬ごとの勝った回数" hidden>${race.horses.map((h, i) => `<button data-tower="${i}">${cap(h)}<b class="n"></b><em class="n"></em><span class="sr">${nm(h)}</span></button>`).join("")}</div><p class="wait" role="status">競馬場を組み立てています</p><div class="runline" hidden><p></p><button class="btn line small" data-skip>結果まで飛ばす</button></div><small class="credit">地図 © OpenStreetMap contributors</small></div><div class="tell" aria-live="polite"></div></div>
-  <p class="sub">勝つ回数は、予想の「勝つ確率」とほぼ同じ割合になります。1,000回でも、偶然で多少ずれます。もしもの結果は、位置取りと馬場の過去の傾向から計算した目安で、サイトの予想には使っていません。</p>`;
+  <p class="sub">「もしも」の結果は目安で、サイトの予想には使っていません。</p>${more("計算のしかた", `<p class="sub">勝つ回数は、予想の「勝つ確率」とほぼ同じ割合になります。1,000回でも、偶然で多少ずれます。「もしも」は、位置取りと馬場の過去の傾向から計算しています。</p>`)}`;
 }
 export async function mountWorlds(x, root) {
   now?.stop(); now = null; const box = root.querySelector("[data-worlds]"); if (!box) return; const my = (now = { stop() {} }), $ = (s) => root.querySelector(s), tell = $(".tell"), wait = box.querySelector(".wait");

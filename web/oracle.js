@@ -1,5 +1,5 @@
 // 「予言の生中継」。AIが1回だけ走らせるレースを、全員が同じ時刻に見る。何時に何を走らせるかは program.js が決める
-import { esc, n, load, forget, store, today, slash, nm, kanaOf, toPlay } from "./util.js";
+import { esc, more, n, load, forget, store, today, slash, nm, kanaOf, toPlay } from "./util.js";
 import { loadDays, loadCards, loadHorses, loadCal, AREA } from "./areas.js";
 import { context } from "./context.js";
 import { prepare } from "./sim.js";
@@ -55,12 +55,12 @@ async function checked(seen) { // 見た予言を、本物の結果と比べる
 }
 export async function oracleView() {
   list = await plan(); const t = Date.now(), day = today(), seen = memory(), was = (e) => seen.find((s) => s.key === e.key), past = list.filter((e) => showing(e, t) && dayOf(e.at) === day).reverse(), soon = list.filter((e) => e.at > t), done = await checked(seen.slice(0, 10)), hits = done.filter((s) => s.at === 1).length, known = done.filter((s) => s.win).length;
-  return `<div class="page oracle">${toPlay}<h1>予言の生中継</h1><p class="sub">AIが1回だけ走らせるレースを、全員が同じ時刻に見ます。中央競馬の開催日は本物の発走の10分前、そのほかの日は名レースを毎時ちょうどに走らせます。</p>
+  return `<div class="page oracle">${toPlay}<h1>予言の生中継</h1><p class="sub">AIが1回だけ走らせるレースを、全員が同じ時刻に見ます。</p>${more("何時に走るか", `<p class="sub">中央競馬の開催日は、本物の発走の10分前です。そのほかの日は、名レースを毎時ちょうどに走らせます。</p>`)}
   <div class="heaven" data-oracle><span class="sun"></span><div class="land">${LAND}</div><div class="next"><p data-what></p><p class="n big" role="timer" data-count></p><p data-oracle-note role="status"></p><div class="row">${past.length && webgl() ? `<button class="btn" data-watch="${past[0].key}">前のレースを見る</button>` : ""}</div></div></div>
   <div class="row oraclebar">${webgl() ? aloudButton() : `<p class="sub">この端末では3Dの映像を表示できません。</p>`}</div>
-  <div class="split"><section><h2>このあとの番組</h2>${soon.length ? `<ol class="shows">${soon.slice(0, 6).map((e) => row(e)).join("")}</ol>` : `<p class="sub">次の番組は、まだ決まっていません。中央競馬の開催日の番組は、前日の夜に入ります。</p>`}</section>
-  <div>${past.length && webgl() ? `<section><h2>今日の見逃し</h2>${past.some((e) => e.real) ? `<p class="sub">本物のレースの予言は、その日の結果が入るまで見られます。</p>` : ""}<ol class="shows">${past.slice(0, 5).map((e) => row(e, was(e), true)).join("")}</ol>${past.length > 5 ? `<details class="fold"><summary>ほかの${past.length - 5}レース</summary><ol class="shows">${past.slice(5).map((e) => row(e, was(e), true)).join("")}</ol></details>` : ""}</section>` : ""}
-  <section><h2>見た予言の答え合わせ</h2>${done.length ? `<p class="sub">${known ? `結果の分かる${n(known)}レースのうち、1着を当てたのは${n(hits)}レースです。` : ""}本物のレースの結果は、翌日の朝までに入ります。</p><ol class="shows">${done.map((s) => `<li><span class="t">${slash(s.on)}</span><span class="what"><b>${esc(s.name)}</b><small>予言 ${esc(s.horse)}${s.win ? `　実際の1着 ${nm(s.win)}` : ""}</small></span><span class="${s.at === 1 ? "good" : "sub"}">${s.at === 1 ? "的中" : s.win ? (s.at ? `${s.at}着` : s.gone ? "取消・中止" : "着順なし") : "結果待ち"}</span></li>`).join("")}</ol>` : `<p class="sub">予言を最後まで見ると、本物の1着と比べた結果がここに出ます。</p>`}</section></div></div></div>`;
+  <div class="split"><section><h2>このあとの番組</h2>${soon.length ? `<ol class="shows">${soon.slice(0, 6).map((e) => row(e)).join("")}</ol>` : `<p class="sub">まだ決まっていません。開催日の番組は、前日の夜に入ります。</p>`}</section>
+  <div>${past.length && webgl() ? `<section><h2>今日の見逃し</h2>${past.some((e) => e.real) ? `<p class="sub">本物のレースは、結果が入るまで見られます。</p>` : ""}<ol class="shows">${past.slice(0, 5).map((e) => row(e, was(e), true)).join("")}</ol>${past.length > 5 ? `<details class="fold"><summary>ほかの${past.length - 5}レース</summary><ol class="shows">${past.slice(5).map((e) => row(e, was(e), true)).join("")}</ol></details>` : ""}</section>` : ""}
+  <section><h2>見た予言の答え合わせ</h2>${done.length ? `<p class="sub">${known ? `結果の分かる${n(known)}レースのうち、1着を当てたのは${n(hits)}レースです。` : ""}本物のレースの結果は、翌日の朝までに入ります。</p><ol class="shows">${done.map((s) => `<li><span class="t">${slash(s.on)}</span><span class="what"><b>${esc(s.name)}</b><small>予言 ${esc(s.horse)}${s.win ? `　実際の1着 ${nm(s.win)}` : ""}</small></span><span class="${s.at === 1 ? "good" : "sub"}">${s.at === 1 ? "的中" : s.win ? (s.at ? `${s.at}着` : s.gone ? "取消・中止" : "着順なし") : "結果待ち"}</span></li>`).join("")}</ol>` : `<p class="sub">予言を最後まで見ると、本物の1着と比べます。</p>`}</section></div></div></div>`;
 }
 export function mountOracle(root) {
   const el = root.querySelector("[data-oracle]"); clearInterval(now?.timer); now = null; if (!el) return; const $ = (q) => el.querySelector(q), my = (now = { root, busy: false, born: Date.now(), said: 0 }), day = today(); let next, inked = 0;

@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta
 
 import pandas as pd
 
-from keiba import forecast, table, why
+from keiba import forecast, rivals, table, why
 from keiba.paths import DATA_DIR, RAW_DIR
 from keiba.snapshot import ODDS_DIR, parse_card
 
@@ -79,7 +79,13 @@ def predict(ymd: str, until: str | None = None) -> tuple[pd.DataFrame, pd.DataFr
     frame = table.build(*past, (races, runners))
     folder = forecast.folder_for(dashed(ymd), races["race_id"].min())
     frame = frame[frame["race_id"].isin(set(races["race_id"]))].reset_index(drop=True)
-    return races, runners, why.attach(forecast.predict(frame, folder), frame, folder)
+    return races, runners, told(frame, dashed(ymd), folder)
+
+
+def told(rows: pd.DataFrame, day: str, folder) -> pd.DataFrame:
+    """もとの予想、改良案の予想、混ぜた予想、その理由を1つの表にする。"""
+    pred, use = rivals.attach(forecast.predict(rows, folder), rows, day, folder)
+    return why.attach(pred, rows, folder, use)
 
 
 def save(day: str, until: str | None = None) -> None:
@@ -98,7 +104,7 @@ def keep(day: str, races: pd.DataFrame, runners: pd.DataFrame, pred: pd.DataFram
 def explain_last() -> bool:
     """最後の開催日に出した予想に、理由（why.py）がまだなければ付ける。予想の値は書き換えない。付けたら True。"""
     paths = sorted(OUT.glob("2*/*.parquet"))
-    if not paths or why.COLUMNS[0] in (pred := pd.read_parquet(paths[-1])):
+    if not paths or {why.COLUMNS[0], "mix"} & set(pred := pd.read_parquet(paths[-1])):  # 混ぜた予想は、そのときの割合が残っていないので作り直さない
         return False
     card = json.loads(paths[-1].with_suffix(".json").read_text())
     races, runners = pd.DataFrame(card["races"]), pd.DataFrame(card["runners"])

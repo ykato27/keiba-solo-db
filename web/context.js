@@ -1,6 +1,6 @@
 // レース1つ分の計算。出走馬に、近走・いまのオッズ・印を合わせ、確率と配当を出す
 import { board, ORDERED } from "./plan.js";
-import { chance } from "./pools.js";
+import { partsOn, pooled } from "./pools.js";
 import { pulls } from "./tune.js";
 import { areaOf } from "./areas.js";
 import { note } from "./desk.js";
@@ -15,7 +15,7 @@ export function context(r, day, cal, info, m = note(r.id)) { // m は、この�
   // 馬番の組み合わせで覚えている実際のオッズを、並び順の番号に直す
   const real = {}; for (const [k, v] of Object.entries(m.real)) { const [t, c] = k.split(":"), ids = c.split("-").map((no) => x.at.get(+no)); if (!ids.includes(undefined)) real[t + ids.join("-")] = v; }
   for (const [t, all] of Object.entries(poolsOf(r))) for (const [c, v] of Object.entries(all)) { const ids = c.split("-").map((no) => x.at.get(+no)), key = t + (ORDERED[t] ? ids : ids.sort((a, b) => a - b)).join("-"); if (!ids.includes(undefined)) real[key] ??= v; }
-  const mine = hs.map((h) => (m.mine[h.no] ? m.mine[h.no] / 100 : null)), odds = hs.map((h) => h.odds), p = r.nar && now?.share && hs.every((h) => now.share.exacta[h.no] != null) ? chance(hs.map((h) => h.no), Object.fromEntries(hs.map((h) => [h.no, h.odds])), now.share, cal.w) : null, base = p && board(odds, cal).market;
+  const mine = hs.map((h) => (m.mine[h.no] ? m.mine[h.no] / 100 : null)), odds = hs.map((h) => h.odds), p = r.nar && now?.share && hs.every((h) => now.share.exacta[h.no] != null) ? pooled(hs.map((h) => h.no), Object.fromEntries(hs.map((h) => [h.no, h.odds])), now.share, partsOn(cal, r.date)) : null, base = p && board(odds, cal).market;
   x.b = board(odds, cal, mine, real, p ? p.map((v, i) => Math.log(v / base[i])) : hs.every((h) => h.edge != null) ? hs.map((h) => h.edge) : null, tunable(r) ? pulls(hs, r.course) : null);
   x.over = mine.some((v) => v != null) && !x.b.typed;
   const by = (...ms) => hs.map((h, i) => [h, i]).filter(([h]) => ms.includes(h.mark)).sort((p, q) => MARKS.indexOf(p[0].mark) - MARKS.indexOf(q[0].mark)).map(([, i]) => i);

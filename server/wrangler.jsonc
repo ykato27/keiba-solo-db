@@ -7,8 +7,8 @@
   "assets": { "directory": "../web", "binding": "ASSETS", "run_worker_first": true },
   // 合言葉の入力は1分に8回まで
   "ratelimits": [{ "name": "LOGIN_LIMIT", "namespace_id": "8801", "simple": { "limit": 8, "period": 60 } }],
-  // 更新を始める時刻（世界標準時）。日本時間の17:45（当日の結果）、20:15（翌日の予想）、8:40（当日の予想）
-  "triggers": { "crons": ["45 8 * * *", "15 11 * * *", "40 23 * * *"] },
+  // 更新を始める時刻（世界標準時）。日本時間の17:45（当日の結果）、20:15（翌日の予想）、8:40（当日の予想）。最後の1つは、1:00〜4:30の30分おきで、夜の学習（keiba/study.py）が残っているときだけ動かす
+  "triggers": { "crons": ["45 8 * * *", "15 11 * * *", "40 23 * * *", "*/30 16-19 * * *"] },
   // 直前オッズの記録（中央は raceday.js、地方は narday.js）。1日分がたまったら、毎日の更新と同じ保存場所（keiba-state）に置く。PAPER は、毎回1万円買ったことにした記録（paper.js）
   "durable_objects": { "bindings": [{ "name": "RACEDAY", "class_name": "RaceDay" }, { "name": "NARDAY", "class_name": "NarDay" }, { "name": "PAPER", "class_name": "Paper" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RaceDay"] }, { "tag": "v2", "new_sqlite_classes": ["NarDay"] }, { "tag": "v3", "new_sqlite_classes": ["Paper"] }],

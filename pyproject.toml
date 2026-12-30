@@ -17,11 +17,19 @@ dependencies = [
 ]
 
 [dependency-groups]
-learn = ["torch>=2.16.0"]  # 学習したモデルを直すときと、その検査だけに使う。Cloudflareには入れない
+learn = ["torch>=2.16.0"]  # 学習と、その検査だけに使う。Cloudflareでは、夜の学習（keiba/study.py）のときだけ入れる
 dev = [
     "pytest>=7.4.0",
     "pytest-xdist>=3.9.0",
 ]
+
+[[tool.uv.index]]  # Linux（Cloudflareと品質チェック）では、GPU用の部品が付かない小さい方を使う
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
 
 [tool.uv]
 default-groups = ["dev", "learn"]

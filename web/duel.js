@@ -1,6 +1,6 @@
 // 本番の5レース。これから走る実際のレースで1着を選び、結果が入ったら自動で答え合わせをする。
 // 選んだ時点の、このサイトの予想と1番人気も一緒に残し、あとから変わったオッズで書き換えない
-import { esc, n, cap, store, today, nm, jn, yen, monthDay, startOf } from "./util.js";
+import { esc, n, cap, store, today, nm, jn, yen, monthDay, startOf, toPlay } from "./util.js";
 import { AREA, loadDays, loadCards, loadHorses, loadCal } from "./areas.js";
 import { rooms, past } from "./quiz.js";
 
@@ -22,7 +22,7 @@ export const waiting = async () => (await review(2)).some((d) => d.day === today
 export function pick(day, area, id, time, no, ours, crowd, now = new Date()) { if (startOf({ date: day, time }) <= now) return "late"; const b = all(), d = (b[day] ??= { picks: {} }); d.picks[id] = { area, no, ours, crowd }; kept[day] = d; return book.write({ ...book.read(), [day]: d }) ? "saved" : "lost"; }
 
 export async function duelView(context, pull, now = new Date()) {
-  const s = await stage(now); if (s) await pull(s.day.date, null, s.area); const head = `<header class="quizhead"><h1>腕だめし</h1>${rooms("duel")}</header>`; let body = `<section><h2>いま選べるレースはありません</h2><p class="sub">出走馬は、中央は前日の夜、地方は当日の朝に入ります。</p></section>`;
+  const s = await stage(now); if (s) await pull(s.day.date, null, s.area); const head = `<header class="quizhead">${toPlay}<h1>腕だめし</h1>${rooms("duel")}</header>`; let body = `<section><h2>いま選べるレースはありません</h2><p class="sub">出走馬は、中央は前日の夜、地方は当日の朝に入ります。</p></section>`;
   if (s) { const [info, cal] = await Promise.all([loadHorses(s.area, s.day.date).catch(() => ({})), loadCal(s.area)]), mine = all()[s.day.date]?.picks ?? {};
     body = `<section><h2>${monthDay(s.day.date)}の${AREA[s.area].name}競馬</h2><p class="sub">これから走る5レースで、1着の馬を選んでください。発走時刻で締め切り、結果は${s.area === "nar" ? "翌日の朝" : "その日の夕方"}に入ります。</p><div class="duels">${s.cards.map((r) => { const x = context(r, s.day, cal, info), shut = startOf(r) <= now, k = mine[r.id], ready = !!x.b, top = ready && x.hs[x.b.site.indexOf(Math.max(...x.b.site))], first = ready && x.hs.reduce((a, h) => (h.odds < a.odds ? h : a)), h = k && (x.hs.find((v) => v.no === k.no) ?? (ready ? null : r.horses.find((v) => v.no === k.no)));
       return `<details name="duel"><summary><span class="n t">${esc(r.time)}</span><span class="what"><b>${esc(r.course)}${n(r.no)}R${r.title ? `　${esc(r.title)}` : ""}</b><small>${r.surface}${r.distance}m　${r.horses.length}頭</small></span><span class="who">${h ? `${cap(h)}<span>${nm(h)}</span>` : `<small>${shut ? "締め切り" : k ? "取消です。選び直せます" : ready ? "まだ選んでいません" : "オッズ待ち"}</small>`}</span></summary>${shut ? `<p class="sub">発走時刻を過ぎました。</p>` : !ready ? `<p class="sub">オッズが入ると選べます。地方競馬のオッズは、最初のレースの30分前ごろから入ります。</p>` : `<fieldset class="runners" data-duel="${r.id}" data-day="${s.day.date}" data-area="${s.area}" data-time="${esc(r.time)}" data-ours="${top.no}" data-crowd="${first.no}"><legend class="sr">${esc(r.course)}${r.no}Rの1着の馬</legend>${x.hs.map((v) => `<label class="runner"><input type="radio" name="d${r.id}" value="${v.no}" ${k?.no === v.no ? "checked" : ""}>${cap(v)}<span class="name">${nm(v)}<small>${jn(v.jockey)}</small></span>${past(v)}<b class="n">${v.odds.toFixed(1)}</b></label>`).join("")}</fieldset>`}</details>`; }).join("")}</div><p class="sub" data-said role="status">選ぶとすぐ保存します。発走までは選び直せます。</p></section>`; }

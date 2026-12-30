@@ -24,7 +24,7 @@ export const ROOM = [
     { k: "socks", t: "脚の白", legs: true, spot: "legs" },
     { k: "eye", t: "目", pick: ["黒", "青"], spot: "face", note: "青い目は「魚目」と呼ばれ、白毛や顔の白い馬にまれにいます。" },
     { k: "mane", t: "たてがみ", pick: MANES, also: [["maneColor", "結ぶひもの色"]], when: ["編み込み"], spot: "face", note: "パドックでは、担当の厩務員が編み込んでおしゃれをさせることがあります。" },
-    { k: "sash", t: "優勝レイ", dye: none, note: "大きなレースを勝った馬が、表彰式で掛けます。3Dレースの間は外れます。" }]],
+    { k: "sash", t: "優勝レイ", dye: none, note: "大きなレースを勝った馬が、表彰式で掛けます。シミュレーションの間は外れます。" }]],
   ["head", "顔まわり", "face", [
     { k: "mask", t: "メンコ", pick: MASKS, also: [["maskColor", "メンコの色"], ["earColor", "耳とふち・柄の色"]], when: Object.keys(MASKS).filter((v) => v !== "なし"), hint: "種類を選ぶと、色も選べます。", note: "耳や顔を覆う頭巾です。大きな音を聞こえにくくし、砂をかぶるのも防ぎます。" },
     { k: "cheek", t: "チークピーシーズ", dye: none, note: "頬に付ける羊毛です。横と後ろを見えにくくして、前に集中させます。" },
@@ -77,7 +77,7 @@ export function dressView(x, no) {
   <div class="seg rooms" role="group" aria-label="着せ替える場所">${ROOM.map(([id, t]) => `<button type="button" data-room="${id}" aria-pressed="${id === room}">${t}</button>`).join("")}</div>
   ${ROOM.map(([id, , , list]) => `<div class="closet" data-panel="${id}" ${id === room ? "" : "hidden"}>${list.map((it) => item(it, k)).join("")}</div>`).join("")}
   <p class="sub">選ぶとすぐ保存します。馬の姿はこの馬が出るレースすべて、騎手の姿はこの騎手が乗る馬すべてに反映されます。騎手の顔・体つき・髪型は想像で、ご本人に似せたものではありません。</p>
-  <p class="row"><a class="btn line" href="${x.base}-run">この姿で3Dレースに出す</a><button type="button" class="btn line" data-undress="${esc(h.name)}" ${all()[h.name] ? "" : "disabled"}>馬を元に戻す</button><button type="button" class="btn line" data-undress="@${esc(h.jockey)}" ${all()[`@${h.jockey}`] ? "" : "disabled"}>騎手を元に戻す</button></p></form></div>`;
+  <p class="row"><a class="btn line" href="${x.base}-run">この姿で走らせる</a><button type="button" class="btn line" data-undress="${esc(h.name)}" ${all()[h.name] ? "" : "disabled"}>馬を元に戻す</button><button type="button" class="btn line" data-undress="@${esc(h.jockey)}" ${all()[`@${h.jockey}`] ? "" : "disabled"}>騎手を元に戻す</button></p></form></div>`;
 }
 // おまかせ。2〜3色でまとめ、馬の毛色と白斑は変えない
 const any = (a) => a[Math.floor(Math.random() * a.length)], maybe = (p, v, other = "なし") => (Math.random() < p ? v : other);

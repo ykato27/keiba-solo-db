@@ -14,6 +14,7 @@ import { fanfareView, playTune } from "./fanfare.js";
 import { playView, startView, hideStart } from "./play.js";
 import { jot, close, keepUp } from "./ledger.js";
 import { choose as adjust, forget, dropOld, saveTunes } from "./tune.js";
+import { loadVoices, voiceOf } from "./voices.js";
 import { inside, esc, yen, cap, load, today, nm, namesReady, slash, times, roomOf, saveFile } from "./util.js";
 import { AREA, areaOf, loadDays, loadCards, loadHorses, loadCal } from "./areas.js";
 import { wallet, want, canCover, keepWant, setBudget, keep, picked } from "./desk.js";
@@ -86,12 +87,12 @@ const PAGE = {
   race: races, nar: races,
 };
 async function races(hash) {
-  const [, date, id, view] = hash.match(/^(?:race|nar)(?:-(\d{4}-\d\d-\d\d)(?:-(\d+)(?:-(build|card|tune\d*|run|worlds|[hd]\d+))?)?)?$/) || [], here = area;
+  const [, date, id, view] = hash.match(/^(?:race|nar)(?:-(\d{4}-\d\d-\d\d)(?:-(\d+)(?:-(build|card|voice|tune\d*|run|worlds|[hd]\d+))?)?)?$/) || [], here = area;
   const [ix, cal, F] = await Promise.all([loadDays(here), loadCal(here), load("forward").catch(() => null)]), rule = { ...RULE, ...(here === "nar" ? F?.nar : F)?.rule };
-  const day = ix.days.find((d) => d.date === date) || ix.days[0], [cards, info] = await Promise.all([loadCards(here, day.date), loadHorses(here, day.date)]); await pull(day.date, id, here);
+  const day = ix.days.find((d) => d.date === date) || ix.days[0], [cards, info] = await Promise.all([loadCards(here, day.date), loadHorses(here, day.date)]), [voices] = await Promise.all([here === "race" ? loadVoices() : [], pull(day.date, id, here)]);
   return (top) => {
     jot(cards, day, cal); const now = cards.find((r) => r.id === id) || (wide() ? cards.find((r) => r.course === place) || cards[0] : null), courses = coursesOf(cards);
-    X = now && Object.assign(context(now, day, cal, info), { rule, mates: cards.filter((r) => r.course === now.course) }); if (id && now) place = now.course; else if (!courses.includes(place)) place = now?.course ?? courses[0];
+    X = now && Object.assign(context(now, day, cal, info), { rule, mates: cards.filter((r) => r.course === now.course), voice: voiceOf(now, voices) }); if (id && now) place = now.course; else if (!courses.includes(place)) place = now?.course ?? courses[0];
     swap(`<div class="shell ${id ? "open" : ""}"><div class="list">${listView({ area, place, days: ix.days, day, cards, now })}</div><div class="race">${X ? raceView(X, view, message) : ""}</div></div>`, top);
   };
 }

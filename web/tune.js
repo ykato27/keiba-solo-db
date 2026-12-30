@@ -2,6 +2,7 @@
 // サイトの予想そのもの（成績の採点、腕だめしの相手）は変えない。
 import { picked } from "./desk.js";
 import { esc, cap, jn, nm, pct, store } from "./util.js";
+import { gist } from "./voices.js";
 
 // 1つ選ぶと動かす幅（対数）。約2割。競馬場は、過去の着順で分けた馬の予想とのずれが1割前後に収まるので、これより大きくしない。馬と騎手も、幅をそろえる
 export const STEP = .2;
@@ -44,5 +45,5 @@ export function tuneView(x, open, kept = "") { // kept は、発走前に残し�
   <p class="sub">馬を押すと、馬・騎手・${esc(course)}を3択で直せます。1つ選ぶごとに、勝つ確率が10%の馬なら約12%か約8%になります。次のレースにも残り、騎手は、その騎手が乗るすべての馬に効きます。</p>
   <details><summary>選ぶときのコツ</summary><p class="sub">${r.nar ? "地方のサイトの予想は、オッズだけから計算しています。人気に表れていない" : "過去の着順、騎手の成績、競馬場ごとの成績は、サイトの予想に入っています。それだけでは分からない"}理由がある所だけを選んでください。補正すると当たりやすくなるかは、まだ分かっていません。「すべて戻す」は、ここに出ている馬と騎手の補正を、ほかのレースの分も含めて消します。</p></details>
   ${hasOld(all) ? `<p class="sub mineon">以前の、数字で付けた補正（馬・騎手・相性）は、予想に入れていません。必要なら3択で選び直してください。<button class="btn line small" data-unold>以前の補正を消す</button></p>` : ""}
-  <div class="adjust">${order.map((i) => { const h = hs[i], was = b.site[i], now = b.p[i], mark = tags(h, course, all); return `<details name="tune" data-tuning="${h.no}" ${h.no === show ? "open" : ""}><summary>${cap(h)}<span class="name">${nm(h)}<small>${mark || jn(h.jockey)}</small></span><span class="n was">${small(was)}${Math.abs(now - was) >= 5e-4 ? ` → <b class="${!mark ? "" : now > was ? "plus" : "minus"}">${small(now)}</b>` : ""}</span></summary>${pickers(h, course, all)}</details>`; }).join("")}</div>${kept && `<p class="sub" style="margin-top:16px">${kept}</p>`}`;
+  <div class="adjust">${order.map((i) => { const h = hs[i], was = b.site[i], now = b.p[i], mark = tags(h, course, all); return `<details name="tune" data-tuning="${h.no}" ${h.no === show ? "open" : ""}><summary>${cap(h)}<span class="name">${nm(h)}<small>${mark || jn(h.jockey)}</small></span><span class="n was">${small(was)}${Math.abs(now - was) >= 5e-4 ? ` → <b class="${!mark ? "" : now > was ? "plus" : "minus"}">${small(now)}</b>` : ""}</span></summary>${gist(x.voice?.said.get(h.no))}${pickers(h, course, all)}</details>`; }).join("")}</div>${kept && `<p class="sub" style="margin-top:16px">${kept}</p>`}`;
 }

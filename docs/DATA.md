@@ -20,3 +20,4 @@
 - 3Dの馬と騎手は自作です。描画には three.js（MITライセンス、`web/vendor/three-LICENSE.txt`）を使います。
 - 数字の書体は JetBrains Mono（SIL Open Font License 1.1）です。
 - 陣営のコメントの検証（`experiments/comments.py`）には、日本の競馬を紹介する英語サイト [Horse Racing in Japan](https://japanracing.jp/)（© Japan Association for International Racing and Stud Book）がG1などの前に無料で載せる記事を使いました。無断の複製と転載は認められていないので、文章も馬ごとの点もリポジトリと画面には入れず、分析した結果の数字だけを `reports/comments_dev.json` に残します。取得は1件ずつ3秒以上空け、403か429が返ったら止めます。新聞社などの厩舎コメントは使いません。
+- G1などの前には、同じサイトの記事の要点を、日本語で画面に出します（`server/voices.js`）。Cloudflareの中のAIに、英語のコメントを1頭40字ほどに言いかえさせ、残すのはその要点と元の記事へのリンクだけです。原文も全訳も残しません。合言葉のある人だけが見られます。取得は1日3回、一覧の1ページと、新しい記事だけです。サイトの予想には使いません。

@@ -8,7 +8,7 @@ const ahead = { id: ID, date: DAY, course: "中山", no: 11, time: "15:40", hors
 const done = { ...ahead, horses: horses.filter((h) => h.no < 7).map((h) => ({ ...h, finish: h.no })), out: [8], pay: { win: { 1: 240 }, place: { 1: 110, 2: 150, 3: 200 }, quinella: { "1-2": 860 }, exacta: { "1-2": 1500 }, trio: { "1-2-3": 1200 } } }; // 7番は途中でやめた馬、8番は取消
 const plan = (bets, over = {}) => ({ way: "judge", own: false, asOf: "15:30", bets, p: Object.fromEntries(horses.map((h) => [h.no, [.125, h.odds]])), ...over }), win = (no, stake) => ({ t: "win", nos: [no], stake });
 function world(cards = [ahead]) {
-  const w = { now: at("15:00"), files: { [`/data/day-${DAY}.json`]: cards } }, boxes = {}, storage = () => { const m = new Map(); return { get: async (k) => m.get(k), put: async (k, v) => void m.set(k, structuredClone(v)), delete: async (k) => m.delete(k), list: async () => new Map([...m].map(([k, v]) => [k, structuredClone(v)])) }; };
+  const w = { now: at("15:00"), files: { [`/data/day-${DAY}.json`]: cards } }, boxes = {}, storage = () => { const m = new Map(); return { get: async (k) => m.get(k), put: async (k, v) => void m.set(k, structuredClone(v)), delete: async (k) => m.delete(k), list: async ({ prefix }) => new Map([...m].filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k, structuredClone(v)])) }; };
   const ASSETS = { fetch: async (q) => { const v = w.files[new URL(q.url).pathname]; return v === 500 ? new Response("", { status: 500 }) : v ? Response.json(v) : new Response("", { status: 404 }); } };
   w.env = { ASSETS, PAPER: { idFromName: (n) => n, get: (n) => (boxes[n] ??= new Paper({ storage: storage() }, { ASSETS }, { now: () => w.now })) } }; w.me = w.env.PAPER.get("me");
   w.ask = async (method, body, id = ID) => { const r = await w.me.fetch(new Request(`https://x/race/${DAY}/${id}`, { method, ...(body ? { body: JSON.stringify(body) } : {}) })); return [r.status, await r.json()]; }; w.list = async () => (await (await w.me.fetch(new Request("https://x/list"))).json()).list; return w;
@@ -49,4 +49,16 @@ test("合言葉の違う人の記録は見えず、触れない。入ってい�
   const a = await enter("a-word"), b = await enter("b-word"), path = `/paper/race/${DAY}/${ID}`, body = JSON.stringify(plan([win(1, 10000)])); assert.equal((await ask("", "/paper/list")).status, 401); assert.equal((await ask("", path, "PUT", body)).status, 401);
   assert.equal((await ask(a, path, "PUT", body)).status, 200); assert.equal((await list(a)).length, 1); assert.deepEqual(await list(b), []); assert.equal((await ask(b, path, "DELETE")).status, 200); assert.equal((await list(a)).length, 1);
   assert.equal((await ask(a, "/paper/list", "DELETE")).status, 405); assert.equal((await ask(a, `/paper/x/${DAY}/${ID}`, "PUT", body)).status, 405); assert.equal((await ask(a, path, "PUT", " ".repeat(20001))).status, 413); assert.equal((await ask(a, "/app.js", "PUT", body)).status, 405);
+});
+test("開いた日は、日本の日付で1日1つ。1万円の記録とは混ざらない", async () => {
+  const w = world(), seen = async (method = "GET") => (await (await w.me.fetch(new Request("https://x/seen", { method }))).json()).days; assert.deepEqual(await seen(), []);
+  for (const t of ["00:00", "08:59", "23:59"]) { w.now = at(t); await seen("POST"); } w.now = at("00:00", "2027-01-06"); await seen("POST"); assert.deepEqual(await seen(), [DAY, "2027-01-06"]); assert.deepEqual(await w.list(), []);
+});
+test("みんなの開いた日を読めるのは本人だけ。友人には自分の分だけを返し、読むだけでは数えない", async () => {
+  const w = world(), SECRET = "s".repeat(64), KEY = "a".repeat(64), HOME = "https://kaidoki-keiba.pages.dev", env = { ...w.env, SECRET, LOGIN_LIMIT: { limit: async () => ({ success: true }) }, WORDS: JSON.stringify({ me: await sign(SECRET, "word:a-word") }), WORD_hana: `${KEY}.${await sign(KEY, "word:b-word")}`, WORD_me: `${KEY}.${await sign(KEY, "word:c-word")}`, WORD_bad: "x" };
+  const login = (word) => worker.fetch(new Request(`${HOME}/login`, { method: "POST", body: new URLSearchParams({ word }) }), env), enter = async (word) => (await login(word)).headers.get("Set-Cookie").split(";")[0], ask = (Cookie, method = "GET") => worker.fetch(new Request(`${HOME}/seen`, { method, headers: Cookie ? { Cookie } : {} }), env);
+  const me = await enter("a-word"), hana = await enter("b-word"); for (const word of ["c-word", "x", KEY]) assert.equal((await login(word)).status, 403, word); // 招待の仕組みで、本人の合言葉は足せない
+  assert.equal((await ask("")).status, 401); assert.equal((await ask("", "POST")).status, 401); assert.equal((await ask(hana, "DELETE")).status, 405); assert.equal((await ask(hana, "POST")).status, 204);
+  assert.deepEqual(await (await ask(hana)).json(), { owner: false, people: [{ id: "hana", days: [DAY] }] }); assert.deepEqual(await (await ask(me)).json(), { owner: true, people: [{ id: "me", days: [] }, { id: "hana", days: [DAY] }] });
+  delete env.WORD_hana; assert.equal((await ask(hana)).status, 401); assert.equal((await ask(me)).status, 200); // 招待をやめると、すぐ入れなくなる。ほかの人はそのまま
 });

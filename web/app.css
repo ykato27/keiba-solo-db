@@ -302,7 +302,7 @@ main :is(p,.lead,.links) a:not(.btn){padding-block:11px}.card .name a{min-height
 
 /* 毎回1万円 */
 .paper{margin-top:0;margin-bottom:28px}.paper h2{font-size:1.25rem}.paper ul,.papers ul{list-style:none;padding:0;margin:8px 0;font-size:.9375rem;line-height:1.7}.leg1{white-space:nowrap}
-.paper .row{margin-top:12px}.sums :is(th,td){white-space:nowrap}.papers li{position:relative}.papers li li,.papers li li:last-child{border:0;padding:0;display:block}.papers .who small{flex:none}.papers .sumup{font-size:1.125rem}
+.paper .row{margin-top:12px}:is(.sums,.visits) :is(th,td){white-space:nowrap}.papers li{position:relative}.papers li li,.papers li li:last-child{border:0;padding:0;display:block}.papers .who small{flex:none}.papers .sumup{font-size:1.125rem}
 @media(min-width:600px){.papers .sumup{position:absolute;top:12px;right:0}}
 /* 終わったレースの、予想と結果 */
 .washead{display:flex;justify-content:space-between;margin-top:12px;padding:0 8px 6px 4px;border-bottom:1px solid var(--line);font-size:.8125rem;color:var(--sub)}.washead+.races{margin-top:0}.races a.over{grid-template-columns:32px minmax(0,1fr) auto;gap:6px}

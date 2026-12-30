@@ -1,4 +1,5 @@
 // 競馬アプリの見本を、合言葉を知っている人にだけ配る。
+// WORDS は最初に決めた人（scripts/set-words.mjs）、WORD_○○ はあとから1人ずつ足した人（scripts/invite.mjs）。
 // 設定が1つでも抜けていれば、何も見せずに 503 を返す。
 import { HOME } from "../web/move.js";
 import { collect, shown } from "./voices.js";
@@ -38,8 +39,8 @@ export function origin(ip) {
 
 const reply = (status, body, type = "text/plain", extra = {}) => new Response(body, { status, headers: { ...HEADERS, "Content-Type": `${type}; charset=utf-8`, "Cache-Control": "no-store", ...extra } });
 const page = (note = "") => `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>合言葉を入力</title>
-<style>:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;background:light-dark(#fff,#131714);font:16px/1.6 "Hiragino Sans","Noto Sans JP",sans-serif;color:light-dark(#141816,#eef3ef)}form{width:min(340px,calc(100vw - 32px));display:grid;gap:16px}h1{font-size:1.625rem;line-height:1.4;margin:0}label{font-size:.875rem;display:grid;gap:6px}input{font:inherit;min-height:48px;padding:8px 12px;border:1px solid light-dark(#b9c4bc,#4d5851);border-radius:8px;background:light-dark(#fff,#1e2521);color:inherit}button{font:inherit;font-weight:700;min-height:50px;border:0;border-radius:8px;background:light-dark(#17653f,#7fcd9f);color:light-dark(#fff,#131714)}p{margin:0;color:light-dark(#a11d1d,#ff9a8f);font-size:.9375rem}:focus-visible{outline:3px solid light-dark(#17653f,#7fcd9f);outline-offset:2px}</style>
-<form method="post" action="/login"><h1>合言葉を入れてください</h1><label>合言葉<input name="word" type="password" autocomplete="current-password" required autofocus></label>${note ? `<p role="alert">${note}</p>` : ""}<button>入る</button></form></html>`;
+<style>:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;background:light-dark(#fff,#131714);font:16px/1.6 "Hiragino Sans","Noto Sans JP",sans-serif;color:light-dark(#141816,#eef3ef)}form{width:min(340px,calc(100vw - 32px));display:grid;gap:16px}h1{font-size:1.625rem;line-height:1.4;margin:0}label{font-size:.875rem;display:grid;gap:6px}input{font:inherit;min-height:48px;padding:8px 12px;border:1px solid light-dark(#b9c4bc,#4d5851);border-radius:8px;background:light-dark(#fff,#1e2521);color:inherit}button{font:inherit;font-weight:700;min-height:50px;border:0;border-radius:8px;background:light-dark(#17653f,#7fcd9f);color:light-dark(#fff,#131714)}small{font-size:.875rem;color:light-dark(#56615a,#a9b5ad)}p{margin:0;color:light-dark(#a11d1d,#ff9a8f);font-size:.9375rem}:focus-visible{outline:3px solid light-dark(#17653f,#7fcd9f);outline-offset:2px}</style>
+<form method="post" action="/login"><h1>合言葉を入れてください</h1><label>合言葉<input name="word" type="password" autocomplete="current-password" required autofocus></label>${note ? `<p role="alert">${note}</p>` : ""}<button>入る</button><small>合言葉ごとに、サイトを開いた日を数え、作った人が見ます。どのページを見たかは記録しません。</small></form></html>`;
 
 // 前のURLから移る途中の画面。端末の記録を move.js が引き継ぐ
 const moving = (old) => reply(200, `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>もしも競馬</title><noscript><meta http-equiv="refresh" content="0;url=${HOME}/"></noscript><p>新しいURLへ移動しています。</p><p><a href="${HOME}/">${HOME}/</a></p><script type="module" src="/move.js"></script></html>`, "text/html", old ? { "Referrer-Policy": "origin" } : {}); // 新しいURLが、前のURLから来たことを確かめられるようにする
@@ -50,8 +51,9 @@ async function asset(request, env, cache) {
   return new Response(response.body, { status: response.status, headers });
 }
 
-function config(env) { // WORDS は { 名前: 合言葉のハッシュ }
-  try { const words = JSON.parse(env.WORDS); return env.SECRET?.length >= 32 && env.LOGIN_LIMIT && Object.keys(words).length ? words : null; } catch { return null; }
+export const OWNER = "me"; // サイトを作った人の記号。みんなの開いた日を見られるのは、この人だけ
+function config(env) { // { 記号: 合言葉のハッシュ }。招待した人の分は「その人だけの鍵.ハッシュ」
+  try { const words = JSON.parse(env.WORDS); for (const [k, v] of Object.entries(env)) { const id = /^WORD_([a-z]+)$/.exec(k)?.[1]; if (id && id !== OWNER && /^[0-9a-f]{64}\.[0-9a-f]{64}$/.test(v)) words[id] = v; } return env.SECRET?.length >= 32 && env.LOGIN_LIMIT && Object.keys(words).length ? words : null; } catch { return null; }
 }
 async function member(request, env, words, now) { // 入っている人の名前。入っていなければ null
   const raw = (request.headers.get("Cookie") || "").split(/;\s*/).find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1), [name, until, mark] = (raw || "").split(".");
@@ -83,6 +85,14 @@ async function bets(request, env, name, path) {
   const r = await paper(env, name, path, { method: request.method, body }); return reply(r.status, await r.text(), "application/json");
 }
 
+// 開いた日。数えるのは画面が見えたときの知らせ（POST）だけ。友人に返すのは、自分の分だけ
+async function visits(request, env, name, words) {
+  if (request.method === "POST") { await paper(env, name, "/seen", { method: "POST" }); return reply(204, null); }
+  if (request.method !== "GET") return reply(405, "この操作はできません。");
+  const owner = name === OWNER, ids = owner ? Object.keys(words) : [name];
+  return reply(200, JSON.stringify({ owner, people: await Promise.all(ids.map(async (id) => ({ id, days: (await (await paper(env, id, "/seen")).json()).days }))) }), "application/json");
+}
+
 const MORNING = "40 23 * * *", NIGHT = "*/30 16-19 * * *"; // 8:40の合図と、夜の学習の合図。wrangler.jsonc の crons と同じ文字にする
 // 夜の学習（keiba/study.py）。することが残っているときだけ起こす。何もない夜は、無料枠の時間を使わない
 async function study(env) { if ((await env.STATE.get("study", "json"))?.todo) await wake(env); }
@@ -109,12 +119,13 @@ export default {
       if (!(await env.LOGIN_LIMIT.limit({ key: `ip:${origin(who)}` })).success) return reply(429, page("間違いが続いたため、止めています。1分待ってから入れてください。"), "text/html");
       if (Number(request.headers.get("Content-Length") || 0) > 2000) return reply(413, "入力が長すぎます。");
       const word = String((await request.formData().catch(() => new FormData())).get("word") || "").normalize("NFKC").trim(), mark = await sign(env.SECRET, `word:${word}`);
-      let found = null; for (const [name, saved] of Object.entries(words)) if (same(mark, saved)) found = name;
+      let found = null; for (const [name, saved] of Object.entries(words)) { const [key, own] = saved.split("."); if (same(own ? await sign(key, `word:${word}`) : mark, own ?? saved)) found = name; }
       if (!found) return reply(403, page("合言葉が違います。"), "text/html");
       const until = now + DAYS * 864e5;
       return reply(303, "", "text/plain", { Location: "/", "Set-Cookie": `${COOKIE}=${found}.${until}.${await sign(env.SECRET, `session:${found}:${until}:${words[found]}`)}; Path=/; Max-Age=${DAYS * 86400}; HttpOnly; Secure; SameSite=Lax` });
     }
     const name = await member(request, env, words, now); if (!name) return url.pathname === "/" || url.pathname === "/login" ? reply(401, page(), "text/html") : reply(401, "合言葉が必要です。");
+    if (url.pathname === "/seen") return visits(request, env, name, words);
     if (url.pathname.startsWith("/paper/")) return bets(request, env, name, url.pathname.slice(6));
     if (!read) return reply(405, "この操作はできません。");
     const live = url.pathname.match(/^\/(live|nar)(\/\d{4}-\d\d-\d\d(?:\/\d{12})?)$/); if (live) return reply(200, await (await ask(live[1] === "nar" ? env.NARDAY : env.RACEDAY, live[2])).text(), "application/json"); // 直前オッズ。中央は /live、地方は /nar

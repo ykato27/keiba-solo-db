@@ -1,4 +1,5 @@
 // 「ホーム」と「マイページ」。開いて最初に、「本気で予想」と「遊び」のどちらかを選べるようにする。
+import { loadVisits, visitsLine } from "./visits.js";
 import { esc, more, n, cap, pct, yen, load, store, today, nm, spent, dayName, startOf } from "./util.js";
 import { AREA, loadDays, loadCards, loadHorses, loadCal } from "./areas.js";
 import { answers, streak, sets, tally, career } from "./quiz.js";
@@ -57,7 +58,7 @@ export async function homeView(context, pull) {
   <section class="truth"><h2>この予想の実力</h2><p>過去5,784レースでは、どの買い方も<a href="#record">続けるとお金が減りました</a>。馬券は余裕のある金額で買ってください。</p></section></div>`;
 }
 export async function myView(wallet) {
-  const looks = saved(), worn = Object.entries(looks).filter(([k]) => !k.startsWith("@")).reverse(), used = spent(wallet), c = career(), duels = counted((await review().catch(() => [])).flatMap((d) => d.open));
+  const looks = saved(), worn = Object.entries(looks).filter(([k]) => !k.startsWith("@")).reverse(), used = spent(wallet), c = career(), duels = counted((await review().catch(() => [])).flatMap((d) => d.open)), visits = await loadVisits().catch(() => null);
   return `<div class="page"><h1>マイページ</h1><div class="split"><div><section><h2>推し馬</h2>${await fanList()}<form class="find" id="find"><label>馬を探す<input name="word" type="search" placeholder="馬名の一部" autocomplete="off" minlength="2" required></label><button class="btn line small">探す</button></form><div data-found role="status"></div></section>
   <section><h2>着せ替えた馬</h2>${worn.length ? `<ul class="fans">${worn.map(([name, v]) => { const body = `${face(name)}<span class="name">${nm({ name })}<small>${esc(v.from ?? "")}</small></span>`; return `<li>${LINK.test(v.at ?? "") ? `<a href="${esc(v.at)}">${body}</a>` : `<div>${body}</div>`}</li>`; }).join("")}</ul>` : `<p class="sub">まだありません。「遊ぶ」の「馬の着せ替え」で変えられます。</p>`}</section></div>
   <div><section><h2>腕だめしの成績</h2>${c.days ? `<dl class="key3"><div><dt>的中</dt><dd class="n">${c.hits}/${c.days * 5}</dd></div><div><dt>3着以内</dt><dd class="n">${c.hits + c.near}/${c.days * 5}</dd></div><div><dt>サイトの予想に</dt><dd class="n">${c.won}勝${c.days - c.won - c.even}敗</dd></div></dl>${c.even ? `<p class="sub">引き分けは${c.even}日です。</p>` : ""}` : `<p class="sub">5問を解くと、成績が出ます。</p>`}${duels.length ? `<p>これから走るレースの挑戦は${n(duels.length)}レース中${n(duels.filter((v) => v.res.me === 1).length)}レース的中です。</p>` : ""}<p class="row"><a class="btn line small" href="#quiz">今日の5問</a><a class="btn line small" href="#duel">これから走る5レース</a></p></section>
@@ -65,7 +66,8 @@ export async function myView(wallet) {
   <section><h2>毎回1万円の成績</h2><p>買うと決めたレースを、1万円ずつ買ったことにした成績です。<a href="#paper">成績を見る</a></p></section>
   <section><h2>今月の馬券</h2><p>${n(yen(used))}円 / 上限${n(yen(wallet.limit))}円　<a href="#money">記録と上限</a></p></section>
   <section><h2>記録の引っ越しと控え</h2><p class="sub">記録はこの端末の中だけにあり、長く開かないと消えることがあります。</p><p class="row"><button class="btn line small" data-backup>控えを保存する</button><label class="btn line small">控えから戻す<input type="file" accept="application/json" data-restore class="sr"></label></p><p class="sub" data-kept role="status"></p>${more("消えにくくするには", `<p class="sub">このサイトを、端末のホーム画面に追加しておくと消えにくくなります。</p>`)}</section>
-  <section><h2>予想について</h2><ul class="links"><li><a href="#start">はじめての方へ（使い方）</a></li><li><a href="#record">予想の実績と検証の結果</a></li><li><a href="#how">AIは何を見ているか</a></li><li><a href="#guide">買い方の考え方と用語</a></li></ul></section></div></div></div>`;
+  <section><h2>予想について</h2><ul class="links"><li><a href="#start">はじめての方へ（使い方）</a></li><li><a href="#record">予想の実績と検証の結果</a></li><li><a href="#how">AIは何を見ているか</a></li><li><a href="#guide">買い方の考え方と用語</a></li></ul></section>
+  ${visitsLine(visits)}</div></div></div>`;
 }
 // 控え。この端末の記録を1つのファイルにまとめる
 const KEYS = ["wallet", "prefs", "notes", "looks", "sound", "quiz", "duel", "fans", "faces", "tune", "ledger"];

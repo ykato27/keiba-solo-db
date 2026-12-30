@@ -238,7 +238,7 @@ button.filmlink{width:100%;border:0;font:inherit;text-align:left;cursor:pointer}
 
 /* 自分の補正 */
 .plus{color:var(--good)}.minus{color:var(--bad)}
-.adjust{margin-top:12px}.adjust details{border-top:1px solid var(--line)}.adjust details:last-child{border-bottom:1px solid var(--line)}.adjust summary{gap:10px;min-height:64px;color:var(--ink)}.adjust summary .name{flex:1;min-width:0;font-weight:600;font-size:.9375rem;line-height:1.35;overflow-wrap:anywhere}.adjust summary small{display:block;font-weight:400;color:var(--sub);font-size:.8125rem}.adjust summary small span{display:inline-block;margin-right:.75em;font-weight:600}.was{white-space:nowrap}.tunehead .btn{flex:none}
+.adjust{margin-top:12px}.adjust details{border-top:1px solid var(--line)}.adjust details:last-child{border-bottom:1px solid var(--line)}.adjust summary{gap:10px;min-height:64px;padding:8px 0;color:var(--ink)}.adjust summary .name{flex:1;min-width:0;font-weight:600;font-size:.9375rem;line-height:1.35;overflow-wrap:anywhere}.adjust summary small{display:block;font-weight:400;color:var(--sub);font-size:.8125rem}.adjust summary small span{display:inline-block;margin-right:.75em;font-weight:600}.was{white-space:nowrap}.tunehead .btn{flex:none}
 .pick3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:14px 20px;padding:4px 0 20px}.pick3>div{display:grid;grid-template-rows:1fr auto;gap:6px}.pick3 p{line-height:1.4}.pick3 small{display:block;color:var(--sub);font-size:.8125rem}.pick3 [data-level="1"][aria-pressed=true]{color:var(--good)}.pick3 [data-level="-1"][aria-pressed=true]{color:var(--bad)}
 .tuneone{margin:24px 0 4px}.tuneone .pick3{padding:12px 0 8px}
 

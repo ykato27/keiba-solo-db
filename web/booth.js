@@ -23,7 +23,7 @@ export async function mountBooth(x, root) {
     Object.assign(my, {
       ask(k) { s.asked = [...s.asked, k]; s.log = [...s.log, ["me", talk.asks[k][0]], ...talk.asks[k][1]()]; chat(); keep(); ($("[data-ask]") ?? $("[data-mine]")).focus({ preventScroll: true }); },
       pick(i) { s.sel = i; mine(); keep(); },
-      air() { const i = s.sel; let counted = false; keep(); greet(); replay({ id: x.r.id, ready: site, seed: (Math.random() * 1e9) | 0, going: race.going, mine: i, whole: true, title: `${nm(race.horses[i])}を応援しています。`, back: ["-booth", "AIの実況席に戻る"],
+      air() { const i = s.sel; let counted = false; keep(); greet("まもなく発走です。"); replay({ id: x.r.id, ready: site, seed: (Math.random() * 1e9) | 0, going: race.going, mine: i, whole: true, title: `${nm(race.horses[i])}を応援しています。`, back: ["-booth", "AIの実況席に戻る"],
         done(game) { if (counted) return; counted = true; const score = { me: 0, a: 0, b: 0, ...s.score }; talk.best(game.order, i).forEach((k) => score[k]++); Object.assign(s, { over: true, score, asked: [], log: talk.after(game.order, i) }); keep(); } }); location.hash = `${x.base}-run`; },
     });
     chat(); mine();

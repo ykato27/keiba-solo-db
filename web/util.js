@@ -14,6 +14,7 @@ export const cap = (h) => `<span class="num w${h.frame}">${h.no}</span>`;
 // 一度読んだデータは持っておく。日ごとに変わる一覧と、これから走る日の分は、10分たったら取り直す
 const cache = new Map(), FRESH = 6e5;
 export const load = (f) => { const had = cache.get(f), moving = /^(nar-)?index$|^forward$/.test(f) || f.includes(today()); if (had && !(moving && Date.now() - had.at > FRESH)) return had.value; const value = fetch(`data/${f}.json`).then((r) => { if (!r.ok) throw new Error(`${f}（${r.status}）`); return r.json(); }).catch((e) => { cache.delete(f); throw e; }); cache.set(f, { at: Date.now(), value }); return value; };
+export const forget = (list) => list.forEach((f) => cache.delete(f)); // 次に load したとき、読み直す
 export const store = (key, base) => ({ // この端末の中だけに保存する
   read() { try { return { ...base, ...JSON.parse(localStorage.getItem(key) || "{}") }; } catch { return { ...base }; } },
   write(v) { try { localStorage.setItem(key, JSON.stringify(v)); return true; } catch { return false; } },

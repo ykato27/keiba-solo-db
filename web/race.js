@@ -9,7 +9,7 @@ import { keptLine } from "./ledger.js";
 import { runView } from "./live.js";
 import { ended, soon, tunable } from "./odds.js";
 import { tuneView } from "./tune.js";
-import { esc, n, icon, monthDay, slash, startOf } from "./util.js";
+import { esc, n, icon, monthDay, slash, startOf, toPlay } from "./util.js";
 
 // いま出ている予想が、いつのオッズと馬場で計算した値か
 const NEXT = "発走の30分前・10分前・5分前に、新しい値へ変わります。";
@@ -29,12 +29,12 @@ function forecast(x) {
 // view は、URLの最後に付く表示の名前。h と d のあとの数字は馬番
 export function raceView(x, view = "auto", message = "") {
   const { r, day, hs, b } = x, tab = view[0] === "h" ? "card" : view[0] === "d" ? "run" : view;
-  const head = `<a class="back" href="${r.video ? "#classic" : `#${areaOf(r)}-${day.date}`}">${icon("M15 5l-7 7 7 7")}${r.video ? "名レース一覧" : "レース一覧"}</a><h1>${r.video ? `${n(r.date.slice(0, 4))} ${esc(r.name)}` : `${esc(r.course)}${n(r.no)}R${r.title && !r.nar ? `　${esc(r.title)}` : ""}`}</h1><p class="sub">${r.video ? `${monthDay(r.date)} ${esc(r.course)}　` : ""}${esc(r.time)}発走　${r.surface}${r.distance}m　${r.asOf ? `${esc(r.going)}（見込み）` : esc(r.going)}　${hs.length || r.horses.length}頭${r.title && r.nar ? `　${esc(r.title)}` : ""}</p>`;
+  const head = `${r.video && tab === "run" ? toPlay : `<a class="back" href="${r.video ? "#classic" : `#${areaOf(r)}-${day.date}`}">${icon("M15 5l-7 7 7 7")}${r.video ? "名レース一覧" : "レース一覧"}</a>`}<h1>${r.video ? `${n(r.date.slice(0, 4))} ${esc(r.name)}` : `${esc(r.course)}${n(r.no)}R${r.title && !r.nar ? `　${esc(r.title)}` : ""}`}</h1><p class="sub">${r.video ? `${monthDay(r.date)} ${esc(r.course)}　` : ""}${esc(r.time)}発走　${r.surface}${r.distance}m　${r.asOf ? `${esc(r.going)}（見込み）` : esc(r.going)}　${hs.length || r.horses.length}頭${r.title && r.nar ? `　${esc(r.title)}` : ""}</p>`;
   if (!b) return `${head}${r.nar && r.horses.length > 4 ? `<p class="sub ended">${!soon(r) ? "このレースのオッズは残っていません。" : startOf(r) < new Date() ? "発走時刻を過ぎました。結果は翌日の朝に入ります。" : "オッズはまだ入っていません。最初のレースの30分前ごろから入ります。"}</p>${entryList(x)}` : `<p class="empty">出走馬が5頭より少ないため、買い目を計算できません。</p>${oddsForm(x)}`}`;
   const mine = Object.keys(x.m.mine).length, quiet = r.video || ["card", "run", "tune"].includes(tab); // quiet は、オッズの説明を出さない表示
   const body = panel(x, view); // 映像との勝負（duel）は、ここで決まる買い目 x.tickets を読むので、先に作る
   const scene = r.video && ["auto", "build"].includes(view) ? `<div id="real">${duel(x)}</div>` : r.film && view === "auto" ? `<div class="onefilm">${filmButton(r.film, `${r.course}${r.no}R`)}${spoil}</div>` : "";
-  const sim = tab === "run", link = (name, h, on) => `<a href="${x.base}${h}" ${on ? 'aria-current="page"' : ""}>${name}</a>`;
+  const sim = tab === "run" && !r.nar, link = (name, h, on) => `<a href="${x.base}${h}" ${on ? 'aria-current="page"' : ""}>${name}</a>`;
   // いちばん上で「予想」と「シミュレーション」を分ける。地方には3Dがないので、分けずに出す
   const side = r.nar ? "" : `<nav class="seg sides" aria-label="予想とシミュレーションの切り替え">${link(r.video ? "予想して答え合わせ" : "本気で予想", "", !sim)}${link("シミュレーション", "-run", sim)}</nav>`;
   const note = r.video && !sim ? `<p class="sub">終わったG1を予想して、映像で答え合わせをします。</p>` : "";

@@ -8,8 +8,9 @@ export function due(now, grace = 60) { const all = [date(now - DAY), date(now)].
 // やり直すか。止まった更新だけをやり直す。取得を拒否されたときは、くり返さない。
 // next は予想がまだ載っていない中央の開催日、nar は地方の新しい日。朝は、今日の分がもう載っていれば、記録中の直前オッズと取得が重ならないようにやり直さない
 export function again(ran, { next, nar }, now) {
-  const slot = due(now, 15); if (now - slot > 2 * 36e5) return false; // 2時間たったら、次の更新に任せる
-  if (ran?.at && Date.parse(ran.at) >= slot && !(ran.ok === false && ran.trouble?.includes(BROKEN))) return false;
+  const WAIT = 20, slot = due(now, WAIT), before = now - 30 * 6e4; if (now - slot > 2 * 36e5) return false; // 2時間たったら、次の更新に任せる
+  const end = Date.parse(ran?.at ?? 0); if (end >= slot && !(ran.ok === false && ran.trouble?.includes(BROKEN))) return false;
+  if (end >= before && before >= slot + WAIT * 6e4) return false; // 前の見回りでやり直して、また止まった。くり返しても直らず、無料枠の時間を使うだけ
   return +jst(slot).slice(11, 13) !== 8 || next === date(now) || !(nar >= date(now));
 }
 // 週に1回の知らせを送る夜か。翌日の予想が載っていて、今日は開催日でないとき（土日の開催なら、金曜の夜）。days は載せた日、新しい順

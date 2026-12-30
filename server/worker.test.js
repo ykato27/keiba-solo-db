@@ -125,3 +125,8 @@ test("知らせの送り先は、合言葉で入った本人だけが変えら�
   for (const m of ["GET", "PUT", "DELETE", "POST"]) assert.equal((await ask(m, m === "GET" ? undefined : "{}")).status, 401); assert.deepEqual(seen, []);
   const [, c] = await enter(env), r = await ask("GET", undefined, c); assert.doesNotMatch(await r.text(), /秘密/); assert.equal((await ask("PUT", "{}", c)).status, 200); assert.equal((await ask("POST", "{}", c)).status, 405); assert.equal((await ask("PUT", "x".repeat(3001), c)).status, 413);
 });
+test("記録の控えは、本人の分だけを読み書きできる。合言葉なし、別の人の記録、大き過ぎるものは断る", async () => {
+  const seen = [], env = await make({ PAPER: { idFromName: (n) => n, get: (n) => ({ fetch: async (r) => { seen.push([n, r.method]); return Response.json({ data: {} }); } }) } }), ask = (method, who, c, body) => worker.fetch(new Request("https://kaidoki-keiba.pages.dev/kept", { method, body, headers: { ...(c ? { Cookie: c } : {}), ...(who ? { "X-Who": who } : {}) } }), env), [, c] = await enter(env);
+  assert.equal((await ask("GET")).status, 401); assert.equal((await ask("PUT", "me", null, "{}")).status, 401); assert.equal((await ask("PUT", "friend", c, "{}")).status, 409); assert.equal((await ask("PUT", null, c, "{}")).status, 409); assert.equal((await ask("PUT", "me", c, "x".repeat(5e5 + 1))).status, 413); assert.equal((await ask("DELETE", "me", c)).status, 405); assert.deepEqual(seen, []);
+  assert.equal((await (await ask("GET", null, c)).json()).who, "me"); assert.equal((await ask("PUT", "me", c, "{}")).status, 200); assert.deepEqual(seen, [["member:me", "GET"], ["member:me", "PUT"]]);
+});

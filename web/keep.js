@@ -13,21 +13,24 @@ export function merge(k, here, there) {
 }
 // 1つの記録をどうするか。take は受け取る、send は送る、both は合わせてから送る
 export const plan = (here, there, was) => { const a = markOf(here), b = markOf(there); return a === b ? "same" : !here ? "take" : !there ? "send" : was === undefined ? "both" : a === was ? "take" : b === was ? "send" : "both"; };
-const put = (k, t) => { try { restore(JSON.stringify({ app: "kaidoki-keiba", data: { [k]: t } })); } catch { /* 形の違う記録は受け取らない */ } };
+const put = (k, t) => { try { return restore(JSON.stringify({ app: "kaidoki-keiba", data: { [k]: t } })) === 1; } catch { return false; } }; // 形の違う記録や、端末がいっぱいのときは false
 
 let ready = false, busy = false; // 読めるまでは送らない。古い端末の記録で、サーバーの分を上書きしないため
 // 開いたときに1回。戻り値は、端末の記録が変わったか
 export async function meet() {
   let got; try { const r = await fetch("kept", { signal: AbortSignal.timeout(4000) }); if (!r.ok) return false; got = await r.json(); } catch { return false; }
-  const old = book.read(); if (old.who && old.who !== got.who) return false; // この端末に、別の合言葉の人の記録がある。混ぜない
+  const old = book.read(); if (old.who && old.who !== got.who) { book.write({ ...old, held: true }); return !old.held; } // この端末に、別の合言葉の人の記録がある。混ぜない
   const marks = { ...old.marks }; let moved = false;
   for (const k of KEPT) {
     const here = text(k), there = got.data[k] ?? "", way = plan(here, there, marks[k]);
-    if (way === "take" || way === "both") { put(k, way === "both" ? merge(k, here, there) : there); moved ||= text(k) !== here; }
+    if (way === "take" || way === "both") { if (!put(k, way === "both" ? merge(k, here, there) : there)) continue; moved ||= text(k) !== here; } // 受け取れなければ印を進めない。進めると、古い記録でサーバーの分を消す
     marks[k] = markOf(there); // サーバーにある版。これと違えば、次の sendKept で送る
   }
   ready = book.write({ who: got.who, marks }); return moved;
 }
+export const heldBack = () => !!book.read().held;
+// 本人が押したときだけ、この端末の記録を、いまの合言葉の記録に合わせる
+export async function claim() { book.write({}); await meet(); if (ready) await sendKept(); return ready; }
 // 変わった分だけを送る。last は、画面を閉じる直前
 export async function sendKept(last = false) {
   if (!ready || busy) return; busy = true;
@@ -35,7 +38,7 @@ export async function sendKept(last = false) {
     for (const k of KEPT) {
       const t = text(k), { who, marks } = book.read(); if (!marks) return; if (!t || t.length > MOST || markOf(t) === marks[k]) continue;
       const body = JSON.stringify({ k, text: t, was: marks[k] ?? "" }), r = await fetch("kept", { method: "PUT", body, headers: { "X-Who": who }, keepalive: last && new Blob([body]).size < 6e4 });
-      if (r.ok) book.write({ who, marks: { ...marks, [k]: markOf(t) } }); else if (r.status === 409) { const v = await r.json(); if (v.who && v.who !== who) { ready = false; return; } if (v.text) { put(k, merge(k, text(k), v.text)); book.write({ who, marks: { ...marks, [k]: markOf(v.text) } }); } }
+      if (r.ok) book.write({ who, marks: { ...marks, [k]: markOf(t) } }); else if (r.status === 409) { const v = await r.json(); if (v.who && v.who !== who) { ready = false; return; } if (v.text && put(k, merge(k, text(k), v.text))) { book.write({ who, marks: { ...marks, [k]: markOf(v.text) } }); } }
     }
   } catch { /* 通信できなければ、次のときに送る */ } finally { busy = false; }
 }

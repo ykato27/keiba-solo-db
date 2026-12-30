@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { base, daily, fitFlow, heldOn, pair, score, since } from "./forward.mjs";
+import { base, counts, daily, fitFlow, heldOn, pair, score, since } from "./forward.mjs";
 import { calm, flowOf } from "../web/stake.js";
 import { rng } from "./score.mjs";
 const prior = () => ({ grid: [0, .5, .75, 1], like: [-3, -1, 0, -.5] });
@@ -33,6 +33,7 @@ test("日ごとの記録は、サイトの予想とオッズだけの予想を�
   assert.deepEqual(days.map(({ like, ...v }) => v), [{ d: "2027-01-06", ran: 12, told: 0, n: 0, ours: 0, crowd: 0 }, { d: "2027-01-05", ran: 4, told: 3, n: 3, ours: 2, crowd: 2 }]);
   const p = .3 * Math.E / (.5 / Math.E + .3 * Math.E + .2), q = .5 / Math.E / (.5 / Math.E + .3 * Math.E + .2); assert.ok(Math.abs(days[1].like[0] - Math.log(p * q * .5)) < 1e-3); assert.ok(Math.abs(days[1].like[1] - Math.log(.3 * .5 * .5)) < 1e-3);
 });
+test("日ごとの記録は、2026-12-20までの成績を読まない", () => { assert.deepEqual(["2026-12-19.json", "2026-12-20.json", "2026-12-21.json", "2027-01-04.json", "x.json"].map(counts), [false, false, true, true, false]); });
 test("行われたレースだけを数え、予想を始める前の日は数えない", () => {
   const card = (n, early, ran = true) => ({ early, horses: Array.from({ length: n }, (_, i) => ({ no: i + 1, ...(ran ? { finish: i + 1 } : {}) })) }), told = (r) => r.early;
   assert.deepEqual(heldOn([card(8, true), card(8, false), card(4, false), card(9, false, false)], told), [2, 1]); assert.equal(heldOn([card(9, true, false)], told), null);

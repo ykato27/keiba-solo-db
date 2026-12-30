@@ -13,6 +13,7 @@ import { startLine, nextOut } from "./play.js";
 import { dailyLine } from "./daily.js";
 import { plansView } from "./plans.js";
 import { noticeState } from "./notice.js";
+import { heldBack } from "./keep.js";
 
 const safe = (p) => p.catch(() => "");
 const cards = (area, d) => loadCards(area, d.date).catch(() => []), extra = (area, d) => Promise.all([loadHorses(area, d.date), loadCal(area)]);
@@ -73,7 +74,7 @@ export async function myView(wallet) {
   <section><h2>自分の補正の成績</h2>${ledgerView()}</section>
   <section><h2>毎回1万円の成績</h2><p>買うと決めたレースを、1万円ずつ買ったことにした成績です。<a href="#paper">成績を見る</a></p></section>
   <section><h2>今月の馬券</h2><p>${n(yen(used))}円 / 上限${n(yen(wallet.limit))}円　<a href="#money">記録と上限</a></p></section>
-  <section><h2>記録の引っ越しと控え</h2><p class="sub">推し馬・腕だめし・補正・着せ替えの記録は、サーバーにも自動で控えます。端末を変えても、同じ合言葉で戻ります。収支・印・買い目は、この端末の中だけにあり、長く開かないと消えることがあります。</p><p class="row"><button class="btn line small" data-backup>控えを保存する</button><label class="btn line small">控えから戻す<input type="file" accept="application/json" data-restore class="sr"></label></p><p class="sub" data-kept role="status"></p>${more("消えにくくするには", `<p class="sub">このサイトを、端末のホーム画面に追加しておくと消えにくくなります。</p>`)}</section>
+  <section><h2>記録の引っ越しと控え</h2>${heldBack() ? `<p>この端末の記録は、別の合言葉で使っていたものなので、サーバーに控えていません。</p><p class="row"><button class="btn line small" data-claim>いまの合言葉の記録にする</button></p>` : `<p class="sub">推し馬・腕だめし・補正・着せ替えの記録は、サーバーにも自動で控えます。端末を変えても、同じ合言葉で戻ります。</p>`}<p class="sub">収支・印・自分で組んだ買い目は、この端末の中だけにあり、長く開かないと消えることがあります。</p><p class="row"><button class="btn line small" data-backup>控えを保存する</button><label class="btn line small">控えから戻す<input type="file" accept="application/json" data-restore class="sr"></label></p><p class="sub" data-kept role="status"></p>${more("消えにくくするには", `<p class="sub">このサイトを、端末のホーム画面に追加しておくと消えにくくなります。</p>`)}</section>
   ${visitsLine(visits)}</div></div></div>`;
 }
 // 控え。この端末の記録を1つのファイルにまとめる

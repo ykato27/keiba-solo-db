@@ -60,6 +60,8 @@ export function daily(races, held) {
 }
 // 1日分の、行われたレースと、予想を載せたレースの数。5頭未満のレースは予想を出さない決まりなので、数えない
 export function heldOn(cards, told) { const ran = cards.filter((r) => r.horses.filter((h) => h.finish).length > 4); return ran.length ? [ran.length, ran.filter(told).length] : null; }
+// 2026-12-20までの成績は、最後の1回の確認（README）まで集計しない
+export const counts = (file) => /^\d{4}-\d\d-\d\d\.json$/.test(file) && file >= "2026-12-21";
 // 予想を載せ始めた日より前は、数えない
 export function since(held) { const first = Object.keys(held).filter((d) => held[d][1]).sort()[0]; return Object.fromEntries(Object.entries(held).filter(([d]) => first && d >= first)); }
 
@@ -102,7 +104,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (again.length) fs.writeFileSync(stock, JSON.stringify(local));
   const races = gather(path.join(DATA, "live"), "day-", (c, l) => pair(c, l, b)), side = blend(local, cal, prior("auto_nar")), recent = Object.entries(side.days).slice(-40);
   // 中央の画面用のデータは消えないので、毎回数え直す。地方は30日で消えるので、数えたものを貯めておく
-  const count = (file, told) => Object.fromEntries((fs.existsSync(WEB) ? fs.readdirSync(WEB) : []).filter((f) => f.startsWith(file) && /^\d{4}-\d\d-\d\d\.json$/.test(f.slice(file.length)) && f.slice(file.length) > "2026-12-2").map((f) => [f.slice(file.length, -5), heldOn(read(path.join(WEB, f)), told)]).filter(([, v]) => v));
+  const count = (file, told) => Object.fromEntries((fs.existsSync(WEB) ? fs.readdirSync(WEB) : []).filter((f) => f.startsWith(file) && counts(f.slice(file.length))).map((f) => [f.slice(file.length, -5), heldOn(read(path.join(WEB, f)), told)]).filter(([, v]) => v));
   const shelf = path.join(DATA, "nar", "live", "held.json"), held = since({ ...(fs.existsSync(shelf) ? read(shelf) : {}), ...count("nar-", (r) => !!r.last?.share) }); if (Object.keys(held).length) fs.writeFileSync(shelf, JSON.stringify(held));
   const team = path.join(DATA, "rivals", "roster.json"), brief = ({ rule, races, bets, hits, stake, back, ready }) => ({ rule, races, bets, hits, stake, back, ready }); // plain は、もとの予想だけで判定していた場合。混ぜたことの影響を見分けるために残す
   const out = { ...score(races, prior("shrink_dev")), daily: daily(races, since(count("day-", (r) => !!r.early))), mix: central(races, fs.existsSync(team) ? read(team).map((o) => o.id) : []), plain: brief(score(races.map((r) => ({ ...r, edge: r.vs?.base ?? r.edge })), prior("shrink_dev"))), nar: { ...score(side.races, prior("shrink_nar")), daily: daily(side.races, held), plain: brief(score(local, prior("shrink_nar"))), mix: { ...side.mix, days: Object.fromEntries(recent) } } }; fs.writeFileSync(path.join(WEB, "forward.json"), JSON.stringify(out));

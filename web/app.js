@@ -36,7 +36,7 @@ import { dataView, courseView, choose as pickData, loadSheet } from "./data.js";
 import { loadMemos, keepMemo, memoOf, draft, dropMemo, backMemo } from "./memo.js";
 import { howView } from "./why.js";
 import { setNotice, noticeView } from "./notice.js";
-import { meet, sendKept } from "./keep.js";
+import { claim, meet, sendKept } from "./keep.js";
 
 const main = document.getElementById("main"), wide = () => matchMedia("(min-width:900px)").matches;
 let area = "race", place = null, message = "", X = null; // 見ている主催と競馬場、操作のあとの案内、開いているレース
@@ -161,6 +161,7 @@ const STAY = { // 出ている案内（message）を残すもの
     e.querySelector("button").onclick = (v) => { v.stopPropagation(); back(d.unfan, was); e.replaceWith(li); }; li.replaceWith(e);
   },
   ics(d) { const v = JSON.parse(d.ics); saveFile(`${v[0]}-${v[1]}.ics`, new Blob([calendar(v)], { type: "text/calendar" })); },
+  async claim(d, b) { b.disabled = true; if (await claim()) return render(); b.disabled = false; say("[data-kept]", "つながりませんでした。もう一度押してください。"); },
   backup() { saveFile(`もしも競馬の控え-${today()}.json`, new Blob([backup()], { type: "application/json" })); say("[data-kept]", "控えを保存しました。"); },
   allin(d, b) { b.previousElementSibling.classList.remove("long"); b.remove(); },
   async racecard(d, b) { b.disabled = true; say("[data-carded]", await send(await raceCard(X), `予想-${X.r.date}-${X.r.course}${X.r.no}R`, "もしも競馬の予想")); b.disabled = false; },

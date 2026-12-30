@@ -117,7 +117,7 @@ uv run python -m keiba.names                # 馬と騎手の日本語名（Wiki
 
 実績の画面の数字を作り直すときは、`node scripts/record.mjs` も動かします。
 
-試験は `uv run pytest -n 6` と `npm test` です。公開の手順は [`docs/DEPLOY.md`](docs/DEPLOY.md)、データの扱いは [`docs/DATA.md`](docs/DATA.md) にあります。
+試験は `uv run pytest -n 6`、`npm test`、`npm run test:screen` です。何をどこで守っているか、足すときの決まりは [`docs/TESTING.md`](docs/TESTING.md) にあります。公開の手順は [`docs/DEPLOY.md`](docs/DEPLOY.md)、データの扱いは [`docs/DATA.md`](docs/DATA.md) にあります。
 
 ## フォルダ
 

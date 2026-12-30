@@ -1,0 +1,78 @@
+// 使う人の操作と、その結果。文言ではなく、数字・残った記録・移動先で確かめるので、言い回しを変えても壊れない。
+// 部品は data-○○ と id で探す。過去に実際に壊れた所には、その番号（PR）を書く。
+import { test, expect, open, ready, healthy, chances, reveal, tap, kept, seed, TODAY, YESTERDAY, RACE } from "./app.js";
+const near = (a, b, gap) => expect(Math.abs(a - b), `${a} と ${b}`).toBeLessThan(gap), sum = (o) => Object.values(o).reduce((a, b) => a + b, 0), best = (o) => Object.entries(o).sort((a, b) => b[1] - a[1])[0][0];
+
+test.describe("予想", () => {
+  test("勝つ確率は、合計が100%になる", async ({ page }) => { const p = await chances(page); expect(Object.keys(p)).toHaveLength(9); near(sum(p), 100, 3); }); // 丸めの分だけずれる
+  test("オッズを入れ直すと確率が変わり、元に戻せる。閉じても残る", async ({ page }) => {
+    const before = await chances(page), no = best(before); await open(page, RACE); const box = page.locator(`#odds input[name="${no}"]`); await (await reveal(box)).fill("99"); await page.locator("#odds button:not([type=button])").click();
+    const after = await chances(page); expect(after[no]).toBeLessThan(before[no]); near(sum(after), 100, 3);
+    await open(page, RACE); await tap(page.locator("[data-reset]")); await expect(page.locator("[data-reset]")).toHaveCount(0); expect(await chances(page)).toEqual(before);
+  });
+  test("補正で上げると、その馬の確率が上がり、すべて戻すと元に戻る", async ({ page }) => {
+    const before = await chances(page), no = Object.keys(before).find((k) => before[k] > 5); await open(page, `${RACE}-tune${no}`); const up = page.locator(`[data-kind="horse3"][data-no="${no}"][data-level="1"]`); await tap(up); await expect(up).toHaveAttribute("aria-pressed", "true");
+    const after = await chances(page); expect(after[no]).toBeGreaterThan(before[no]); near(sum(after), 100, 3); await open(page, `${RACE}-tune`); await page.locator("[data-untune]").click(); await expect(page.locator("[data-untune]")).toHaveCount(0); expect(await chances(page)).toEqual(before);
+  });
+  test("印は1つだけの◎を守り、開き直しても残る", async ({ page }) => {
+    await open(page, `${RACE}-card`); const mark = (no) => page.locator(`[data-mark="${no}"]`); await mark(2).selectOption("◎"); await expect(mark(2)).toHaveValue("◎"); await mark(3).selectOption("◎"); await expect(mark(2)).toHaveValue("○"); await page.reload(); await ready(page); await expect(mark(3)).toHaveValue("◎"); await expect(mark(2)).toHaveValue("○");
+  });
+  test("描き直しても、開いた欄と、入れかけのオッズが残る（PR 45）", async ({ page }) => {
+    await open(page, RACE); const box = page.locator("#odds input").first(); await (await reveal(box)).fill("7.7"); await page.locator("select[data-mark]").first().selectOption("▲"); await expect(page.locator("select[data-mark]").first()).toHaveValue("▲"); await expect(box).toBeVisible(); await expect(box).toHaveValue("7.7");
+  });
+  test("直前オッズが変わると、開いたままの画面の確率も変わる", async ({ page }) => {
+    await page.clock.install({ time: new Date(`${TODAY}T11:03:00+09:00`) }); await open(page, `${RACE}-card`); const cells = () => page.locator("table.card tbody tr").allInnerTexts(), before = await cells();
+    await page.route(`**/live/${TODAY}`, async (r) => { const v = await (await r.fetch()).json(), list = v.races["202612290605"], last = list.at(-1); list.push({ slot: "t05", asOf: "11:04", odds: Object.fromEntries(Object.entries(last.odds).map(([no, o]) => [no, +no % 2 ? o * 3 : o])) }); await r.fulfill({ json: v }); });
+    await page.clock.runFor(125e3); await expect.poll(cells).not.toEqual(before); await healthy(page, "オッズの更新後");
+  });
+  test("終わったレースは、結果を出し、買い目の判定は出さない", async ({ page }) => { await open(page, `race-${YESTERDAY}-202612280611`); await expect(page.locator(".podium > div")).toHaveCount(3); await expect(page.locator(".verdict")).toHaveCount(0); });
+});
+
+test.describe("一覧", () => {
+  test("レースから一覧へ戻ると、そのレースの競馬場のまま（PR 45）", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "広い画面では、一覧とレースを並べて出す"); await open(page, "race"); const second = page.locator("[data-place]").nth(1), name = await second.innerText(); await expect(second).toHaveAttribute("aria-pressed", "false"); await open(page, `race-${TODAY}-202612290911`); await expect(page.locator(".race h1")).toContainText(name); // ほかの画面からのリンクで、2つ目の競馬場のレースを直接開く
+    await page.locator("a.back").click(); await expect(second).toBeVisible(); await expect(second).toHaveAttribute("aria-pressed", "true");
+  });
+  test("載せる期間を過ぎたレースのリンクでも、空の画面にしない", async ({ page }) => { await open(page, "race-2020-01-01-202001010101"); await expect(page.locator(".races a").first()).toBeVisible(); });
+  test("開催日を選ぶと、その日のレースに変わる", async ({ page }) => { await open(page, "race"); await page.locator("[data-day]").selectOption(YESTERDAY); await expect(page).toHaveURL(new RegExp(`race-${YESTERDAY}`)); await expect(page.locator(".races a").first()).toHaveAttribute("href", new RegExp(YESTERDAY)); });
+});
+
+test.describe("買い目と収支", () => {
+  test("記録した買い目が収支に残り、払戻を入れて、消せる", async ({ page }) => {
+    await open(page, RACE); const save = page.locator("[data-save]"), stake = +(await save.getAttribute("data-stake")); await tap(save); await expect.poll(async () => (await kept(page, "wallet"))?.bets.length).toBe(1);
+    expect((await kept(page, "wallet")).bets[0]).toMatchObject({ on: TODAY, stake, back: 0 }); await open(page, "money"); const back = page.locator("[data-back]"); await back.fill("3200"); await back.blur(); await expect.poll(async () => (await kept(page, "wallet")).bets[0].back).toBe(3200);
+    await page.reload(); await ready(page); await expect(page.locator("[data-back]")).toHaveValue("3200"); await page.locator("[data-del]").click(); expect((await kept(page, "wallet")).bets).toHaveLength(1); await page.locator("[data-del]").click(); await expect(page.locator("[data-back]")).toHaveCount(0); // 1回目は確かめるだけ
+  });
+  test("今月の上限を使い切る記録でも、記録したと伝える（PR 42）", async ({ page }) => {
+    await open(page, "home"); await seed(page, "wallet", { limit: 1000, unit: 100, bets: [] }); await open(page, RACE); await tap(page.locator("[data-save]")); await expect.poll(async () => (await kept(page, "wallet")).bets.length).toBe(1); await expect(page.locator("#main [role=status]").filter({ hasText: /\S/ }).first()).toBeInViewport();
+  });
+  test("上限を超える記録はしない", async ({ page }) => {
+    await open(page, RACE); await seed(page, "wallet", { limit: 100, unit: 100, bets: [] }); await tap(page.locator("[data-save]")); await expect(page.locator("#main [role=status]").filter({ hasText: /\S/ }).first()).toBeVisible(); expect((await kept(page, "wallet")).bets).toHaveLength(0);
+  });
+  test("買い目を組み、金額を直し、外せる。点数は選んだ組み合わせと同じ", async ({ page }) => {
+    await open(page, `${RACE}-build`); await page.locator('[data-bt="trio"]').click(); await page.locator('[data-way="box"]').click(); for (const no of [1, 2, 3, 4]) { await page.locator(`#s0-${no}`).check(); await expect(page.locator(`#s0-${no}`)).toBeChecked(); }
+    await page.locator("[data-add]").click(); const stakes = page.locator("[data-stake-at]"); await expect(stakes).toHaveCount(4); // 4頭のボックスは4点
+    await stakes.first().fill("250"); await stakes.first().blur(); await expect(stakes.first()).toHaveValue("200"); await page.reload(); await ready(page); await expect(stakes).toHaveCount(4); await page.locator("[data-drop]").click(); await expect(stakes).toHaveCount(0);
+  });
+});
+
+test.describe("遊ぶ・マイページ", () => {
+  test("腕だめしの5問を解くと、結果が出て、成績に残る", async ({ page }) => {
+    await open(page, "quiz"); for (let i = 0; i < 5; i++) { await expect(page.locator("#quiz")).toHaveAttribute("data-at", `${i}`); await expect(page.locator("#quiz button")).toBeDisabled(); await page.locator("[name=pick]").first().check(); await page.locator("#quiz button").click(); await expect(page.locator(".podium > div")).toHaveCount(3); await page.locator("[data-quiznext]").click(); }
+    await expect(page.locator("[data-quizshare]")).toBeVisible(); expect((await kept(page, "quiz"))[TODAY].picks).toHaveLength(5); await page.reload(); await ready(page); await expect(page.locator("[data-quizshare]")).toBeVisible(); await open(page, "my"); await healthy(page, "#my");
+  });
+  test("これから走るレースの挑戦は、発走前だけ選べる", async ({ page }) => {
+    await open(page, "duel"); const race = page.locator("details[name=duel]").filter({ has: page.locator("input[type=radio]") }).first(); await race.locator("summary").click(); await race.locator("input[type=radio]").first().check(); await expect.poll(async () => Object.keys((await kept(page, "duel"))?.[TODAY]?.picks ?? {}).length).toBe(1);
+    await page.clock.setFixedTime(new Date(`${TODAY}T23:00:00+09:00`)); const was = await kept(page, "duel"); await race.locator("input[type=radio]").nth(1).evaluate((e) => { e.checked = true; e.dispatchEvent(new Event("change", { bubbles: true })); }); await ready(page); expect(await kept(page, "duel")).toEqual(was);
+  });
+  test("推し馬にすると、マイページに出て、外しても戻せる（PR 38・42）", async ({ page }) => {
+    await open(page, `${RACE}-h4`); const star = page.locator("[data-fan]"); await star.click(); await expect(star).toHaveAttribute("aria-pressed", "true"); await open(page, "my"); const mine = page.locator("[data-unfan]"); await expect(mine).toHaveCount(1); await mine.click(); await expect(mine).toHaveCount(0); expect(await kept(page, "fans")).toEqual({});
+    await page.locator(".fans button").first().click(); await expect(mine).toHaveCount(1); expect(Object.keys(await kept(page, "fans"))).toHaveLength(1);
+  });
+  test("控えを保存して、別の端末で戻せる。壊れたファイルは受け取らない", async ({ page, browser, baseURL }) => {
+    await open(page, "my"); const wallet = { limit: 5000, unit: 100, bets: [{ on: TODAY, memo: "てすと", stake: 300, back: 0 }] }; await seed(page, "wallet", wallet); const [file] = await Promise.all([page.waitForEvent("download"), page.locator("[data-backup]").click()]), at = await file.path();
+    await page.evaluate(() => localStorage.clear()); await open(page, "my"); await page.locator("[data-restore]").setInputFiles({ name: "x.json", mimeType: "application/json", buffer: Buffer.from("{}") }); await expect(page.locator("[data-kept]")).toHaveText(/\S/); expect(await kept(page, "wallet")).toBeNull();
+    const text = await (await import("node:fs/promises")).readFile(at); await page.locator("[data-restore]").setInputFiles({ name: "y.json", mimeType: "application/json", buffer: text }); await expect.poll(() => kept(page, "wallet")).toEqual(wallet); await page.waitForEvent("load"); await ready(page);
+  });
+  test("記録を残せない端末でも、画面は動く", async ({ page }) => { await page.addInitScript(() => { Storage.prototype.setItem = () => { throw new Error("full"); }; }); await open(page, `${RACE}-h4`); await page.locator("[data-fan]").click(); await expect(page.locator("#main [role=status]").filter({ hasText: /\S/ }).first()).toBeVisible(); for (const h of [RACE, "my", "money", "quiz"]) { await open(page, h); await healthy(page, `#${h}`); } });
+});

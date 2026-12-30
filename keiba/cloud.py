@@ -202,8 +202,19 @@ def shell(*args: str) -> None:
     subprocess.run(args, cwd=ROOT, check=True)
 
 
-def publish(changed: set | None) -> None:
-    """画面用に書き出す。changed は書き直す開催日で、None なら全部。
+ODD = "地方のデータに問題がある"
+
+
+def sound() -> bool:
+    """公開の前の点検。中央のデータがおかしければ、ここで止まり、前の版が公開されたまま残る。地方だけの問題なら False を返して続ける。"""
+    code = subprocess.run(["node", "scripts/check-data.mjs", str(export.WEB_DATA)], cwd=ROOT).returncode
+    if code not in (0, 3):
+        raise SystemExit("データの点検に通らないので、公開しない")
+    return code == 0
+
+
+def publish(changed: set | None) -> bool:
+    """画面用に書き出す。changed は書き直す開催日で、None なら全部。地方のデータに問題があれば False を返す。
 
     実績とペースは、過去の検証から作った動かない数字なので、保存してあるものを使う。
     """
@@ -215,8 +226,10 @@ def publish(changed: set | None) -> None:
     for path in (DATA_DIR / "nar" / "web").glob("*.json"):
         shutil.copy(path, export.WEB_DATA / path.name)
     shell("node", "scripts/forward.mjs")  # 発走前に出した予想と買い目の採点
+    good = sound()
     shutil.rmtree(DATA_DIR / "pages", ignore_errors=True)
     shutil.copytree(export.WEB_DATA, DATA_DIR / "pages", ignore=shutil.ignore_patterns("nar-*"))  # 地方の分は nar/web に持つ
+    return good
 
 
 def local(store, manifest: dict, now: datetime) -> bool:
@@ -241,9 +254,32 @@ def study(store, manifest: dict, todo: str | None, now: datetime) -> None:
     save(store, manifest, ["models"] if made else [])
 
 
-def run(store, dry: bool) -> int:
+def beat(store, ok: bool, trouble: list[str]) -> None:
+    """動いた時刻と、うまくいかなかったことを残す。サイトの /health が出し、毎日の見張り（scripts/watch.mjs）が読む。誰でも見られるので、細かい理由は書かない。"""
+    try:
+        store.put("health", json.dumps({"at": f"{datetime.now():%Y-%m-%dT%H:%M:%S}+09:00", "ok": ok and not trouble, "trouble": trouble}, ensure_ascii=False).encode())
+    except Exception as e:
+        print(f"動いた時刻を残せない: {type(e).__name__}: {e}", flush=True)
+
+
+def watched(store) -> int:
+    """run を動かし、終わり方を残す。"""
+    trouble: list[str] = []
+    try:
+        status = run(store, False, trouble)
+    except BaseException:
+        beat(store, False, [*trouble, "更新が途中で止まった"])
+        raise
+    beat(store, status == 0, trouble if status == 0 else [*trouble, "取得を拒否された"])
+    return status
+
+
+def run(store, dry: bool, trouble: list[str] | None = None) -> int:
+    trouble = [] if trouble is None else trouble
     now, commit = datetime.now(), os.environ.get("WORKERS_CI_COMMIT_SHA", "")
     manifest = load(store)
+    if manifest.get("odd"):  # 前に公開した地方のデータの問題。次に公開して直るまで、知らせ続ける
+        trouble.append(ODD)
     again = manifest.get("waiting") or (bool(commit) and commit != manifest.get("commit"))  # 前回の公開が終わっていないか、コードが変わった
     results: list[str] = []
     day, status, client, todo = None, 0, None, None
@@ -268,9 +304,12 @@ def run(store, dry: bool) -> int:
     for keys in manifest["groups"].values():
         unpack(fetch(store, keys), DATA_DIR)
     asked, away = away, away and local(store, manifest, now)
+    if asked and not away:
+        trouble.append("地方の更新に失敗した")
     try:
         take_results(client, results, now)
         if day and not take_cards(client, day):
+            trouble.append("中央の出馬表を取れない")
             day = None
     except FetchBlocked as e:  # 途中で拒否されたら、取得はそこでやめ、いまある分だけで続ける
         print(f"取得を拒否された: {e}", flush=True)
@@ -296,7 +335,10 @@ def run(store, dry: bool) -> int:
     manifest["films"] = films
     manifest["waiting"] = True  # 公開まで終わらなければ、次の回に公開からやり直す
     save(store, manifest, [*(["tables"] if results else []), *(["forecasts"] if day or told else []), *(["live"] if live else []), *(["nar"] if away else [])])
-    publish(changed)
+    trouble[:] = [v for v in trouble if v != ODD]
+    manifest["odd"] = not publish(changed)
+    if manifest["odd"]:
+        trouble.append(ODD)
     shell("npm", "run", "deploy")
     manifest |= {"waiting": False, "commit": commit or manifest.get("commit")}
     save(store, manifest, ["pages", *(["nar"] if away else [])])  # 地方は、採点の控え（scored.json）が増えている
@@ -373,7 +415,7 @@ def main() -> int:
     parser.add_argument("--first", action="store_true", help="send で、保存場所が空のときに付ける")
     args = parser.parse_args()
     if args.step == "run":
-        return run(Store(), args.dry)
+        return run(Store(), True) if args.dry else watched(Store())
     if args.step == "send":
         send(Store(), args.first)
     else:

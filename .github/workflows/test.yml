@@ -1,0 +1,71 @@
+# 品質チェック。push のたびに動く。main で全部に通ると、その版に印（refs/checked/main）を付け、
+# 公開の処理（scripts/cloud.sh）は、印の付いた版だけを公開する。詳しくは docs/TESTING.md
+name: 品質チェック
+on:
+  push:
+    branches: ["**"]
+permissions:
+  contents: read
+concurrency: # 続けて push したら、新しい方だけを確かめる
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  web:
+    name: 計算と配り方
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+  python:
+    name: 予想とデータ
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with: { enable-cache: false }
+      - run: uv run --frozen pytest -q -n auto
+  screen:
+    name: 画面（${{ matrix.name }}）
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container: mcr.microsoft.com/playwright:v1.63.0-noble # ブラウザの入った箱。版は e2e/package.json の Playwright とそろえる
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: iPhoneのSafariと同じ部品, project: iphone, three: true }
+          - { name: Androidの大きさ, project: android }
+          - { name: パソコンの大きさ, project: pc, three: true }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version-file: .nvmrc, cache: npm, cache-dependency-path: e2e/package-lock.json }
+      - run: npm ci --no-audit --no-fund
+        working-directory: e2e
+      - run: npx playwright test --project=${{ matrix.project }} pages flows login
+        working-directory: e2e
+      - run: npx playwright test --project=${{ matrix.project }} --workers=1 three
+        if: matrix.three
+        working-directory: e2e
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with: { name: "${{ matrix.project }}", path: e2e/playwright-report, retention-days: 7 }
+  mark:
+    name: 公開してよい印
+    needs: [web, python, screen]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v5
+      - env:
+          KIND: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')) && 'failed' || 'checked' }}
+        run: |
+          tip="$(git ls-remote origin refs/heads/main)" # 読めなければ、ここで失敗にする
+          if [ "${tip%%[[:space:]]*}" != "$GITHUB_SHA" ]; then echo "もっと新しい版があるので、印を付けない"; exit 0; fi # 古い回をやり直しても、前の版に戻さない
+          git push --force origin "HEAD:refs/$KIND/main" || { git push origin ":refs/$KIND/main"; git push origin "HEAD:refs/$KIND/main"; } # 動かせないときは、付け直す

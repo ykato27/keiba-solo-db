@@ -4,6 +4,7 @@ import { GAP, NarDay, parseDay } from "./narday.js";
 import { jst, postAt } from "./raceday.js";
 import { pack } from "./zip.test.js";
 
+console.log = () => {}; // 試す側の出力が、Nodeの試験の通信に混ざると、まれに「Unable to deserialize cloned data」で失敗する
 const DAY = "2027-01-05", ID = (n, c = "44") => `20270105${c}${String(n).padStart(2, "0")}`;
 const csv = (rows) => "\ufeff競馬場,競走年月日,レース番号,賭式,番号1,番号2,番号3,オッズ,オッズ（最大）,人気\n" + rows.map((r) => r.join(",")).join("\n");
 const race = (course, no, odds = "2.4") => [[course, "20270105", no, "単勝", 1, "", "", odds, "", 1], [course, "20270105", no, "単勝", 2, "", "", "0.0", "", ""], [course, "20270105", no, "馬複", 12, 3, "", "15.5", "", 4], [course, "20270105", no, "３連単", 12, 3, 1, "99.9", "", 9], [course, "20270105", no, "複勝", 1, "", "", "1.1", "1.5", 1]];

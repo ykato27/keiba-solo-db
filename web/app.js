@@ -98,7 +98,7 @@ async function races(hash) {
   return (top) => {
     jot(cards, day, cal); const now = cards.find((r) => r.id === id) || (wide() ? cards.find((r) => r.course === place) || cards[0] : null), courses = coursesOf(cards);
     X = now && Object.assign(context(now, day, cal, info), { rule, mates: cards.filter((r) => r.course === now.course), here: courses, voice: voiceOf(now, voices) }); if (id && now) place = now.course; else if (!courses.includes(place)) place = now?.course ?? courses[0];
-    swap(`<div class="shell ${id ? "open" : ""}"><div class="list">${listView({ area, place, days: ix.days, day, cards, now })}</div><div class="race">${X ? raceView(X, view, message) : ""}</div></div>`, top);
+    swap(`<div class="shell ${id && now ? "open" : ""}"><div class="list">${listView({ area, place, days: ix.days, day, cards, now })}</div><div class="race">${X ? raceView(X, view, message) : ""}</div></div>`, top);
   };
 }
 const GROUP = { nar: "race", quiz: "play", duel: "play", classic: "play", fanfare: "play", oracle: "play", start: "home", how: "race", record: "my", guide: "my", money: "my" }; // 下の並びで、どの見出しを選んだ形にするか

@@ -37,7 +37,8 @@ Cloudflareの中で動くので、Macの電源は関係ありません。無料�
 - 途中で止まったときは、次の回に続きから直します。
 - 取得を拒否されたとき（403・429）は、そこで取得をやめ、失敗として記録します。名乗りや経路を変えて続けません。
 - 動いた記録は、Cloudflareの画面の Workers & Pages → kaidoki-keiba → Deployments → View build history で見られます。
-- `main` に push したときも、同じ処理で公開されます。
+- `main` に push したときも、同じ処理で公開されます。GitHubの品質チェックに通るまで待つので、公開まで10分ほどかかります。通らない版は公開しません（[`TESTING.md`](TESTING.md)）。
+- 終わり方は `/health` に残り、GitHubの見張りが毎日確かめます。
 
 ### 最初の1回の設定
 

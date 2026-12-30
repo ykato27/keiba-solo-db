@@ -66,6 +66,13 @@ async function wake(env) {
   if (!response.ok) throw new Error(`更新を始められない（${response.status}）`);
 }
 
+// 毎日の更新が動いたか。見張り（scripts/watch.mjs）が合言葉なしで読むので、時刻と日付だけを出し、レースの中身は出さない
+async function health(env) {
+  const page = async (name) => { try { return await (await env.ASSETS.fetch(new Request(`https://assets.local/data/${name}.json`))).json(); } catch { return null; } };
+  const [ran, race, nar] = await Promise.all([env.STATE.get("health", "json").catch(() => null), page("index"), page("nar-index")]);
+  return reply(200, JSON.stringify({ at: ran?.at ?? null, ok: ran?.ok ?? null, trouble: ran?.trouble ?? [], race: race?.days?.[0]?.date ?? null, next: race?.next?.[0] ?? null, nar: nar?.days?.[0]?.date ?? null }), "application/json");
+}
+
 const MORNING = "40 23 * * *"; // 8:40の合図。wrangler.jsonc の crons と同じ文字にする
 const ask = (box, path) => box.get(box.idFromName("odds")).fetch(`https://odds.local${path}`);
 
@@ -81,6 +88,7 @@ export default {
     if (read && url.pathname === "/move.js") return asset(request, env, "no-store"); // 記録を移すだけの部品なので、合言葉の前でも配る
     if (read && url.pathname === (old ? "/" : "/move")) return moving(old);
     if (old) return reply(read ? 301 : 303, "", "text/plain", { Location: read ? HOME + url.pathname + url.search : `${HOME}/` });
+    if (read && url.pathname === "/health") return health(env);
     if (url.pathname === "/login" && request.method === "POST") {
       const who = request.headers.get("CF-Connecting-IP") || "unknown";
       // 接続元ごとに数える。全体で数えると、誰かの間違いでほかの人まで入れなくなる

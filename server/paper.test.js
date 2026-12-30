@@ -60,5 +60,16 @@ test("みんなの開いた日を読めるのは本人だけ。友人には自�
   const me = await enter("a-word"), hana = await enter("b-word"); for (const word of ["c-word", "x", KEY]) assert.equal((await login(word)).status, 403, word); // 招待の仕組みで、本人の合言葉は足せない
   assert.equal((await ask("")).status, 401); assert.equal((await ask("", "POST")).status, 401); assert.equal((await ask(hana, "DELETE")).status, 405); assert.equal((await ask(hana, "POST")).status, 204);
   assert.deepEqual(await (await ask(hana)).json(), { owner: false, people: [{ id: "hana", days: [DAY] }] }); assert.deepEqual(await (await ask(me)).json(), { owner: true, people: [{ id: "me", days: [] }, { id: "hana", days: [DAY] }] });
+  for (const v of ["合言葉: b-word", "B-word"]) assert.equal((await login(v)).status, 403, v); // 自分で決めた形の合言葉は、書いたとおりだけを通す
   delete env.WORD_hana; assert.equal((await ask(hana)).status, 401); assert.equal((await ask(me)).status, 200); // 招待をやめると、すぐ入れなくなる。ほかの人はそのまま
+});
+test("止めた人は、前の合言葉でも入れない。前からの友人も1人だけ止められる", async () => {
+  const SECRET = "s".repeat(64), KEY = "a".repeat(64), HOME = "https://kaidoki-keiba.pages.dev", env = { ...world().env, SECRET, LOGIN_LIMIT: { limit: async () => ({ success: true }) }, WORDS: JSON.stringify({ me: await sign(SECRET, "word:mine"), friend: await sign(SECRET, "word:old") }) };
+  const login = (word) => worker.fetch(new Request(`${HOME}/login`, { method: "POST", body: new URLSearchParams({ word }) }), env), old = (await login("old")).headers.get("Set-Cookie").split(";")[0], open = async () => (await worker.fetch(new Request(`${HOME}/seen`, { headers: { Cookie: old } }), env)).status; assert.equal(await open(), 200);
+  env.WORD_friend = `${KEY}.${await sign(KEY, "word:abcd-efgh-2345")}`; assert.equal(await open(), 401); assert.equal((await login("old")).status, 403); for (const w of ["abcd-efgh-2345", "合言葉: Abcd-efgh-2345 合言葉はあなた専用です。"]) assert.equal((await login(w)).status, 303, w);
+  env.WORD_friend = "壊れた値"; assert.equal((await login("old")).status, 403); delete env.WORD_friend; env.OFF_friend = "1"; env.OFF_me = "1"; assert.equal((await login("old")).status, 403); assert.equal(await open(), 401); assert.equal((await login("mine")).status, 303);
+});
+test("開いた日を残せないときは、成功と言わない", async () => {
+  const SECRET = "s".repeat(64), HOME = "https://kaidoki-keiba.pages.dev", env = { SECRET, LOGIN_LIMIT: { limit: async () => ({ success: true }) }, WORDS: JSON.stringify({ me: await sign(SECRET, "word:mine") }), PAPER: { idFromName: (n) => n, get: () => ({ fetch: async () => Response.json({ error: "" }, { status: 409 }) }) } };
+  const Cookie = (await worker.fetch(new Request(`${HOME}/login`, { method: "POST", body: new URLSearchParams({ word: "mine" }) }), env)).headers.get("Set-Cookie").split(";")[0]; for (const method of ["GET", "POST"]) assert.equal((await worker.fetch(new Request(`${HOME}/seen`, { method, headers: { Cookie } }), env)).status, 502);
 });

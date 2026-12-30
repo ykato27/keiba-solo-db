@@ -15,9 +15,9 @@ export const often = (days, weeks) => countIn(days, weeks).filter(Boolean).lengt
 let told = null, sent = null;
 export function tellOpen() {
   const d = today(); if (document.hidden || sent === d) return told; sent = d;
-  return (told = fetch("seen", { method: "POST" }).then((r) => { if (!r.ok) throw new Error(); }).catch(() => { sent = null; })); // 送れなければ、次に見えたときに送り直す
+  return (told = fetch("seen", { method: "POST", signal: AbortSignal.timeout(3000) }).then((r) => { if (!r.ok) throw new Error(); }).catch(() => { sent = null; })); // 送れなければ、次に見えたときに送り直す
 }
-export async function loadVisits() { await tellOpen(); const r = await fetch("seen"); if (!r.ok) throw new Error(`開いた日（${r.status}）`); return r.json(); }
+export async function loadVisits() { await tellOpen(); const r = await fetch("seen", { signal: AbortSignal.timeout(3000) }); if (!r.ok) throw new Error(`開いた日（${r.status}）`); return r.json(); }
 
 const RULE = "合言葉ごとに、サイトを開いた日を数えています。どのページを見たかは記録しません。";
 export function visitsLine(v) { // マイページに出す欄。読めないときも、数えていることは出す
@@ -26,11 +26,12 @@ export function visitsLine(v) { // マイページに出す欄。読めないと
 }
 function monthTable(month, friends, me, now) {
   const weeks = weeksOf(month), row = (name, days) => `<tr><td>${name}</td>${countIn(days, weeks).map((c, i) => `<td class="right n">${c || (weeks[i] > now ? "" : "–")}</td>`).join("")}</tr>`;
-  return `${friends.length ? `<p>${weeks.length}週のうち${GOAL}週以上開いた友人は、${friends.length}人中<b class="n">${friends.filter((p) => often(p.days, weeks)).length}</b>人です。</p>` : ""}<div class="scroll"><table class="data visits"><thead><tr><th>合言葉</th>${weeks.map((w) => `<th class="right n">${slash(w)}〜</th>`).join("")}</tr></thead><tbody>${friends.map((p) => row(esc(p.id), p.days)).join("")}${me ? row("自分", me.days) : ""}</tbody></table></div>`;
+  const at = weeks.indexOf(monday(now)) + 1; // 途中の月は、いま何週目かを添える
+  return `${friends.length ? `<p>${weeks.length}週のうち${GOAL}週以上開いた友人は、${friends.length}人中<b class="n">${friends.filter((p) => often(p.days, weeks)).length}</b>人です。${at ? `いまは${at}週目です。` : ""}</p>` : ""}<div class="scroll"><table class="data visits"><thead><tr><th>名前</th>${weeks.map((w) => `<th class="right n">${slash(w)}〜</th>`).join("")}</tr></thead><tbody>${friends.map((p) => row(esc(p.id), p.days)).join("")}${me ? row("自分", me.days) : ""}</tbody></table></div>`;
 }
 export function visitsView({ owner, people }, now = today()) {
   const me = people.find((p) => p.id === "me" || !owner), friends = people.filter((p) => p !== me), months = [...new Set([now, ...people.flatMap((p) => p.days)].map(monthOf))].sort().reverse(), name = (m) => `${m.slice(0, 4)}年${+m.slice(5)}月`;
   return `<div class="page"><h1>開いた日</h1><p class="sub">${RULE}</p>
-  <section><h2>${name(months[0])}</h2>${owner && !friends.length ? `<p>友人の合言葉は、まだありません。</p>` : ""}${monthTable(months[0], friends, me, now)}<p class="sub">数字は、月曜から日曜までに開いた日数です。</p></section>
+  <section><h2>${name(months[0])}</h2>${owner && !friends.length ? `<p>友人の合言葉は、まだありません。</p>` : ""}${monthTable(months[0], friends, me, now)}<p class="sub">数字は、月曜から日曜までに開いた日数です。月をまたぐ週は、日数の多い方の月に入れます。</p></section>
   ${months.slice(1).map((m) => `<details class="fold"><summary>${name(m)}</summary>${monthTable(m, friends, me, now)}</details>`).join("")}</div>`;
 }

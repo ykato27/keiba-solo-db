@@ -1,5 +1,5 @@
 // 競馬アプリの見本を、合言葉を知っている人にだけ配る。
-// WORDS は最初に決めた人（scripts/set-words.mjs）、WORD_○○ はあとから1人ずつ足した人（scripts/invite.mjs）。
+// WORDS は最初に決めた人（scripts/set-words.mjs）、WORD_○○ はあとから1人ずつ足した人、OFF_○○ は止めた人（scripts/invite.mjs）。
 // 設定が1つでも抜けていれば、何も見せずに 503 を返す。
 import { HOME } from "../web/move.js";
 import { collect, shown } from "./voices.js";
@@ -53,7 +53,9 @@ async function asset(request, env, cache) {
 
 export const OWNER = "me"; // サイトを作った人の記号。みんなの開いた日を見られるのは、この人だけ
 function config(env) { // { 記号: 合言葉のハッシュ }。招待した人の分は「その人だけの鍵.ハッシュ」
-  try { const words = JSON.parse(env.WORDS); for (const [k, v] of Object.entries(env)) { const id = /^WORD_([a-z]+)$/.exec(k)?.[1]; if (id && id !== OWNER && /^[0-9a-f]{64}\.[0-9a-f]{64}$/.test(v)) words[id] = v; } return env.SECRET?.length >= 32 && env.LOGIN_LIMIT && Object.keys(words).length ? words : null; } catch { return null; }
+  try { const words = JSON.parse(env.WORDS); for (const [k, v] of Object.entries(env)) { const id = /^WORD_([a-z]+)$/.exec(k)?.[1]; if (!id || id === OWNER) continue; delete words[id]; if (/^[0-9a-f]{64}\.[0-9a-f]{64}$/.test(v)) words[id] = v; } // WORDS に同じ記号があっても、前の合言葉は使わせない
+    for (const k of Object.keys(env)) if (k.startsWith("OFF_") && k !== `OFF_${OWNER}`) delete words[k.slice(4)];
+    return env.SECRET?.length >= 32 && env.LOGIN_LIMIT && Object.keys(words).length ? words : null; } catch { return null; }
 }
 async function member(request, env, words, now) { // 入っている人の名前。入っていなければ null
   const raw = (request.headers.get("Cookie") || "").split(/;\s*/).find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1), [name, until, mark] = (raw || "").split(".");
@@ -87,10 +89,11 @@ async function bets(request, env, name, path) {
 
 // 開いた日。数えるのは画面が見えたときの知らせ（POST）だけ。友人に返すのは、自分の分だけ
 async function visits(request, env, name, words) {
-  if (request.method === "POST") { await paper(env, name, "/seen", { method: "POST" }); return reply(204, null); }
+  if (request.method === "POST") return (await paper(env, name, "/seen", { method: "POST" })).ok ? reply(204, null) : reply(502, "記録できませんでした。");
   if (request.method !== "GET") return reply(405, "この操作はできません。");
   const owner = name === OWNER, ids = owner ? Object.keys(words) : [name];
-  return reply(200, JSON.stringify({ owner, people: await Promise.all(ids.map(async (id) => ({ id, days: (await (await paper(env, id, "/seen")).json()).days }))) }), "application/json");
+  const people = await Promise.all(ids.map(async (id) => { const r = await paper(env, id, "/seen"); return r.ok && { id, days: (await r.json()).days }; }));
+  return people.every(Boolean) ? reply(200, JSON.stringify({ owner, people }), "application/json") : reply(502, "読めませんでした。");
 }
 
 const MORNING = "40 23 * * *", NIGHT = "*/30 16-19 * * *"; // 8:40の合図と、夜の学習の合図。wrangler.jsonc の crons と同じ文字にする
@@ -119,7 +122,8 @@ export default {
       if (!(await env.LOGIN_LIMIT.limit({ key: `ip:${origin(who)}` })).success) return reply(429, page("間違いが続いたため、止めています。1分待ってから入れてください。"), "text/html");
       if (Number(request.headers.get("Content-Length") || 0) > 2000) return reply(413, "入力が長すぎます。");
       const word = String((await request.formData().catch(() => new FormData())).get("word") || "").normalize("NFKC").trim(), mark = await sign(env.SECRET, `word:${word}`);
-      let found = null; for (const [name, saved] of Object.entries(words)) { const [key, own] = saved.split("."); if (same(own ? await sign(key, `word:${word}`) : mark, own ?? saved)) found = name; }
+      const sent = /[a-z2-9]{4}(-[a-z2-9]{4}){2}/.exec(word.toLowerCase())?.[0] ?? word; // 招待の文から写したとき、前後の文字や先頭の大文字が混ざっていても通す
+      let found = null; for (const [name, saved] of Object.entries(words)) { const [key, own] = saved.split("."); if (same(own ? await sign(key, `word:${sent}`) : mark, own ?? saved)) found = name; }
       if (!found) return reply(403, page("合言葉が違います。"), "text/html");
       const until = now + DAYS * 864e5;
       return reply(303, "", "text/plain", { Location: "/", "Set-Cookie": `${COOKIE}=${found}.${until}.${await sign(env.SECRET, `session:${found}:${until}:${words[found]}`)}; Path=/; Max-Age=${DAYS * 86400}; HttpOnly; Secure; SameSite=Lax` });

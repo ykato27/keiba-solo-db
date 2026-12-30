@@ -105,7 +105,7 @@ async function render(top) {
   try { const draw = await (PAGE[tab] ?? races)(hash); if (late()) return; draw(top); message = ""; } // 案内は1回だけ出す。オッズの更新で描き直したときに、もう一度出さない
   catch (e) { if (late()) return; main.innerHTML = `<p class="empty">データを読み込めませんでした。${esc(e.message)}<br><button class="btn" data-retry style="margin-top:12px">もう一度読み込む</button></p>`; }
   const title = (main.querySelector(".race h1") ?? main.querySelector(":scope > .page h1, :scope > h1"))?.textContent.replace(/\s+/g, " ").trim(); document.title = title && tab !== "home" ? `${title}｜もしも競馬` : "もしも競馬";
-  if (top) { scrollTo(0, top === true ? 0 : top.y); main.focus({ preventScroll: true }); }
+  if (top) { scrollTo(0, top === true ? 0 : top.y); if (top === true && /-tune\d+$/.test(hash)) main.querySelector(".adjust [open]")?.scrollIntoView({ block: "center" }); main.focus({ preventScroll: true }); }
   if (top === true) toHorse();
   keepUp(); // 補正した予想を、発走前に残す
 }

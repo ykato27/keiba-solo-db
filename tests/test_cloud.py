@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -269,6 +270,30 @@ def test_点検は_中央の問題なら止め_地方だけの問題なら知ら
             cloud.sound()
     else:
         assert cloud.sound() is good
+
+
+def test_通信の失敗では_この仕組みを入れる前の版に戻さない(repo, tmp_path):
+    ids, mark, go = repo
+    mark("checked", "a")
+    real = shutil.which("git")
+    (tmp_path / "bin/git").write_text(f'#!/bin/bash\n[ "$1" = fetch ] && [ "${{@: -1}}" = refs/checked/main ] && exit 128\nexec {real} "$@"\n')
+    (tmp_path / "bin/git").chmod(0o755)
+    out = go(KEIBA_FIRST=ids["b"])
+    assert out.returncode != 0 and "動いた版" not in out.stdout
+
+
+def test_地方のデータの問題は_次に公開して直るまで知らせ続ける(world):
+    store, _, at, patch = world
+    seen = lambda: json.loads(store.kept["health"])["trouble"]
+    patch.setattr(cloud, "publish", lambda changed: False)
+    at(2026, 12, 26, 17, 45)
+    assert json.loads(store.get("manifest"))["odd"]
+    cloud.watched(store)
+    assert seen() == [cloud.ODD], "公開するものがない回でも消さない"
+    patch.setattr(cloud, "publish", lambda changed: True)
+    patch.setenv("WORKERS_CI_COMMIT_SHA", "b")
+    cloud.watched(store)
+    assert seen() == []
 
 
 def test_急ぐときは_品質チェックを待たずに公開できる(repo):

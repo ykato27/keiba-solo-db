@@ -202,6 +202,9 @@ def shell(*args: str) -> None:
     subprocess.run(args, cwd=ROOT, check=True)
 
 
+ODD = "地方のデータに問題がある"
+
+
 def sound() -> bool:
     """公開の前の点検。中央のデータがおかしければ、ここで止まり、前の版が公開されたまま残る。地方だけの問題なら False を返して続ける。"""
     code = subprocess.run(["node", "scripts/check-data.mjs", str(export.WEB_DATA)], cwd=ROOT).returncode
@@ -275,6 +278,8 @@ def run(store, dry: bool, trouble: list[str] | None = None) -> int:
     trouble = [] if trouble is None else trouble
     now, commit = datetime.now(), os.environ.get("WORKERS_CI_COMMIT_SHA", "")
     manifest = load(store)
+    if manifest.get("odd"):  # 前に公開した地方のデータの問題。次に公開して直るまで、知らせ続ける
+        trouble.append(ODD)
     again = manifest.get("waiting") or (bool(commit) and commit != manifest.get("commit"))  # 前回の公開が終わっていないか、コードが変わった
     results: list[str] = []
     day, status, client, todo = None, 0, None, None
@@ -330,8 +335,10 @@ def run(store, dry: bool, trouble: list[str] | None = None) -> int:
     manifest["films"] = films
     manifest["waiting"] = True  # 公開まで終わらなければ、次の回に公開からやり直す
     save(store, manifest, [*(["tables"] if results else []), *(["forecasts"] if day or told else []), *(["live"] if live else []), *(["nar"] if away else [])])
-    if not publish(changed):
-        trouble.append("地方のデータに問題がある")
+    trouble[:] = [v for v in trouble if v != ODD]
+    manifest["odd"] = not publish(changed)
+    if manifest["odd"]:
+        trouble.append(ODD)
     shell("npm", "run", "deploy")
     manifest |= {"waiting": False, "commit": commit or manifest.get("commit")}
     save(store, manifest, ["pages", *(["nar"] if away else [])])  # 地方は、採点の控え（scored.json）が増えている

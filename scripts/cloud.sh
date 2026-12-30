@@ -23,6 +23,16 @@ passed() {
   done
 }
 
+# 最後に通った版を取る。FIRST を使うのは、印がないと確かめられたときだけ。通信の失敗なら、やり直してもだめなら止まる
+fallback() {
+  local seen
+  if git fetch -q --depth 1 "$ORIGIN" refs/checked/main; then return 0; fi
+  seen="$(git ls-remote "$ORIGIN" refs/checked/main)"
+  if [ -z "$seen" ]; then git fetch -q --depth 1 "$ORIGIN" "$FIRST"; return; fi
+  sleep "${KEIBA_PAUSE:-15}"
+  git fetch -q --depth 1 "$ORIGIN" refs/checked/main
+}
+
 # 途中で別の版に入れ替えるので、全体を関数にして、先に読み終える
 main() {
   if [ "${WORKERS_CI_BRANCH:-main}" != main ]; then echo "main 以外のブランチは公開しない"; exit 0; fi
@@ -31,7 +41,7 @@ main() {
   export WORKERS_CI_COMMIT_SHA="$(git rev-parse HEAD 2>/dev/null || echo "${WORKERS_CI_COMMIT_SHA:-}")"
   local held="" status=0 newer=""
   if [ "${KEIBA_STEP:-run}" = run ] && [ "${KEIBA_GATE:-on}" != off ] && ! passed "$WORKERS_CI_COMMIT_SHA"; then # 急ぐときは、ビルドの変数 KEIBA_GATE を off にすると待たずに公開する
-    git fetch -q --depth 1 "$ORIGIN" refs/checked/main || git fetch -q --depth 1 "$ORIGIN" "$FIRST"
+    fallback
     held="$WORKERS_CI_COMMIT_SHA"
     git checkout -q --detach FETCH_HEAD
     export WORKERS_CI_COMMIT_SHA="$(git rev-parse HEAD)"

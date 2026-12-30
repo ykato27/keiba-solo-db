@@ -26,6 +26,9 @@ for (const [name, file, change] of [
   ["馬主の名前が入っている", "horses-2026-12-29", (v) => { Object.values(v)[0].owner = "名前"; }],
   ["馬の近走が欠けている", "horses-2026-12-29", (v) => { delete v[Object.keys(v)[0]]; }],
   ["開催日の並びが違う", "index", (v) => { v.days.reverse(); }],
+  ["どのレースも、1頭ずつ予想が欠けている", TODAY, (v) => { v.forEach((r) => { delete r.horses[0].edge; }); }],
+  ["どの馬の着順も読めない", DONE, (v) => { v.forEach((r) => r.horses.forEach((h) => { h.finish = null; })); }],
+  ["レースの形が違う", TODAY, (v) => { v[0] = null; }],
   ["確率の係数がない", "record", (v) => { delete v.cal; }],
   ["買うかを決める値がない", "forward", (v) => { v.rule.s = null; }],
   ["シミュレーションの係数が足りない", "pace", (v) => { delete v.edge["芝/短/良"]; }],
@@ -38,5 +41,6 @@ for (const [name, kind, file, change] of [
   ["払戻が0円", "note", DONE, (v) => { v[0].pay.win = { [Object.keys(v[0].pay.win)[0]]: 0 }; }],
   ["地方のファイルが欠けている", "nar", "nar-2026-12-29", () => null],
   ["地方のファイルが途中で切れている", "nar", "nar-2026-12-29", () => '[{"id":'],
+  ["地方のレースの形が違う", "nar", "nar-2026-12-29", (v) => { v[0] = null; }],
   ["地方のオッズが0になっている", "nar", "nar-2026-12-29", (v) => { v[0].horses[0].odds = 0; }],
 ]) test(`知らせるが、止めない: ${name}`, () => { const found = broken(file, change); assert.deepEqual(found.bad, []); assert.notDeepEqual(found[kind], []); });

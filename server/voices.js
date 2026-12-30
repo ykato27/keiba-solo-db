@@ -48,7 +48,7 @@ export function check(raw) { // 決まりを守っていない答えは使わな
 }
 async function read(ai, text) {
   for (let i = 0; i < 2; i++) {
-    const r = await ai.run(MODEL, { messages: [{ role: "system", content: ORDER }, { role: "user", content: `コメント:\n${text}` }], max_completion_tokens: 1500, temperature: i ? .7 : .2, chat_template_kwargs: { enable_thinking: false } });
+    const r = await ai.run(MODEL, { messages: [{ role: "system", content: ORDER }, { role: "user", content: `コメント:\n${text}` }], max_completion_tokens: 800, temperature: i ? .7 : .2, chat_template_kwargs: { enable_thinking: false } });
     const got = check(r?.choices?.[0]?.message?.content ?? r?.response); if (got) return got;
   }
   return null;

@@ -67,16 +67,18 @@ def blocks(page: bytes) -> list[tuple[str, str]]:
         name, _, rest = part.partition("</a>")
         name = " ".join(html.fromstring(f"<i>{name}</i>").text_content().split())
         text = " ".join(html.fromstring(f"<div>{rest}</div>").text_content().split())
+        name = re.sub(r"\s*\(.*", "", name)  # 見出しに性別と年齢まで入っているページがある
         said = " ".join(re.findall(r"“([^“]+?)”", text))
         if name and said:
             out.append((name, said))
     return out
 
 
-def hide(text: str, names: list[str]) -> str:
+def hide(text: str, horses: list[str], jockeys: list[str]) -> str:
     """AIが知っている結果を思い出さないように、出走馬・騎手の名前と、年を伏せる。"""
-    for name in sorted(names, key=len, reverse=True):
-        text = re.sub(re.escape(name), "the horse", text, flags=re.I)
+    swap = {n: "that horse" for n in horses} | {n: "the jockey" for j in jockeys for n in (j, j.split()[-1])}
+    for name in sorted(swap, key=len, reverse=True):
+        text = re.sub(rf"\b{re.escape(name)}\b", swap[name], text)  # 大文字と小文字は区別する（武騎手の Take と、動詞の take）
     return re.sub(r"\b20[12]\d\b", "that year", text)
 
 
@@ -92,13 +94,12 @@ def texts() -> None:
         near = runners[(runners["day"] >= day) & (runners["day"] <= day + pd.Timedelta(days=5))]
         keys = {re.sub(r"[^a-z]", "", n.lower()): t for n, t in said}
         hit = near[near["key"].isin(keys)].groupby("race_id").size()
-        if hit.empty or hit.max() < 4:
+        if hit.empty or hit.max() < max(2, .6 * len(said)):
             lost.append((path.name, len(said)))
             continue
         race = near[near["race_id"] == hit.idxmax()]
-        hidden = list(race["horse_name"]) + list(race["jockey"].dropna()) + [j.split()[-1] for j in race["jockey"].dropna()]
         for r in race[race["key"].isin(keys)].itertuples():
-            rows.append({"race_id": r.race_id, "horse_no": r.horse_no, "page": path.name, "text": hide(keys[r.key], hidden)})
+            rows.append({"race_id": r.race_id, "horse_no": r.horse_no, "page": path.name, "text": hide(keys[r.key], list(race["horse_name"]), list(race["jockey"].dropna()))})
     # 同じレースに2回出たときは、つなぐ
     out = pd.DataFrame(rows).groupby(["race_id", "horse_no"], as_index=False).agg(text=("text", " ".join))
     out.to_parquet(HOME / "texts.parquet", index=False)
@@ -125,9 +126,13 @@ def ask(comments: list[str], name: str = MODEL, batch: int = 16) -> np.ndarray:
 
 
 def read() -> None:
-    frame = pd.read_parquet(HOME / "texts.parquet")
-    frame["score"] = ask(frame["text"].tolist())
-    frame.drop(columns="text").to_parquet(HOME / "scores.parquet", index=False)
+    frame, path = pd.read_parquet(HOME / "texts.parquet"), HOME / "scores.parquet"
+    done = pd.read_parquet(path) if path.exists() else pd.DataFrame(columns=["text", "score"])
+    todo = sorted(set(frame["text"]) - set(done["text"]))
+    for i in range(0, len(todo), 320):  # 途中で止まっても、続きから読む
+        part = todo[i : i + 320]
+        done = pd.concat([done, pd.DataFrame({"text": part, "score": ask(part)})], ignore_index=True)
+        done.to_parquet(path, index=False)
 
 
 def stages(frame: pd.DataFrame, depth: int) -> list[tuple[np.ndarray, int]]:
@@ -172,7 +177,7 @@ def fit(X: np.ndarray, picks) -> tuple[np.ndarray, np.ndarray]:
 
 
 def prepare() -> pd.DataFrame:
-    scores = pd.read_parquet(HOME / "scores.parquet")
+    scores = pd.read_parquet(HOME / "texts.parquet").merge(pd.read_parquet(HOME / "scores.parquet").drop_duplicates("text"), on="text", validate="m:1").drop(columns="text")
     runners = pd.read_parquet(DATA_DIR / "runners.parquet")
     frame = runners[runners["race_id"].isin(scores["race_id"]) & (runners["odds"] > 0) & runners["finish_pos"].notna()]
     frame = frame.merge(scores, on=["race_id", "horse_no"], how="left").reset_index(drop=True)

@@ -2,6 +2,7 @@
 
 - index.json / day-*.json / horses-*.json: 2025年12月から今日までの全レース。発走前の予想（upcoming.py）があれば、それを優先する
 - classic.json / classic-horses.json: 映像のある名レース（一覧は classics.json）
+- data.json / course-*.json / sheet-*.json: 「データ」の画面が読む集計（stats.py）。失敗しても、ほかの書き出しは続ける
 - 実績の集計用の record_input.json は手元のデータの置き場に作り、scripts/record.mjs が読む
 
 2026年1月1日〜12月20日は、最後の確認に1回だけ使うために残してある。1レースずつの予想と結果は載せるが、まとめた成績は計算しない
@@ -18,7 +19,7 @@ import secrets
 import numpy as np
 import pandas as pd
 
-from keiba import graded, quiz, table, why
+from keiba import graded, quiz, stats, table, why
 from keiba.paths import DATA_DIR, ROOT
 from keiba.upcoming import OUT as FORECASTS
 
@@ -114,7 +115,7 @@ def past_runs(history: pd.DataFrame, races: pd.DataFrame, date: str) -> list:
     out = []
     for k in history[history["date"] < date].sort_values("date", ascending=False).itertuples():
         race, timed = races.loc[k.race_id], pd.notna(k.time_s)
-        corners = [int(x) for x in (k.corner3, k.corner4) if pd.notna(x)] or [int(k.field // 2)]
+        corners = [int(x) for x in (getattr(k, f"corner{i}", None) for i in (1, 2, 3, 4)) if pd.notna(x)] or [int(k.field // 2)]
         out.append([k.date, race["course"], int(race["race_no"]), surface(race["surface"]), int(race["distance"]), GOING[race["going"]], int(k.field),
                     int(k.finish_pos), int(k.popularity), float(k.odds), float(k.time_s) if timed else 0,
                     round(max(0, k.time_s - k.best), 1) if timed else 0, corners, k.jockey, float(k.carried)])
@@ -179,6 +180,22 @@ def coming(dates: list[str], last: str) -> list[str]:
     return sorted(d for d in [*dates, *(d for d in OPENING if d > max(dates, default=""))] if d > last)[:12]
 
 
+def numbers(races, runners, ahead, horses, days: list[str], looks: dict, only: set | None) -> None:
+    """「データ」の集計。ここで失敗しても予想の公開は止めず、前に作った数字のまま続ける。"""
+    stats.TROUBLE.clear()
+    try:
+        made: dict = {}
+        if only is not None:  # 前に作れなかった日と、この集計を足す前の日も、一緒に作る
+            only = only | {d for d in sorted(days, reverse=True)[:stats.SHEETS] if not (WEB_DATA / f"sheet-{d}.json").exists()}
+        gone = stats.others(pd.read_parquet(DATA_DIR / "races.parquet", columns=["race_id", "date", "course", "race_no", "jump", "distance"]), pd.read_parquet(DATA_DIR / "runners.parquet", columns=["race_id", "horse_id", "finish_pos", "odds"]))
+        stats.build(races, runners, ahead, horses, days, looks.get("name", {}), gone, made.__setitem__, only)
+        for name, value in made.items():  # 途中で失敗したときに、新旧が混ざらないよう、最後にまとめて書く
+            write(name, value)
+    except Exception as e:
+        stats.TROUBLE.append("データの集計に失敗した")
+        print(f"データの集計に失敗した: {type(e).__name__}: {e}", flush=True)
+
+
 def main(only: set | None = None) -> None:
     """only に開催日（YYYY-MM-DD）を渡すと、その日だけを書き直し、ほかの日と名レースは、いまあるものを残す。"""
     races, runners, payouts, ahead, horses = load()
@@ -215,6 +232,7 @@ def main(only: set | None = None) -> None:
     sets = quiz.pick(runners, races["title"], END)
     dates = [f"{d[:4]}-{d[4:6]}-{d[6:]}" for d in json.loads(CALENDAR.read_text())] if CALENDAR.exists() else []
     write("index", {"quiz": len(sets), "next": coming(dates, max(days)), "days": [{"date": d, **({"ahead": True} if d in set(ahead["date"]) else {})} for d in days]})
+    numbers(races, runners, ahead, horses, days, looks, only)
     if only is not None:
         return print(f"{sorted(only)} を書き直した。全{len(days)}開催日")
 

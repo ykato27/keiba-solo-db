@@ -14,6 +14,7 @@
   - 見えない所は推測しない。レース中の写真を、パドックの写真より優先する。パドックの写真だけの馬は、画面にそう書く。
   - ブリンカーと目を覆う網は、写真では穴と見分けにくいので載せない。
 - 馬の日本語名は [Wikidata](https://www.wikidata.org/)（CC0）、騎手の日本語名は日本語版Wikipediaの読みから引きます（`keiba/names.py`）。見つからない名前は、英語の登録名のまま出します。英語から機械的に直すことはしません。
+- 種牡馬と調教師の日本語名も Wikidata から引き、見つからない調教師は、手で確かめた表（`keiba/names.py` の `BARN`）で補います。
 - 重賞の日本語名は、手で作った対応表（`keiba/graded.py`）です。
 - コースの形、スタンド、池、木立、建物は [OpenStreetMap](https://www.openstreetmap.org/copyright)（© OpenStreetMap contributors、ODbL）、坂と山並みは[国土地理院の標高タイル](https://maps.gsi.go.jp/development/ichiran.html)を加工しています。`web/course/` のデータを使うときは、同じ表示が必要です。
 - 動きの測定には、著作権の切れたマイブリッジの連続写真（1887年）だけを使います。体格の測定に使った写真（ダノンプラチナ、CC BY-SA 3.0）は、寸法を読み取っただけで、画像も輪郭もリポジトリに入れません。

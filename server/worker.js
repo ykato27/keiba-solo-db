@@ -96,6 +96,12 @@ async function visits(request, env, name, words) {
   return people.every(Boolean) ? reply(200, JSON.stringify({ owner, people }), "application/json") : reply(502, "読めませんでした。");
 }
 
+async function memos(request, env, name) {
+  if (request.method !== "GET" && request.method !== "PUT") return reply(405, "この操作はできません。");
+  const body = request.method === "PUT" ? await request.text() : undefined; if (body?.length > 3000) return reply(413, "入力が長すぎます。");
+  const r = await paper(env, name, "/memos", { method: request.method, body }); return reply(r.status, await r.text(), "application/json");
+}
+
 const MORNING = "40 23 * * *", NIGHT = "*/30 16-19 * * *"; // 8:40の合図と、夜の学習の合図。wrangler.jsonc の crons と同じ文字にする
 // 夜の学習（keiba/study.py）。することが残っているときだけ起こす。何もない夜は、無料枠の時間を使わない
 async function study(env) { if ((await env.STATE.get("study", "json"))?.todo) await wake(env); }
@@ -131,6 +137,7 @@ export default {
     const name = await member(request, env, words, now); if (!name) return url.pathname === "/" || url.pathname === "/login" ? reply(401, page(), "text/html") : reply(401, "合言葉が必要です。");
     if (url.pathname === "/seen") return visits(request, env, name, words);
     if (url.pathname.startsWith("/paper/")) return bets(request, env, name, url.pathname.slice(6));
+    if (url.pathname === "/memos") return memos(request, env, name);
     if (!read) return reply(405, "この操作はできません。");
     const live = url.pathname.match(/^\/(live|nar)(\/\d{4}-\d\d-\d\d(?:\/\d{12})?)$/); if (live) return reply(200, await (await ask(live[1] === "nar" ? env.NARDAY : env.RACEDAY, live[2])).text(), "application/json"); // 直前オッズ。中央は /live、地方は /nar
     if (url.pathname === "/voices") return reply(200, await shown(env), "application/json"); // 陣営のコメントの要点

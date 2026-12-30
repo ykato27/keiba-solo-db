@@ -59,8 +59,8 @@ export async function quizPick(day, at, no) {
 export const quizNext = () => { shown = null; };
 export const words = (day, t) => `競馬の腕だめし ${slash(day)}　${marks(t.me.m)}　${t.me.hits}/5的中（サイトの予想は${t.ours.hits}/5）\n同じ5問に挑戦: ${HOME}/#quiz-${day}`;
 export async function quizShare(day) {
-  const t = tally(await sets(day), answers(day)), tone = ["#a3a196", "#c9962e", "#4f6b2f"], c = await sheet(1200, 675, (g, text) => { text(`競馬の腕だめし　${monthDay(day)}`, 56, 100, { size: 40, head: true }); text(`${t.me.hits}`, 56, 330, { size: 190, num: true, color: "#a84b2b" }); text("/5 的中", 190, 330, { size: 60, head: true });
-    t.me.m.forEach((v, i) => { const x = 560 + i * 112; g.fillStyle = tone[v]; g.beginPath(); g.roundRect(x, 206, 96, 96, 16); g.fill(); text("×△○"[v], x + 48, 276, { size: 56, weight: 700, color: "#fff", align: "center" }); });
-    text(`サイトの予想は${t.ours.hits}/5、1番人気は${t.crowd.hits}/5`, 56, 440, { size: 34, color: "#65645d" }); text("あなたは何問当たる？", 56, 520, { size: 44, head: true }); });
+  const t = tally(await sets(day), answers(day)), tone = ["#87938a", "#b9dcc7", "#7d5600"], c = await sheet(1200, 675, (g, text) => { text(`競馬の腕だめし　${monthDay(day)}`, 56, 100, { size: 40, head: true }); text(`${t.me.hits}`, 56, 330, { size: 190, num: true, color: "#17653f" }); text("/5 的中", 190, 330, { size: 60, head: true });
+    t.me.m.forEach((v, i) => { const x = 560 + i * 112; g.fillStyle = tone[v]; g.beginPath(); g.roundRect(x, 206, 96, 96, 16); g.fill(); text("×△○"[v], x + 48, 276, { size: 56, weight: 700, color: v === 1 ? "#141816" : "#fff", align: "center" }); });
+    text(`サイトの予想は${t.ours.hits}/5、1番人気は${t.crowd.hits}/5`, 56, 440, { size: 34, color: "#59635c" }); text("あなたは何問当たる？", 56, 520, { size: 44, head: true }); });
   return send(c, `腕だめし${day}`, words(day, t), `#quiz-${day}`);
 }

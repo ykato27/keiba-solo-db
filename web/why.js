@@ -56,8 +56,8 @@ export function howView(I) {
     <li><b>見落としの分だけ、確率を上げ下げする。</b><br>例えばオッズの評価が10%の馬を1.1倍に見直すと、約11%になります。</li></ol></section>
   <section><h2>どのデータが、どれだけ影響するか</h2><p class="sub">${I.period[0].slice(0, 4)}年${+I.period[0].slice(5, 7)}月〜${I.period[1].slice(0, 4)}年${+I.period[1].slice(5, 7)}月の平地${I.races.toLocaleString("ja-JP")}レースを、それより前のレースだけで学んだAIに予想させて測りました。「動かす幅」は、そのデータを見ることで、1頭の勝つ見込みが平均で何%上か下に動くかです。</p>
   <ul class="kindlist">${all.map((g) => `<li><h3>${g.name}</h3><p class="wide"><i style="--v:${(g.move / most * 100).toFixed(1)}"></i>${n(`±${pct(g.move, 1)}`)}</p><p class="sub">${g.what}</p></li>`).join("")}</ul></section></div>
-  <div><section class="prose"><h2>動かした結果、当たりやすくなったか</h2><p>勝った馬に付けた確率は、オッズだけの予想より平均で${lift(I.gain)}高くなりました（95%の範囲は${lift(I.gain_ci[0])}〜${lift(I.gain_ci[1])}）。良くなってはいますが、わずかです。</p>
-  <p>${clear.length ? `内訳を見ると、役に立ったと言えるのは${clear.map((g) => `「${g.name}」（${lift(g.gain)}）`).join("、")}です。${vague.length ? `${vague.map((g) => `「${g.name}」`).join("、")}は、確率を動かしてはいますが、当たりやすくなったとまでは言えません。` : ""}` : "データごとに分けると差が小さく、どれが役に立ったとまでは言えません。"}</p>
+  <div><section class="prose"><h2>動かした結果、当たりやすくなったか</h2><p>勝った馬に付けた確率は、オッズだけの予想より平均で${lift(I.gain)}高くなりました。10%の馬なら${(10 * Math.exp(I.gain)).toFixed(1)}%になる差です（95%の範囲は${lift(I.gain_ci[0])}〜${lift(I.gain_ci[1])}）。良くなってはいますが、わずかです。</p>
+  <p>${clear.length ? `内訳を見ると、上積みが見えたのは${clear.map((g) => `「${g.name}」（${lift(g.gain)}）`).join("、")}です。${vague.length ? `${vague.map((g) => `「${g.name}」`).join("、")}は、確率を動かしてはいますが、当たりやすくなったとまでは言えません。` : ""}10のまとまりを同時に見ているので、1つずつの差は目安です。` : "データごとに分けると差が小さく、どれが役に立ったとまでは言えません。"}</p>
   <p>予想の1番手が勝った割合は${pct(I.hit.model, 1)}、1番人気が勝った割合は${pct(I.hit.market, 1)}でした。この期間のレースは予想の改良にも使ったので、実際より良く見えている可能性があります。続けて買うと減ることは、<a href="#record">検証の結果</a>で確かめられます。</p></section>
   <section class="prose"><h2>AIが見ていないもの</h2><ul><li>馬体重とその増減、パドックでの様子</li><li>調教の内容</li><li>調教師や騎手のコメント。G1など大きなレースでは要点を読めるので、感じたことを「補正」で足せます</li><li>当日の天気と馬場。馬場は2日前までの開催から借り（なければ良）、天気は晴れとして計算します</li><li>同じ日の、前のレースの傾向</li></ul></section>
   <section class="prose"><h2>信じるか、自分で直すかの目安</h2><dl>

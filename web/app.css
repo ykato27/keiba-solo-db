@@ -239,6 +239,6 @@ button.filmlink{width:100%;border:0;font:inherit;text-align:left;cursor:pointer}
 
 /* 自分の補正 */
 .plus{color:var(--good)}.minus{color:var(--bad)}
-.adjust{list-style:none;padding:0;margin-top:12px}.adjust li{display:grid;grid-template-columns:1fr 260px;gap:0 24px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.adjust .horse2{border:0;min-height:52px}.was{white-space:nowrap}.feel3{max-width:320px}.feel3 [data-feel="1"][aria-pressed=true]{color:var(--good)}.feel3 [data-feel="-1"][aria-pressed=true]{color:var(--bad)}.clue span{display:inline-block}
+.adjust{list-style:none;padding:0;margin-top:12px}.adjust li{display:grid;grid-template-columns:1fr 260px;gap:0 24px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.adjust .horse2{border:0;min-height:52px}.was{white-space:nowrap}.feel3{max-width:320px}.feel3 [data-feel="1"][aria-pressed=true]{color:var(--good)}.feel3 [data-feel="-1"][aria-pressed=true]{color:var(--bad)}.tunehead .btn{flex:none}.clue span{display:inline-block}
 .tuneone{margin:16px 0 4px}.tuneone p:first-child{margin-bottom:6px}.tuneone .sub{margin-top:8px}
 @media(max-width:700px){.adjust li{grid-template-columns:1fr;padding:4px 0 14px}.adjust .feel3{max-width:none}}

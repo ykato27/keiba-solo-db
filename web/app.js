@@ -132,6 +132,7 @@ const STAY = { // 出ている案内（message）を残すもの
     const ix = await loadDays(area), day = X?.day || ix.days[0], c = (await loadCards(area, day.date)).find((r) => r.course === d.place); location.hash = `${area}-${day.date}-${c.id}`;
   },
 };
+const FIRST = ".adjust [aria-pressed=true]"; // 押したボタンが消えるときに、次に選ぶ場所
 function retune(all, sel) { picked.type = null; if (!saveTunes(all)) message = "この端末では補正を保存できません。"; return again(sel); }
 const PRESS = { // 案内を消してから動くもの
   type(d) { picked.type = d.type || null; return showAt(".lead"); },
@@ -139,8 +140,8 @@ const PRESS = { // 案内を消してから動くもの
   reset(d, b, m) { m.odds = null; return again(); },
   unmine(d, b, m) { m.mine = {}; return again(); },
   feel: (d, b) => retune(chooseFeel(X.hs[X.at.get(+d.no)], X.r.course, +d.feel), `#${b.id}`),
-  untune: () => retune(forget(X.hs, X.r.course)),
-  unold: () => retune(dropOld()),
+  untune: () => retune(forget(X.hs, X.r.course), FIRST),
+  unold: () => retune(dropOld(), FIRST),
   bt(d, b, m) { setKind(m, d.bt); return again(`[data-bt="${d.bt}"]`); },
   way(d, b, m) { setWay(m, d.way); return again(`[data-way="${d.way}"]`); },
   clear(d, b, m) { clear(m); return again("[data-clear]"); },

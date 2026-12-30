@@ -18,13 +18,13 @@ export const picker = (h, course, all = tunes()) => `<div class="seg feel3" role
 // 選ぶときの手がかり。この競馬場と、ほかの競馬場で、3着以内に入った回数
 export function clue(h, course) {
   if (!h.rec) return ""; const sum = (a) => a.reduce((x, y) => x + y, 0), top = (a) => a[0] + a[1] + a[2], here = h.rec.course, n = sum(here), m = sum(h.rec.all) - n;
-  const place = n ? `3着以内は${esc(course)}で${n}回中${top(here)}回` : `${esc(course)}は初めて`;
+  const place = n ? `3着以内は${esc(course)}で${n}回中${top(here)}回` : `${esc(course)}での記録はなし`;
   return m ? `<span>${place}、</span><span>ほかで${m}回中${top(h.rec.all) - top(here)}回</span>` : place;
 }
 export function tuneView(x, open, kept = "") { // kept は、発走前に残した予想の説明（ledger.js）
   const { b, hs, r } = x, all = tunes(), small = (v) => pct(v, 1), at = esc(r.course);
   if (!open) return `<h2>自分の補正</h2><p class="sub">補正は、これから走るレースの予想にだけ反映します。結果を知ってから直すと、当たったように見えてしまうためです。</p>`;
-  return `<div class="lead"><h2>${at}が得意な馬、苦手な馬</h2>${pulls(hs, r.course, all) ? `<button class="btn line small" data-untune>すべて「ふつう」に戻す</button>` : ""}</div>
-  <p class="sub">選ぶと、その馬の勝つ見込みを約2割動かして、予想と買い目を計算し直します。過去の着順はサイトの予想に入っているので、前が詰まって負けたなど、着順では分からない理由がある馬だけを選んでください。その馬が次に${at}で走るときにも残ります。</p>${kept && `<p class="sub">${kept}</p>`}${hasOld(all) ? `<p class="sub mineon">以前に付けた馬・騎手・相性の補正は、予想に入れるのをやめました。<button class="btn line small" data-unold>以前の補正を消す</button></p>` : ""}
+  return `<div class="lead tunehead"><h2>${at}が得意な馬、苦手な馬</h2>${pulls(hs, r.course, all) ? `<button class="btn line small" data-untune>すべて戻す</button>` : ""}</div>
+  <p class="sub">選ぶと、勝つ確率が10%の馬なら、得意で約12%、苦手で約8%になり、予想と買い目を計算し直します。過去の着順はサイトの予想に入っています。急な坂や右回りが合いそうなど、着順では分からない理由がある馬だけを選んでください。その馬が次に${at}で走るときにも残ります。</p>${kept && `<p class="sub">${kept}</p>`}${hasOld(all) ? `<p class="sub mineon">以前に付けた馬・騎手・相性の補正は、予想に入れるのをやめました。発走前のレースに残していた、以前の補正の予想も、記録から外しています。<button class="btn line small" data-unold>以前の補正を消す</button></p>` : ""}
   <ol class="adjust">${b.site.map((_, i) => i).sort((i, j) => b.site[j] - b.site[i]).map((i) => { const h = hs[i], was = b.site[i], now = b.p[i]; return `<li><div class="horse2 plain">${cap(h)}<span class="name">${nm(h)}<small class="clue">${clue(h, r.course)}</small></span><span class="n was">${small(was)}${Math.abs(now - was) >= 5e-4 ? ` → <b class="${!feel(all, h, r.course) ? "" : now > was ? "plus" : "minus"}">${small(now)}</b>` : ""}</span></div>${picker(h, r.course, all)}</li>`; }).join("")}</ol>`;
 }

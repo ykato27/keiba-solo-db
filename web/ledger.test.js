@@ -46,6 +46,10 @@ test("控えから戻すとき、形の違う記録は受け取らない", () =>
   assert.ok(L.ledgerOk(read())); const k = { area: "race", day: DAY, time: "10:00", place: "中山1R", on: DAY, at: "9:20", p: { 1: [.5, .6] } }; assert.ok(L.ledgerOk({ a: k }));
   for (const bad of [{ area: "x" }, { day: "a" }, { p: null }, { p: { 1: [2, .1] } }, { res: { ratio: -1 } }, { place: 3 }]) assert.equal(L.ledgerOk({ a: { ...k, ...bad } }), false);
 });
+test("前の補正の予想は、発走前のレースなら外し、発走したレースなら残す", () => {
+  kept.clear(); tune({ jockey: { J1: 5 } }); const { by, ...old } = { by: "course", area: "race", day: DAY, time: "10:00", place: "中山1R", on: DAY, at: "9:20", p: { 1: [.5, .6], 2: [.5, .4] } }; kept.set("ledger", JSON.stringify({ "202701040601": old }));
+  L.jot([race()], day, cal, after); assert.deepEqual(read(), { "202701040601": old }); L.jot([race()], day, cal, before); assert.deepEqual(read(), {}); assert.ok(kept.get("tune").includes("J1"));
+});
 test("前の補正の記録は消さず、いまの成績には混ぜない", () => {
   const row = (by, ratio, day) => ({ ...(by && { by }), area: "race", day, time: "10:00", place: "中山1R", on: day, at: "9:20", res: { ratio, site: .1, mine: .1, hit: [true, false], win: { no: 1, frame: 1, name: "H" } } }), all = { a: row(null, 30, "2027-01-01"), b: row("course", 1.1, "2027-01-02") };
   assert.equal(L.total(all).call, null); assert.equal(L.total(all).done.length, 1); assert.equal(L.total(all, null).done.length, 1); assert.ok(L.ledgerOk(all)); assert.equal(L.ledgerOk({ a: row("x", 1, "2027-01-01") }), false);

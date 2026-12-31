@@ -1,0 +1,62 @@
+# 使っている部品に、知られている弱点がないかの点検（scripts/parts.mjs）。毎週月曜の朝と、部品を変えて push したときに動く。
+# 新しい弱点は、こちらが何も変えなくても見つかるので、公開の関門（test.yml）には入れず、Issue で知らせる。
+name: 部品の点検
+on:
+  schedule:
+    - cron: "23 22 * * 0" # 日本時間の月曜 7:23 ごろ
+  push:
+    branches: ["**"]
+    paths: ["package-lock.json", "e2e/package-lock.json", "uv.lock", "scripts/parts.mjs", ".github/workflows/parts.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: parts-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  look:
+    name: 知られている弱点を調べる
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      status: ${{ steps.look.outputs.status }}
+      found: ${{ steps.look.outputs.found }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with: { node-version-file: .nvmrc }
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with: { enable-cache: false, version: 0.14.0 }
+      - id: look
+        run: |
+          status=0; node scripts/parts.mjs > found.txt || status=$?
+          cat found.txt
+          end="end-$(openssl rand -hex 16)"
+          { echo "status=$status"; echo "found<<$end"; cat found.txt; echo "$end"; } >> "$GITHUB_OUTPUT"
+          if [ "$status" = 1 ] && [ "$GITHUB_EVENT_NAME" = push ]; then exit 1; fi # 部品を変えた人に、その場で知らせる
+          if [ "$status" -gt 1 ]; then exit "$status"; fi # 調べられなかった。弱点がないとはみなさない
+  tell:
+    name: Issue で知らせる
+    needs: look
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { issues: write } # 書き込める権限は、外の部品を動かさないこの仕事にだけ渡す
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: 使っている部品に弱点が見つかりました
+      STATUS: ${{ needs.look.outputs.status }}
+      FOUND: ${{ needs.look.outputs.found }}
+    steps:
+      - run: |
+          open=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
+          if [ "$STATUS" = 0 ]; then
+            if [ -n "$open" ]; then gh issue close "$open" --comment "直りました。"; fi
+            exit 0
+          fi
+          printf '%s\n\n直し方は [docs/SECURITY.md](https://github.com/%s/blob/main/docs/SECURITY.md#部品の弱点が知らされたら) にあります。\n' "$FOUND" "$GH_REPO" > body.md
+          if [ -z "$open" ]; then gh issue create --title "$TITLE" --body-file body.md --assignee "$GITHUB_REPOSITORY_OWNER"; exit 0; fi
+          last=$(gh issue view "$open" --json body,comments --jq '.comments[-1].body // .body')
+          if [ "$last" != "$(cat body.md)" ]; then gh issue comment "$open" --body-file body.md; fi # 同じ中身は、くり返し知らせない

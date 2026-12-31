@@ -20,10 +20,11 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TITLE: サイトの毎日の更新に問題があります
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with: { node-version-file: .nvmrc }
-      - run: gh api -X PUT "repos/$GH_REPO/actions/workflows/watch.yml/enable" || true # 60日間 push がないと GitHub が見張りを止めるので、動くたびに有効にし直す
+      - run: for f in watch parts; do gh api -X PUT "repos/$GH_REPO/actions/workflows/$f.yml/enable" || true; done # 60日間 push がないと GitHub が見張りを止めるので、動くたびに有効にし直す
       - run: |
           status=0; node scripts/watch.mjs > found.txt || status=$?
           cat found.txt

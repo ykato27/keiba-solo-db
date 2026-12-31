@@ -51,8 +51,8 @@ main() {
   fi
   mkdir -p "$KEIBA_DATA_DIR"
   # Cloudflareの自動の準備は、使わない torch まで入れて4分以上かかるので切ってある（SKIP_DEPENDENCY_INSTALL）。必要なものだけをここで入れる
-  if [ -n "$held" ] || [ ! -d node_modules/wrangler ]; then npm ci --no-audit --no-fund; fi
-  command -v uv > /dev/null || pip install -q uv
+  if [ -n "$held" ] || [ ! -d node_modules/wrangler ]; then npm ci --ignore-scripts --no-audit --no-fund; fi # 公開の鍵がある所なので、部品が入れるときに動かす処理は止める
+  command -v uv > /dev/null || pip install -q uv==0.14.0 # 版を決めておく。上げるときは .github/workflows/test.yml もそろえる
   uv run --frozen --no-default-groups python -u -m keiba.cloud "${KEIBA_STEP:-run}" || status=$?  # ビルドの変数 KEIBA_STEP を check にすると予行になる
   if [ -n "$held" ] && [ -z "$newer" ]; then echo "新しい版 ${held:0:7} は公開していない。GitHubの品質チェックを確かめる"; exit 1; fi
   exit "$status"

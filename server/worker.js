@@ -17,6 +17,8 @@ const HEADERS = {
   "Cross-Origin-Opener-Policy": "same-origin", // ほかのサイトに別ウィンドウで開かれても、操作されないようにする
   "X-Robots-Tag": "noindex, nofollow",
   "Strict-Transport-Security": "max-age=31536000",
+  "Cross-Origin-Resource-Policy": "same-origin", // ほかのサイトの画面に、画像や部品として読み込ませない
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()", // 使わない機能は、画面の中の部品にも使わせない
 };
 const COOKIE = "__Host-keiba", DAYS = 30, RENEW = 29, enc = new TextEncoder();
 const hex = (b) => [...new Uint8Array(b)].map((v) => v.toString(16).padStart(2, "0")).join("");
@@ -38,6 +40,16 @@ export function origin(ip) {
   const all = tail === undefined ? a : [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill("0"), ...b];
   return all.slice(0, 4).map((v) => v.replace(/^0+(?=.)/, "")).join(":");
 }
+
+// 届いた文を、上限の文字数まで読む。長さの申告（Content-Length）がなくても、上限を超えた所で読むのをやめて null を返す
+async function take(request, most) {
+  const cap = most * 4, parts = []; if (Number(request.headers.get("Content-Length")) > cap) return null; let size = 0; const from = request.body?.getReader(); // UTF-8 は1文字が4バイトまで
+  while (from) { const { done, value } = await from.read(); if (done) break; if ((size += value.length) > cap) { await from.cancel(); return null; } parts.push(value); }
+  const text = await new Blob(parts).text(); return text.length > most ? null : text;
+}
+// ほかのサイトの画面から送られた書き込みか。ブラウザが必ず付ける印で見分ける。印のない古いブラウザは、ログインの印の SameSite が守る
+const foreign = (request) => !["same-origin", "none", null].includes(request.headers.get("Sec-Fetch-Site"));
+const caller = (request) => origin(request.headers.get("CF-Connecting-IP") || "unknown");
 
 const reply = (status, body, type = "text/plain", extra = {}) => new Response(body, { status, headers: { ...HEADERS, "Content-Type": `${type}; charset=utf-8`, "Cache-Control": "no-store", ...extra } });
 const page = (note = "") => `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>合言葉を入力</title>
@@ -86,7 +98,7 @@ const paper = (env, name, path, init) => env.PAPER.get(env.PAPER.idFromName(`mem
 async function bets(request, env, name, path) {
   if (request.method === "GET" && path === "/list") return reply(200, await (await paper(env, name, path)).text(), "application/json");
   if (!["PUT", "DELETE"].includes(request.method) || !/^\/(race|nar)\/\d{4}-\d\d-\d\d\/\d{12}$/.test(path)) return reply(405, "この操作はできません。");
-  const body = request.method === "PUT" ? await request.text() : undefined; if (body?.length > 20000) return reply(413, "入力が長すぎます。");
+  const body = request.method === "PUT" ? await take(request, 20000) : undefined; if (body === null) return reply(413, "入力が長すぎます。");
   const r = await paper(env, name, path, { method: request.method, body }); return reply(r.status, await r.text(), "application/json");
 }
 
@@ -101,7 +113,7 @@ async function visits(request, env, name, words) {
 
 async function memos(request, env, name) {
   if (request.method !== "GET" && request.method !== "PUT") return reply(405, "この操作はできません。");
-  const body = request.method === "PUT" ? await request.text() : undefined; if (body?.length > 3000) return reply(413, "入力が長すぎます。");
+  const body = request.method === "PUT" ? await take(request, 3000) : undefined; if (body === null) return reply(413, "入力が長すぎます。");
   const r = await paper(env, name, "/memos", { method: request.method, body }); return reply(r.status, await r.text(), "application/json");
 }
 
@@ -109,7 +121,7 @@ async function memos(request, env, name) {
 async function kept(request, env, name) {
   if (request.method === "GET") return reply(200, JSON.stringify({ who: name, ...(await (await paper(env, name, "/kept")).json()) }), "application/json");
   if (request.method !== "PUT") return reply(405, "この操作はできません。"); if (request.headers.get("X-Who") !== name) return reply(409, JSON.stringify({ who: name }), "application/json");
-  const body = await request.text(); if (body.length > 5e5) return reply(413, "入力が長すぎます。"); const r = await paper(env, name, "/kept", { method: "PUT", body }); return reply(r.status, await r.text(), "application/json");
+  const body = await take(request, 5e5); if (body === null) return reply(413, "入力が長すぎます。"); const r = await paper(env, name, "/kept", { method: "PUT", body }); return reply(r.status, await r.text(), "application/json");
 }
 
 // 週末の予想の知らせ。送り先は、受け取ると決めた本人の分だけを読み書きできる
@@ -117,7 +129,7 @@ const keys = async (env) => (await env.PAPER.get(env.PAPER.idFromName("keys:push
 async function push(request, env, name) {
   if (request.method === "GET") { const { list } = await (await paper(env, name, "/push")).json(); return reply(200, JSON.stringify({ key: (await keys(env)).open, list }), "application/json"); }
   if (!["PUT", "DELETE"].includes(request.method)) return reply(405, "この操作はできません。");
-  const body = await request.text(); if (body.length > 3000) return reply(413, "入力が長すぎます。"); const r = await paper(env, name, "/push", { method: request.method, body }); return reply(r.status, await r.text(), "application/json");
+  const body = await take(request, 3000); if (body === null) return reply(413, "入力が長すぎます。"); const r = await paper(env, name, "/push", { method: request.method, body }); return reply(r.status, await r.text(), "application/json");
 }
 
 const MORNING = "40 23 * * *", NIGHT = "*/30 0,9,12,16-19 * * *"; // 8:40の合図と、見回り（9時・18時・21時台）と夜の学習（1:00〜4:30）の合図。wrangler.jsonc の crons と同じ文字にする
@@ -146,13 +158,13 @@ export default {
     if (read && url.pathname === "/move.js") return asset(request, env, "no-store"); // 記録を移すだけの部品なので、合言葉の前でも配る
     if (read && url.pathname === (old ? "/" : "/move")) return moving(old);
     if (old) return reply(read ? 301 : 303, "", "text/plain", { Location: read ? HOME + url.pathname + url.search : `${HOME}/` });
-    if (read && url.pathname === "/health") return health(env);
+    if (!read && foreign(request)) return reply(403, "ほかのサイトからの操作は受け付けません。");
+    if (read && url.pathname === "/health") return (await env.LOGIN_LIMIT.limit({ key: `health:${caller(request)}` })).success ? health(env) : reply(429, "1分待ってから開いてください。"); // 合言葉なしで開けるので、くり返し開いて無料枠を使い切られないようにする
     if (url.pathname === "/login" && request.method === "POST") {
-      const who = request.headers.get("CF-Connecting-IP") || "unknown";
       // 接続元ごとに数える。全体で数えると、誰かの間違いでほかの人まで入れなくなる
-      if (!(await env.LOGIN_LIMIT.limit({ key: `ip:${origin(who)}` })).success) return reply(429, page("間違いが続いたため、止めています。1分待ってから入れてください。"), "text/html");
-      if (Number(request.headers.get("Content-Length") || 0) > 2000) return reply(413, "入力が長すぎます。");
-      const word = String((await request.formData().catch(() => new FormData())).get("word") || "").normalize("NFKC").trim(), mark = await sign(env.SECRET, `word:${word}`);
+      if (!(await env.LOGIN_LIMIT.limit({ key: `ip:${caller(request)}` })).success) return reply(429, page("間違いが続いたため、止めています。1分待ってから入れてください。"), "text/html");
+      const form = await take(request, 2000); if (form === null) return reply(413, "入力が長すぎます。");
+      const word = (new URLSearchParams(form).get("word") ?? "").normalize("NFKC").trim(), mark = await sign(env.SECRET, `word:${word}`);
       const sent = /[a-z2-9]{4}(-[a-z2-9]{4}){2}/.exec(word.toLowerCase())?.[0] ?? word; // 招待の文から写したとき、前後の文字や先頭の大文字が混ざっていても通す
       let found = null; for (const [name, saved] of Object.entries(words)) { const [key, own] = saved.split("."); if (same(own ? await sign(key, `word:${sent}`) : mark, own ?? saved)) found = name; }
       if (!found) return reply(403, page("合言葉が違います。"), "text/html");

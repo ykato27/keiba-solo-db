@@ -130,3 +130,37 @@ test("記録の控えは、本人の分だけを読み書きできる。合言�
   assert.equal((await ask("GET")).status, 401); assert.equal((await ask("PUT", "me", null, "{}")).status, 401); assert.equal((await ask("PUT", "friend", c, "{}")).status, 409); assert.equal((await ask("PUT", null, c, "{}")).status, 409); assert.equal((await ask("PUT", "me", c, "x".repeat(5e5 + 1))).status, 413); assert.equal((await ask("DELETE", "me", c)).status, 405); assert.deepEqual(seen, []);
   assert.equal((await (await ask("GET", null, c)).json()).who, "me"); assert.equal((await ask("PUT", "me", c, "{}")).status, 200); assert.deepEqual(seen, [["member:me", "GET"], ["member:me", "PUT"]]);
 });
+
+// 新しく足した行き先も、ここで自動で確かめる。合言葉なしで開いてよい所を増やすときは、OPEN に足す前に docs/SECURITY.md を読む
+test("worker.js に書いた行き先は、決めた所のほかは、どの操作でも合言葉がなければ断る", async () => {
+  const code = await readFile(new URL("worker.js", import.meta.url), "utf8"), OPEN = ["/move.js", "/health", "/login", "/move"], touched = [];
+  const paths = [...new Set([...code.matchAll(/url\.pathname(?: === |\.startsWith\()"([^"]+)"/g)].map((m) => m[1]))]; for (const p of ["/seen", "/paper/", "/memos", "/push", "/kept", "/voices", "/health", "/login"]) assert.ok(paths.includes(p), `${p} を読み取れていない`);
+  const box = { idFromName: (n) => n, get: () => ({ fetch: async (u) => { touched.push(u.url ?? u); return Response.json({}); } }) }, env = await make({ PAPER: box, RACEDAY: box, NARDAY: box, STATE: { get: async () => { touched.push("STATE"); return null; } }, ASSETS: { fetch: async (q) => { touched.push(q.url); return new Response("中身"); } }, LOGIN_LIMIT: { limit: async () => ({ success: true }) } });
+  for (const p of [...paths, "/paper/list", "/live/2027-01-05", "/nar/2027-01-05", "/data/index.json"].filter((v) => !OPEN.includes(v))) for (const method of ["GET", "HEAD", "POST", "PUT", "DELETE", "PATCH"])
+    assert.equal((await worker.fetch(new Request(NEW + p, { method, ...(["GET", "HEAD"].includes(method) ? {} : { body: "{}" }) }), env)).status, 401, `${method} ${p}`);
+  assert.deepEqual(touched, []);
+});
+test("期限の切れたログインの印は、署名が正しくても通らない", async () => {
+  const env = await make(), at = async (until) => (await worker.fetch(get("/app.js", `__Host-keiba=me.${until}.${await sign(SECRET, `session:me:${until}:${JSON.parse(env.WORDS).me}`)}`), env)).status;
+  assert.equal(await at(Date.now() + 60000), 200); assert.equal(await at(Date.now() - 1), 401); assert.equal(await at("x"), 401);
+});
+test("ほかのサイトの画面から送られた書き込みは、ログインも含めて断る", async () => {
+  const seen = [], env = await make({ PAPER: { idFromName: (n) => n, get: () => ({ fetch: async () => { seen.push(1); return Response.json({ list: [] }); } }) } }), [, c] = await enter(env);
+  const ask = (path, method, site, body = "{}") => worker.fetch(new Request(NEW + path, { method, body, headers: { Cookie: c, ...(site ? { "Sec-Fetch-Site": site } : {}) } }), env);
+  for (const site of ["cross-site", "same-site"]) { for (const [p, m] of [["/seen", "POST"], ["/memos", "PUT"], ["/push", "PUT"], ["/push", "DELETE"], ["/kept", "PUT"]]) assert.equal((await ask(p, m, site)).status, 403, `${site} ${p}`); const r = await ask("/login", "POST", site, new URLSearchParams({ word })); assert.equal(r.status, 403); assert.equal(r.headers.get("Set-Cookie"), null); }
+  assert.deepEqual(seen, []); for (const site of ["same-origin", "none", null]) { assert.equal((await ask("/seen", "POST", site)).status, 204); assert.equal((await ask("/login", "POST", site, new URLSearchParams({ word }))).status, 303); }
+  assert.equal((await worker.fetch(new Request(`${NEW}/`, { headers: { Cookie: c, "Sec-Fetch-Site": "cross-site" } }), env)).status, 200, "LINEなどのリンクからは開ける");
+});
+test("長さを申告しない大きな文は、上限を超えた所で読むのをやめる", async () => {
+  const env = await make(), [, c] = await enter(env);
+  for (const [path, method, most] of [["/login", "POST", 2000], ["/memos", "PUT", 3000], ["/push", "PUT", 3000], ["/paper/race/2027-01-05/202701050101", "PUT", 20000], ["/kept", "PUT", 5e5]]) {
+    let sent = 0; const body = new ReadableStream({ pull(k) { sent += 65536; if (sent > 2e7) k.close(); else k.enqueue(new Uint8Array(65536).fill(97)); } });
+    const r = await worker.fetch(new Request(NEW + path, { method, body, duplex: "half", headers: { Cookie: c, "X-Who": "me" } }), env); assert.equal(r.status, 413, path); assert.ok(sent <= most * 4 + 65536 * 3, `${path} を ${sent} まで読んだ`);
+  }
+  assert.equal((await worker.fetch(new Request(`${NEW}/memos`, { method: "PUT", body: "あ".repeat(3000), headers: { Cookie: c } }), env)).status, 200); assert.equal((await worker.fetch(new Request(`${NEW}/memos`, { method: "PUT", body: "あ".repeat(3001), headers: { Cookie: c } }), env)).status, 413);
+});
+test("合言葉なしで開ける /health は、同じ接続元からくり返し開けない。ログインの回数とは別に数える", async () => {
+  const count = {}, reads = [], env = await make({ LOGIN_LIMIT: { limit: async ({ key }) => ({ success: (count[key] = (count[key] || 0) + 1) <= 8 }) }, STATE: { get: async () => { reads.push(1); return null; } } });
+  const from = (ip) => { const r = get("/health"); r.headers.set("CF-Connecting-IP", ip); return worker.fetch(r, env); }; for (let i = 0; i < 8; i++) assert.equal((await from("192.0.2.1")).status, 200);
+  assert.equal((await from("192.0.2.1")).status, 429); assert.equal(reads.length, 8); assert.equal((await from("192.0.2.2")).status, 200); const r = login(word); r.headers.set("CF-Connecting-IP", "192.0.2.1"); assert.equal((await worker.fetch(r, env)).status, 303);
+});

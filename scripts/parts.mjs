@@ -1,5 +1,5 @@
 // 使っている部品（npm と Python）に、知られている弱点がないかを調べる。.github/workflows/parts.yml が週に1回と、部品を変えたときに動かす。
-// 使い方: node scripts/parts.mjs（あれば1行に1つずつ書き、1 で終わる。調べられなかったときは 2）
+// npm は重いもの（high と critical）だけ、Python は全部を書く。使い方: node scripts/parts.mjs（あれば1行に1つずつ書き、1 で終わる。調べられなかったときは 2）
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -28,4 +28,4 @@ function look() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "keiba-parts-")), file = path.join(tmp, "list.txt");
   try { fs.writeFileSync(file, list); return [...npm, ...fromPip(parse(run("uvx", ["pip-audit==2.10.1", "--no-deps", "--disable-pip", "-f", "json", "-r", file])))]; } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
-if (process.argv[1] === fileURLToPath(import.meta.url)) try { const bad = [...new Set(look())]; console.log(bad.join("\n") || "知られている弱点はありません。"); process.exitCode = bad.length ? 1 : 0; } catch (e) { console.error(e.message); process.exitCode = 2; }
+if (process.argv[1] === fileURLToPath(import.meta.url)) try { const bad = [...new Set(look())]; console.log(bad.join("\n") || "知られている重い弱点はありません。"); process.exitCode = bad.length ? 1 : 0; } catch (e) { console.error(e.message); process.exitCode = 2; }

@@ -50,6 +50,7 @@ Issue「使っている部品に弱点が見つかりました」に、部品の
 
 ## 合言葉や鍵がもれたら
 
+- 止めた人の記号は、別の人に使わない。記録は記号ごとに残るので、前の人の記録が見えてしまう。
 - 友人の合言葉: `npm run invite -- --again 記号`。前の合言葉とログインは、すぐ使えなくなる。
 - 自分の合言葉か `SECRET`: `node scripts/set-words.mjs me=自分`。全員がログインし直しになる。
 - `HOOK`: Cloudflare の Settings → Builds の Deploy Hooks で消して作り直し、`wrangler secret put HOOK` で入れ直す。

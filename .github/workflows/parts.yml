@@ -39,7 +39,7 @@ jobs:
   tell:
     name: Issue で知らせる
     needs: look
-    if: github.event_name != 'push'
+    if: ${{ !cancelled() && github.event_name != 'push' }} # 調べられなかったときも知らせる
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: { issues: write } # 書き込める権限は、外の部品を動かさないこの仕事にだけ渡す
@@ -56,6 +56,7 @@ jobs:
             if [ -n "$open" ]; then gh issue close "$open" --comment "直りました。"; fi
             exit 0
           fi
+          if [ "$STATUS" != 1 ]; then FOUND="部品の弱点を調べられませんでした。Actions の「部品の点検」の記録を見てください。"; fi
           printf '%s\n\n直し方は [docs/SECURITY.md](https://github.com/%s/blob/main/docs/SECURITY.md#部品の弱点が知らされたら) にあります。\n' "$FOUND" "$GH_REPO" > body.md
           if [ -z "$open" ]; then gh issue create --title "$TITLE" --body-file body.md --assignee "$GITHUB_REPOSITORY_OWNER"; exit 0; fi
           last=$(gh issue view "$open" --json body,comments --jq '.comments[-1].body // .body')
